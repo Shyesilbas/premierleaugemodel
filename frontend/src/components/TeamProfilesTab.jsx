@@ -360,7 +360,7 @@ export default function TeamProfilesTab({ selectedSeason, setSelectedSeason, onS
     : teamManager;
 
   const selectedManagerName = selectedManager
-    ? (selectedManager.name?.display || [selectedManager.name?.first, selectedManager.name?.last].filter(Boolean).join(' '))
+    ? (selectedManager.name?.display || [selectedManager.name?.first, selectedManager.name?.last].filter(Boolean).join('  '))
     : '';
   const managerPerfKey = selectedManager ? `${selectedTeamId}:${selectedManagerName}` : '';
 
@@ -404,7 +404,7 @@ export default function TeamProfilesTab({ selectedSeason, setSelectedSeason, onS
     if (!teamStaff?.players?.length) return [];
     return teamStaff.players.map(player => ({
       id: player.id || player.playerId,
-      name: player.name?.display || [player.name?.first, player.name?.last].filter(Boolean).join(' '),
+      name: player.name?.display || [player.name?.first, player.name?.last].filter(Boolean).join('  '),
       position: player.info?.position || player.latestPosition,
       shirt: player.info?.shirtNum,
       appearances: player.appearances || 0,

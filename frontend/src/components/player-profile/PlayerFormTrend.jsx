@@ -4,6 +4,7 @@ import { getTeam } from '../../data/teams';
 import { kickoffSortKey, parseKickoff } from '../../utils/dateFormatters';
 import { Badge } from '../common/Badge';
 import { Card } from '../common/Card';
+import { SegmentedControl } from '../common/Tabs';
 
 const METRICS = [
   { key: 'rating', label: 'Reyting', decimals: 1 },
@@ -92,7 +93,7 @@ export default function PlayerFormTrend({ matches = [] }) {
   const toX = (i) => (recent.length === 1 ? padX + innerW / 2 : padX + (i / (recent.length - 1)) * innerW);
   const toY = (v) => padY + innerH - ((v - minVal) / span) * innerH;
 
-  const pointsAttr = recent.map((p, i) => `${toX(i).toFixed(1)},${toY(p.value).toFixed(1)}`).join(' ');
+  const pointsAttr = recent.map((p, i) => `${toX(i).toFixed(1)},${toY(p.value).toFixed(1)}`).join('  ');
   const avgY = toY(seasonAvg);
   const activePoint = hoverIdx != null && recent[hoverIdx] ? recent[hoverIdx] : recent[recent.length - 1];
 
@@ -109,29 +110,15 @@ export default function PlayerFormTrend({ matches = [] }) {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Trend metriği">
-          {METRICS.filter((m) => m.key !== 'rating' || hasRatings).map((m) => {
-            const selected = m.key === activeMetric;
-            return (
-              <button
-                key={m.key}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => {
-                  setMetric(m.key);
-                  setHoverIdx(null);
-                }}
-                className={`h-8 rounded border px-2.5 text-xs font-medium transition-colors cursor-pointer ${
-                  selected
-                    ? 'border-primary bg-primary text-white'
-                    : 'border-border bg-background-primary text-text-secondary hover:text-text-primary hover:border-card-border-hover'
-                }`}
-              >
-                {m.label}
-              </button>
-            );
-          })}
-        </div>
+        <SegmentedControl
+          ariaLabel="Trend metriği"
+          value={activeMetric}
+          onChange={(key) => {
+            setMetric(key);
+            setHoverIdx(null);
+          }}
+          items={METRICS.filter((m) => m.key !== 'rating' || hasRatings).map((m) => ({ id: m.key, label: m.label }))}
+        />
       </div>
 
       <div className="grid grid-cols-3 gap-px overflow-hidden rounded border border-border bg-border">
@@ -172,7 +159,7 @@ export default function PlayerFormTrend({ matches = [] }) {
         </div>
       </div>
 
-      <div className="rounded border border-border-light bg-background-secondary p-3">
+      <div className="border-t border-border-light pt-3">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-text-secondary tabular-nums">
           <span>
             {activePoint.label} · {activePoint.opponent}
@@ -184,7 +171,7 @@ export default function PlayerFormTrend({ matches = [] }) {
         </div>
 
         <svg
-          viewBox={`0 0 ${width} ${height}`}
+          viewBox={`0 0 ${width}  ${height}`}
           className="h-36 w-full overflow-visible"
           role="img"
           aria-label={`${activeMeta.label} form grafiği`}
@@ -200,7 +187,7 @@ export default function PlayerFormTrend({ matches = [] }) {
           />
           <polyline
             fill="none"
-            className="stroke-primary"
+            className="stroke-accent-teal"
             strokeWidth="2"
             strokeLinejoin="round"
             strokeLinecap="round"
@@ -217,7 +204,7 @@ export default function PlayerFormTrend({ matches = [] }) {
                   cx={cx}
                   cy={cy}
                   r={isActive ? 4.5 : 3}
-                  className={aboveAvg ? 'fill-status-success stroke-background-primary' : 'fill-primary stroke-background-primary'}
+                  className={aboveAvg ? 'fill-status-success stroke-background-primary' : 'fill-accent-teal stroke-background-primary'}
                   strokeWidth="1.5"
                 />
                 <circle

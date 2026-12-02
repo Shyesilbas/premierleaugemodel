@@ -16,7 +16,7 @@ export default function TeamManagerPerformanceModal({
 
   const managerName =
     selectedManager.name?.display ||
-    [selectedManager.name?.first, selectedManager.name?.last].filter(Boolean).join(' ');
+    [selectedManager.name?.first, selectedManager.name?.last].filter(Boolean).join('  ');
 
   const opponents = [...(managerPerformance?.opponents || [])].sort(
     (a, b) => b.matches - a.matches || a.opponent.localeCompare(b.opponent, 'tr'),
@@ -35,7 +35,7 @@ export default function TeamManagerPerformanceModal({
             <Activity className="h-3.5 w-3.5 text-text-tertiary" strokeWidth={1.5} aria-hidden="true" />
             <span>Teknik direktör profili · {teamName || 'Takım'} · Tüm kayıtlı sezonlar</span>
           </div>
-          <h2 id="manager-modal-title" className="mt-1.5 truncate text-xl sm:text-2xl font-semibold tracking-tight text-text-primary">
+          <h2 id="manager-modal-title" className="mt-1.5 truncate text-xl sm:text-2xl font-semibold text-text-primary">
             {managerName}
           </h2>
         </div>
@@ -44,7 +44,7 @@ export default function TeamManagerPerformanceModal({
           onClick={onClose}
           title="Kapat"
           aria-label="Kapat"
-          className="rounded border border-border bg-background-primary hover:bg-background-tertiary p-2 text-text-secondary hover:text-text-primary transition-colors cursor-pointer shrink-0"
+          className="rounded border border-border-light bg-background-primary hover:bg-background-tertiary p-2 text-text-secondary hover:text-text-primary transition-colors cursor-pointer shrink-0 shadow-sm"
         >
           <X className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
         </button>
@@ -61,9 +61,11 @@ export default function TeamManagerPerformanceModal({
             <Skeleton className="h-56 w-full" />
           </div>
         ) : !managerPerformance?.total?.matches ? (
-          <EmptyState icon={Activity}>
-            Bu teknik direktör için kayıtlı sezonlarda tamamlanmış lig maçı bulunamadı.
-          </EmptyState>
+          <EmptyState
+            icon={Activity}
+            title="Maç kaydı yok"
+            description="Bu teknik direktör için kayıtlı sezonlarda tamamlanmış lig maçı bulunamadı."
+          />
         ) : (
           <>
             <section aria-label="Toplam teknik direktör istatistikleri" className="space-y-3">
@@ -97,8 +99,8 @@ export default function TeamManagerPerformanceModal({
                 className="overflow-auto rounded border border-border max-h-80"
               >
                 <table className="w-full text-left text-sm border-collapse">
-                  <thead className="sticky top-0 z-10">
-                    <tr className="bg-background-tertiary border-b border-border text-text-secondary">
+                  <thead className="sticky top-0 z-sticky">
+                    <tr className="bg-background-secondary border-b border-border-light text-text-secondary">
                       <th scope="col" className="py-2.5 px-3 font-medium">Rakip takım</th>
                       <th scope="col" className="py-2.5 px-3 font-medium text-right border-l border-border">Maç</th>
                       <th scope="col" className="py-2.5 px-3 font-medium text-right border-l border-border">G</th>
@@ -125,11 +127,11 @@ export default function TeamManagerPerformanceModal({
                             </div>
                           </td>
                           <td className="py-2.5 px-3 text-right font-medium text-text-primary tabular-nums border-l border-border-light">{item.matches}</td>
-                          <td className="py-2.5 px-3 text-right font-medium text-status-success tabular-nums border-l border-border-light">{item.wins}</td>
+                          <td className="py-2.5 px-3 text-right font-medium text-status-success-text tabular-nums border-l border-border-light">{item.wins}</td>
                           <td className="py-2.5 px-3 text-right text-text-secondary tabular-nums border-l border-border-light">{item.draws}</td>
-                          <td className="py-2.5 px-3 text-right font-medium text-status-error tabular-nums border-l border-border-light">{item.losses}</td>
+                          <td className="py-2.5 px-3 text-right font-medium text-status-error-text tabular-nums border-l border-border-light">{item.losses}</td>
                           <td className="py-2.5 px-3 text-right text-text-primary tabular-nums border-l border-border-light">{item.gf}</td>
-                          <td className="py-2.5 px-3 text-right text-status-warning tabular-nums border-l border-border-light">{item.ga}</td>
+                          <td className="py-2.5 px-3 text-right text-status-warning-text tabular-nums border-l border-border-light">{item.ga}</td>
                         </tr>
                       );
                     })}

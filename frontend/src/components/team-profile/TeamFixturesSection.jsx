@@ -2,9 +2,9 @@ import { handleTeamBadgeError } from '../../utils/imageFallbacks';
 import { useState } from 'react';
 import { CalendarDays, CalendarX, List, Trophy } from 'lucide-react';
 import { getTeam } from '../../data/teams';
-import MatchDetailModal from '../MatchDetailModal';
 import Skeleton from '../common/Skeleton';
 import EmptyState from '../common/EmptyState';
+import { SegmentedControl } from '../common/Tabs';
 import TeamFixturesCalendar from './TeamFixturesCalendar';
 import { COMPETITIONS, RESULT_META, competitionOf } from './teamProfileUtils';
 import CompetitionBadge from './CompetitionBadge';
@@ -27,7 +27,7 @@ function parseDate(label) {
 function formatShortDate(label) {
   const match = /(\d{1,2})\s+([A-Za-z]{3})/.exec(label || '');
   const month = match ? MONTHS_EN.indexOf(match[2]) : -1;
-  return month === -1 ? label : `${Number(match[1])} ${MONTHS_TR[month]}`;
+  return month === -1 ? label : `${Number(match[1])}  ${MONTHS_TR[month]}`;
 }
 
 function readStoredView() {
@@ -51,26 +51,8 @@ function RedCards({ count }) {
   return (
     <span className="inline-flex shrink-0 items-center gap-1" title={`${count} kırmızı kart`} aria-label={`${count} kırmızı kart`}>
       <span aria-hidden="true" className="inline-block h-3 w-2 rounded-sm bg-status-error" />
-      {count > 1 && <span className="text-xs text-status-error tabular-nums">x{count}</span>}
+      {count > 1 && <span className="text-xs text-status-error-text tabular-nums">x{count}</span>}
     </span>
-  );
-}
-
-function ViewButton({ active, onClick, icon: Icon, children }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`h-8 px-3 rounded text-sm font-medium inline-flex items-center gap-1.5 border transition-colors duration-150 ease-out cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus ${
-        active
-          ? 'bg-primary border-primary text-white'
-          : 'bg-background-primary border-border text-text-secondary hover:text-text-primary hover:border-card-border-hover'
-      }`}
-    >
-      <Icon className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
-      {children}
-    </button>
   );
 }
 
@@ -82,7 +64,6 @@ export default function TeamFixturesSection({
   selectedTeamId,
   onSelectMatch
 }) {
-  const [activeModalMatch, setActiveModalMatch] = useState(null);
   const [view, setView] = useState(readStoredView);
   const [sortBy, setSortBy] = useState(readStoredSort);
   if (activeTeamTab !== 'fixtures') return null;
@@ -90,8 +71,7 @@ export default function TeamFixturesSection({
   const matches = profile?.matches || [];
 
   const openMatch = (matchObj) => {
-    if (onSelectMatch) onSelectMatch(matchObj);
-    else setActiveModalMatch(matchObj);
+    onSelectMatch?.(matchObj);
   };
 
   const changeSort = (next) => {
@@ -206,16 +186,25 @@ export default function TeamFixturesSection({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {hasSeveralCompetitions && view === 'list' && (
-            <div className="flex items-center gap-2" role="group" aria-label="Sıralama">
-              <span className="text-xs text-text-secondary">Sırala</span>
-              <ViewButton active={sortBy === 'date'} onClick={() => changeSort('date')} icon={CalendarDays}>Tarih</ViewButton>
-              <ViewButton active={sortBy === 'league'} onClick={() => changeSort('league')} icon={Trophy}>Lig</ViewButton>
-            </div>
+            <SegmentedControl
+              ariaLabel="Sıralama"
+              value={sortBy}
+              onChange={changeSort}
+              items={[
+                { id: 'date', label: 'Tarih', icon: CalendarDays },
+                { id: 'league', label: 'Lig', icon: Trophy },
+              ]}
+            />
           )}
-          <div className="flex items-center gap-2" role="group" aria-label="Görünüm">
-            <ViewButton active={view === 'list'} onClick={() => changeView('list')} icon={List}>Liste</ViewButton>
-            <ViewButton active={view === 'calendar'} onClick={() => changeView('calendar')} icon={CalendarDays}>Takvim</ViewButton>
-          </div>
+          <SegmentedControl
+            ariaLabel="Görünüm"
+            value={view}
+            onChange={changeView}
+            items={[
+              { id: 'list', label: 'Liste', icon: List },
+              { id: 'calendar', label: 'Takvim', icon: CalendarDays },
+            ]}
+          />
         </div>
       </div>
 
@@ -226,24 +215,24 @@ export default function TeamFixturesSection({
           ))}
         </div>
       ) : matches.length === 0 ? (
-        <EmptyState icon={CalendarX}>Bu sezon için kayıtlı maç bulunamadı.</EmptyState>
+        <EmptyState icon={CalendarX} title="Maç bulunamadı" description="Bu sezon için kayıtlı maç bulunamadı." />
       ) : view === 'calendar' ? (
         <TeamFixturesCalendar entries={entries} onOpen={openMatch} />
       ) : (
-        <div className="overflow-x-auto bg-background-primary border border-border rounded">
+        <div className="overflow-x-auto bg-background-primary border border-border-light rounded shadow-sm">
           <table className="w-full text-left text-sm border-collapse">
             <thead>
-              <tr className="bg-background-tertiary border-b border-border text-text-secondary">
+              <tr className="bg-background-secondary border-b border-border-light text-text-secondary">
                 <th scope="col" className="py-2 px-3 font-medium">Tarih</th>
-                {hasSeveralCompetitions && <th scope="col" className="py-2 px-3 font-medium border-l border-border">Turnuva</th>}
-                <th scope="col" className="py-2 px-3 font-medium text-center border-l border-border">Durum</th>
-                <th scope="col" className="w-full py-2 px-3 font-medium border-l border-border">Karşılaşma</th>
+                {hasSeveralCompetitions && <th scope="col" className="py-2 px-3 font-medium border-l border-border-light">Turnuva</th>}
+                <th scope="col" className="py-2 px-3 font-medium text-center border-l border-border-light">Durum</th>
+                <th scope="col" className="w-full py-2 px-3 font-medium border-l border-border-light">Karşılaşma</th>
               </tr>
             </thead>
             {sections.map(section => (
             <tbody key={section.competition?.abbr || 'all'} className="divide-y divide-border-light">
               {section.competition && (
-                <tr className="bg-background-tertiary">
+                <tr className="bg-background-secondary">
                   <th scope="colgroup" colSpan={hasSeveralCompetitions ? 4 : 3} className="py-1.5 px-3 text-left text-xs font-semibold text-text-primary">
                     <span className="inline-flex items-center gap-2">
                       <CompetitionBadge competition={section.competition} size="sm" />
@@ -290,7 +279,7 @@ export default function TeamFixturesSection({
                           {result.label}
                         </span>
                       ) : (
-                        <span className="text-text-muted">—</span>
+                        <span className="text-text-muted">-</span>
                       )}
                     </td>
 
@@ -336,9 +325,6 @@ export default function TeamFixturesSection({
         </div>
       )}
 
-      {activeModalMatch && (
-        <MatchDetailModal match={activeModalMatch} onClose={() => setActiveModalMatch(null)} />
-      )}
     </section>
   );
 }

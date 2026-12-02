@@ -45,12 +45,12 @@ export default function AuditBacktestCalibration({ backtestCalibration = {} }) {
         </div>
 
         {!o25Rel?.bins?.length ? (
-          <EmptyState icon={Layers}>Dış sezon kalibrasyon dilimleri bulunamadı.</EmptyState>
+          <EmptyState icon={Layers} title="Kalibrasyon verisi yok" description="Dış sezon kalibrasyon dilimleri bulunamadı." />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-border bg-background-tertiary text-text-secondary">
+                <tr className="border-b border-border-light bg-background-secondary text-text-secondary">
                   <th scope="col" className="py-2 pl-4 pr-2 font-medium">Dilim</th>
                   <th scope="col" className="py-2 px-2 font-medium text-right">Maç</th>
                   <th scope="col" className="py-2 px-2 font-medium text-right">Model Tahmini</th>
@@ -72,7 +72,7 @@ export default function AuditBacktestCalibration({ backtestCalibration = {} }) {
                       <td className="py-2 px-2 text-right tabular-nums text-text-secondary">{b.n}</td>
                       <td className="py-2 px-2 text-right tabular-nums text-text-secondary">%{predPct.toFixed(1)}</td>
                       <td className="py-2 px-2 text-right tabular-nums font-medium text-text-primary">%{obsPct.toFixed(1)}</td>
-                      <td className={`py-2 pl-2 pr-4 text-right tabular-nums ${within ? 'text-status-success' : 'text-text-secondary'}`}>
+                      <td className={`py-2 pl-2 pr-4 text-right tabular-nums ${within ? 'text-status-success-text' : 'text-text-secondary'}`}>
                         {gap > 0 ? '+' : ''}
                         {gap.toFixed(1)} yp
                       </td>
@@ -102,7 +102,7 @@ export default function AuditBacktestCalibration({ backtestCalibration = {} }) {
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
-                  <tr className="border-b border-border bg-background-tertiary text-text-secondary">
+                  <tr className="border-b border-border-light bg-background-secondary text-text-secondary">
                     <th scope="col" className="py-2 pl-4 pr-2 font-medium">1X2 Sezon</th>
                     <th scope="col" className="py-2 px-2 font-medium">Model</th>
                     <th scope="col" className="py-2 px-2 font-medium text-right">Eğitim / Test</th>
@@ -116,7 +116,7 @@ export default function AuditBacktestCalibration({ backtestCalibration = {} }) {
                       <td className="py-2 pl-4 pr-2 font-medium text-text-primary">
                         {formatSeasonLabel(row.season, '/')}
                       </td>
-                      <td className="py-2 px-2 font-mono text-text-secondary">{row.selected_model}</td>
+                      <td className="py-2 px-2 tabular-nums text-text-secondary">{row.selected_model}</td>
                       <td className="py-2 px-2 text-right tabular-nums text-text-secondary">
                         {row.train_samples} / {row.test_samples}
                       </td>
@@ -137,7 +137,7 @@ export default function AuditBacktestCalibration({ backtestCalibration = {} }) {
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
-                  <tr className="border-b border-border bg-background-tertiary text-text-secondary">
+                  <tr className="border-b border-border-light bg-background-secondary text-text-secondary">
                     <th scope="col" className="py-2 pl-4 pr-2 font-medium">2.5 Üst Sezon</th>
                     <th scope="col" className="py-2 px-2 font-medium text-right">Öncül Taban</th>
                     <th scope="col" className="py-2 px-2 font-medium text-right">Blend DC+Feat</th>
@@ -158,7 +158,7 @@ export default function AuditBacktestCalibration({ backtestCalibration = {} }) {
                         <td className="py-2 px-2 text-right tabular-nums font-semibold text-text-primary">
                           {fmt(row.blend_log_loss)}
                         </td>
-                        <td className={`py-2 pl-2 pr-4 text-right tabular-nums ${better ? 'text-status-success font-medium' : 'text-text-secondary'}`}>
+                        <td className={`py-2 pl-2 pr-4 text-right tabular-nums ${better ? 'text-status-success-text font-medium' : 'text-text-secondary'}`}>
                           {row.delta_vs_prior > 0 ? '+' : ''}
                           {fmt(row.delta_vs_prior)} [{fmt(row.ci_low)}, {fmt(row.ci_high)}]
                         </td>

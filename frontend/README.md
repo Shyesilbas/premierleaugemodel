@@ -19,7 +19,7 @@ React 19 + Vite + Tailwind CSS client for multi-competition football fixtures, s
 ## Dev & Verification Commands
 ```bash
 npm run dev          # Vite dev server (http://localhost:5173, proxies /api -> :8000)
-npm run lint:design  # Enforce radius ceiling, zero emojis, no gradients/blur/heavy weights
+npm run lint:design  # Shared with nbaModelApp: grey boxes, opacity hacks, arbitrary values, raw z-index, heavy shadows
 npm run lint         # oxlint static checks
 npm run build        # Production Vite bundle -> dist/
 ```

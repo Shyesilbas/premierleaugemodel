@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
-import { Search } from 'lucide-react';
-import Sidebar from './components/Sidebar';
+import { Search, Trophy } from 'lucide-react';
+import Sidebar, { MobileNav } from './components/Sidebar';
 import CommandPalette from './components/common/CommandPalette';
 import CompetitionSelector from './components/common/CompetitionSelector';
 import ErrorBoundary from './components/common/ErrorBoundary';
@@ -22,9 +22,9 @@ const StatsTab = lazy(() => import('./components/StatsTab'));
 
 function RouteSkeleton() {
   return (
-    <div className="space-y-4" aria-busy="true" aria-label="İçerik yükleniyor">
+    <div className="space-y-6" aria-busy="true" aria-label="İçerik yükleniyor">
       <div className="flex items-center justify-between gap-4">
-        <Skeleton className="h-8 w-56" />
+        <Skeleton className="h-9 w-56" />
         <Skeleton className="h-9 w-36" />
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -161,57 +161,59 @@ function AppInner() {
   };
 
   return (
-    <div className="min-h-screen bg-background-secondary text-text-primary flex transition-colors duration-200">
+    <div className="min-h-screen bg-background-page text-text-primary">
       <a
         href="#main-content"
-        className="visually-hidden focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-4 focus:py-2 focus:rounded focus:bg-primary focus:text-white focus:text-sm focus:font-medium"
+        className="visually-hidden focus:fixed focus:left-3 focus:top-3 focus:z-tooltip focus:rounded focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-text-inverse"
       >
         Ana içeriğe atla
       </a>
 
-      <Sidebar
-        activeTab={visibleTab}
-        setActiveTab={handleTabChange}
-        collapsed={sidebarCollapsed}
-        setCollapsed={handleSetSidebarCollapsed}
-      />
+      <div className="flex min-h-screen">
+        <Sidebar
+          activeTab={visibleTab}
+          setActiveTab={handleTabChange}
+          collapsed={sidebarCollapsed}
+          setCollapsed={handleSetSidebarCollapsed}
+        />
 
-      <div className={`flex-1 flex flex-col justify-between min-h-screen w-full transition-all duration-200 ease-out ${sidebarCollapsed ? 'lg:pl-16' : 'lg:pl-60'}`}>
-        <main id="main-content" tabIndex={-1} className="p-4 sm:p-6 lg:p-8 pt-20 lg:pt-6 max-w-7xl w-full mx-auto space-y-6 outline-none">
-          {/* Desktop Top Header Bar: Competition metadata, Tournament Selector, Global Cmd+K Search & ThemeToggle */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border-light">
-            <div className="hidden lg:flex items-center gap-2 text-xs text-text-secondary">
-              <span className="font-semibold text-text-primary">{activeCompetition.name}</span>
-              <span aria-hidden="true">·</span>
-              <span>{activeCompetition.country}</span>
-              {typeof activeCompetition.uefa_coefficient === 'number' && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono tabular-nums">UEFA Katsayısı: {activeCompetition.uefa_coefficient.toFixed(3)}</span>
-                </>
-              )}
+        <div className="min-w-0 flex-1">
+          <header className="sticky top-0 z-header flex items-center justify-between gap-2 border-b border-border-light bg-background-primary px-4 py-2.5 lg:px-8">
+            <div className="flex shrink-0 items-center gap-2 lg:hidden">
+              <div className="flex h-7 w-7 items-center justify-center rounded bg-primary text-text-inverse">
+                <Trophy size={16} strokeWidth={1.5} aria-hidden="true" />
+              </div>
+              <span className="hidden whitespace-nowrap text-sm font-semibold text-text-primary sm:inline">Football Intel</span>
             </div>
 
-            <div className="flex flex-1 lg:flex-initial flex-wrap items-center justify-end gap-2.5">
+            {/* Global search trigger (Cmd+K) */}
+            <div className="min-w-0 max-w-md flex-1">
               <button
                 type="button"
                 onClick={() => setPaletteOpen(true)}
-                className="inline-flex h-9 items-center gap-2 rounded border border-border bg-background-primary hover:bg-background-tertiary px-3 text-xs font-medium text-text-secondary hover:text-text-primary transition-colors cursor-pointer"
                 aria-label="Hızlı arama (Cmd+K)"
-                title="Hızlı arama (Cmd+K)"
+                // lint-design-allow-fill: the search trigger looks like an input on purpose
+                className="flex h-9 w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded border border-border bg-background-secondary px-3 text-sm text-text-muted transition-colors duration-150 hover:border-card-border-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
               >
-                <Search className="w-3.5 h-3.5 text-text-muted" strokeWidth={1.5} aria-hidden="true" />
-                <span className="hidden sm:inline">Ara...</span>
-                <kbd className="hidden md:inline-block rounded-sm border border-border bg-background-tertiary px-1.5 py-0.5 text-xs font-mono text-text-muted">
+                <span className="flex min-w-0 items-center gap-2">
+                  <Search size={16} strokeWidth={1.5} className="shrink-0" aria-hidden="true" />
+                  <span className="truncate">{activeCompetition.shortName}: takım veya oyuncu ara</span>
+                </span>
+                <kbd className="hidden items-center gap-0.5 rounded border border-border bg-background-tertiary px-1.5 py-0.5 text-xs text-text-secondary sm:inline-flex">
                   Cmd+K
                 </kbd>
               </button>
+            </div>
 
+            <div className="flex shrink-0 items-center gap-2">
               <CompetitionSelector />
               <ThemeToggle />
             </div>
-          </div>
+          </header>
 
+          <MobileNav activeTab={visibleTab} setActiveTab={handleTabChange} />
+
+          <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-7xl space-y-6 px-4 py-8 outline-none sm:px-6 lg:px-8">
           <ErrorBoundary key={selectedMatch ? `match-${selectedMatch.match_id}` : visibleTab}>
             <Suspense fallback={<RouteSkeleton />}>
               {selectedMatch ? (
@@ -290,7 +292,8 @@ function AppInner() {
               )}
             </Suspense>
           </ErrorBoundary>
-        </main>
+          </main>
+        </div>
       </div>
 
       <CommandPalette

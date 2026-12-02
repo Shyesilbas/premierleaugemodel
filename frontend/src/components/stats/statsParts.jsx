@@ -4,7 +4,7 @@ import { handleTeamBadgeError } from '../../utils/imageFallbacks';
 /** Flat bordered card with a title row; every ranking on the Statistics page sits in one. */
 export function StatsCard({ title, meta, children, className = '' }) {
   return (
-    <section className={`bg-background-primary border border-border rounded flex flex-col min-w-0 ${className}`}>
+    <section className={`bg-background-primary border border-border-light rounded flex flex-col min-w-0 shadow-sm ${className}`}>
       <div className="flex items-baseline justify-between gap-3 px-4 py-3 border-b border-border-light">
         <h4 className="text-sm font-semibold text-text-primary">{title}</h4>
         {meta && <span className="text-xs text-text-secondary tabular-nums text-right">{meta}</span>}
@@ -66,7 +66,7 @@ export function RankTable({ columns, rows, rowKey, limit = 5, emptyText = 'Bu ka
                 <th
                   key={col.key}
                   scope="col"
-                  className={`py-2 px-2 font-medium whitespace-nowrap ${alignClass(col.align)} ${col.hideOnMobile ? 'hidden sm:table-cell' : ''}`}
+                  className={`py-2 px-2 font-medium whitespace-nowrap ${alignClass(col.align)}  ${col.hideOnMobile ? 'hidden sm:table-cell' : ''}`}
                 >
                   {col.label}
                 </th>
@@ -80,7 +80,7 @@ export function RankTable({ columns, rows, rowKey, limit = 5, emptyText = 'Bu ka
                 {columns.map(col => (
                   <td
                     key={col.key}
-                    className={`py-2 px-2 tabular-nums ${alignClass(col.align)} ${col.hideOnMobile ? 'hidden sm:table-cell' : ''} ${col.align === 'right' || col.align === 'center' ? 'whitespace-nowrap' : 'max-w-0 w-full'}`}
+                    className={`py-2 px-2 tabular-nums ${alignClass(col.align)}  ${col.hideOnMobile ? 'hidden sm:table-cell' : ''}  ${col.align === 'right' || col.align === 'center' ? 'whitespace-nowrap' : 'max-w-0 w-full'}`}
                   >
                     {col.render(row)}
                   </td>

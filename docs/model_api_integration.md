@@ -45,7 +45,7 @@ Gol modelimiz tek bir ikili (binary) sınıflandırıcı yerine, maçın tüm ol
 - **API Alanı:** `/api/predict` -> `goals.team_totals.home` ve `goals.team_totals.away`
 - **Kapsam:** Ev ve deplasman için 0.5, 1.5, 2.5 baremleri; her baremin Üst/Alt yüzdesi ve adil ondalık oranı.
 - **Dinamik Piyasa Çizgisi:** %50 olasılığa en yakın barem otomatik olarak `Ana Barem` olarak etiketlenir.
-- **Arayüz Bileşeni:** `MatchPredictionTab.jsx` takım baremleri paneli ve `PredictorMetricCards.jsx` özet rozeti.
+- **Arayüz Bileşeni:** `MatchPredictionTab.jsx` takım baremleri paneli.
 
 ### 2.5. 1X2 ile Skor Matrisinin Hizalanması
 - 1X2 olasılıkları lojistik modelden gelir (aynı sezon holdout'larında matris 1X2'sinden sezon başına 0.006–0.016 log-loss daha iyi).
@@ -58,7 +58,7 @@ Gol modelimiz tek bir ikili (binary) sınıflandırıcı yerine, maçın tüm ol
 - **Olasılıklar:** `expected_total` üzerinden NB2(μ, α) kuyruk olasılığı; α artifact'taki `count_dispersion_alpha`.
 - **Ev/deplasman paylaşımı model değildir:** toplam, takımların rolling for/against ortalamalarından türetilen bir oranla bölünür (%20–%80 aralığına kırpılır).
 - **`shots.expected_total` model değildir:** `expected_saves × 4.1` sabit çarpanıdır; kurtarış modeli ortalamada olduğundan pratikte her maçta aynıdır.
-- **Arayüz Bileşenleri:** `PredictorMetricCards.jsx`, `MatchPredictionTab.jsx`. Model ayrıntıları: [docs/reports/models/](reports/models/).
+- **Arayüz Bileşeni:** `MatchPredictionTab.jsx` (maç detayındaki Tahmin sekmesi). Model ayrıntıları: [docs/reports/models/](reports/models/).
 
 ### 2.7. Model Audit & Simülasyon
 - `ModelAuditTab.jsx` üzerinden haftalık/sezonluk bahis simülasyonları ve ROI analizlerinde girdi olarak kullanılır. `src/analytics/model_audit.py` API ile aynı yolu izler (hizalanmış matris, kayıtlı kalibratörler, KG eşiği %50); önbellekteki özetler `force_recalc=True` ile yenilenmelidir.

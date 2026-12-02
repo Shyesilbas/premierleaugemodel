@@ -12,6 +12,7 @@ import { Card } from '../common/Card';
 import { Input } from '../common/Input';
 import { Select } from '../common/Select';
 import Skeleton from '../common/Skeleton';
+import { SegmentedControl } from '../common/Tabs';
 
 const PAGE_SIZE = 20;
 
@@ -27,10 +28,10 @@ function foldText(s) {
 
 function ratingBadgeClass(rating) {
   if (rating == null) return 'bg-background-tertiary text-text-muted border-border';
-  if (rating >= 8.0) return 'bg-status-success/15 text-status-success border-status-success/30 font-semibold';
-  if (rating >= 7.0) return 'bg-status-info/10 text-status-info border-status-info/30 font-medium';
+  if (rating >= 8.0) return 'bg-status-success-bg text-status-success-text border-status-success-border font-semibold';
+  if (rating >= 7.0) return 'bg-status-info-bg text-status-info-text border-status-info-border font-medium';
   if (rating >= 6.0) return 'bg-background-tertiary text-text-primary border-border';
-  return 'bg-status-warning/10 text-status-warning border-status-warning/30';
+  return 'bg-status-warning-bg text-status-warning-text border-status-warning-border';
 }
 
 function sidesOf(match) {
@@ -121,7 +122,7 @@ export default function PlayerMatchHistory({
       if (venueFilter === 'home' && !m.is_home) return false;
       if (venueFilter === 'away' && m.is_home) return false;
       if (q) {
-        const opp = foldText(m.opponent_name || `${m.home_name || ''} ${m.away_name || ''}`);
+        const opp = foldText(m.opponent_name || `${m.home_name || ''}  ${m.away_name || ''}`);
         if (!opp.includes(q)) return false;
       }
       return true;
@@ -207,52 +208,33 @@ export default function PlayerMatchHistory({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {[
-            { id: 'all', label: 'Tümü' },
-            { id: 'starter', label: 'İlk 11' },
-            { id: 'sub', label: 'Yedek' },
-          ].map((pill) => (
-            <button
-              key={pill.id}
-              type="button"
-              aria-pressed={roleFilter === pill.id}
-              onClick={() => {
-                setRoleFilter(pill.id);
-                setVisibleCount(PAGE_SIZE);
-              }}
-              className={`h-7 rounded border px-2.5 text-xs font-medium transition-colors cursor-pointer ${
-                roleFilter === pill.id
-                  ? 'border-primary bg-primary text-white'
-                  : 'border-border bg-background-primary text-text-secondary hover:text-text-primary'
-              }`}
-            >
-              {pill.label}
-            </button>
-          ))}
-          <span className="mx-1 h-4 w-px bg-border-light" aria-hidden="true" />
-          {[
-            { id: 'all', label: 'İç/Dep' },
-            { id: 'home', label: 'İç Saha' },
-            { id: 'away', label: 'Deplasman' },
-          ].map((pill) => (
-            <button
-              key={pill.id}
-              type="button"
-              aria-pressed={venueFilter === pill.id}
-              onClick={() => {
-                setVenueFilter(pill.id);
-                setVisibleCount(PAGE_SIZE);
-              }}
-              className={`h-7 rounded border px-2.5 text-xs font-medium transition-colors cursor-pointer ${
-                venueFilter === pill.id
-                  ? 'border-primary bg-primary text-white'
-                  : 'border-border bg-background-primary text-text-secondary hover:text-text-primary'
-              }`}
-            >
-              {pill.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <SegmentedControl
+            ariaLabel="Rol filtresi"
+            value={roleFilter}
+            onChange={(id) => {
+              setRoleFilter(id);
+              setVisibleCount(PAGE_SIZE);
+            }}
+            items={[
+              { id: 'all', label: 'Tümü' },
+              { id: 'starter', label: 'İlk 11' },
+              { id: 'sub', label: 'Yedek' },
+            ]}
+          />
+          <SegmentedControl
+            ariaLabel="Saha filtresi"
+            value={venueFilter}
+            onChange={(id) => {
+              setVenueFilter(id);
+              setVisibleCount(PAGE_SIZE);
+            }}
+            items={[
+              { id: 'all', label: 'İç/Dep' },
+              { id: 'home', label: 'İç saha' },
+              { id: 'away', label: 'Deplasman' },
+            ]}
+          />
         </div>
       </div>
 
@@ -275,7 +257,7 @@ export default function PlayerMatchHistory({
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-border bg-background-tertiary text-xs text-text-secondary">
+                <tr className="border-b border-border-light bg-background-secondary text-xs text-text-secondary">
                   <th scope="col" className="py-2.5 pl-4 pr-3 font-medium whitespace-nowrap">Tarih / Tur</th>
                   <th scope="col" className="py-2.5 px-3 font-medium">Karşılaşma</th>
                   <th scope="col" className="py-2.5 px-3 font-medium whitespace-nowrap">Süre &amp; Rol</th>
@@ -301,7 +283,7 @@ export default function PlayerMatchHistory({
                   return (
                     <React.Fragment key={`${match.match_id}-${idx}`}>
                       {teamChanged && (
-                        <tr className="bg-background-tertiary">
+                        <tr className="bg-background-secondary">
                           <td colSpan={colSpan} className="px-4 py-1.5 text-xs font-medium text-text-secondary">
                             Kulüp değişimi: {match.team_name} → {prevMatch.team_name}
                           </td>
@@ -310,7 +292,7 @@ export default function PlayerMatchHistory({
                       <tr
                         onClick={() => onSelectMatch(modalMatch)}
                         onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
+                          if (e.key === 'Enter' || e.key === '  ') {
                             e.preventDefault();
                             onSelectMatch(modalMatch);
                           }
@@ -339,7 +321,7 @@ export default function PlayerMatchHistory({
                               </span>
                               <img src={home.badge} alt="" className="h-4 w-4 shrink-0 object-contain" onError={handleTeamBadgeError} />
                             </div>
-                            <span className="min-w-11 shrink-0 rounded-sm border border-border-light bg-background-secondary px-1.5 py-0.5 text-center font-semibold text-text-primary tabular-nums">
+                            <span className="min-w-11 shrink-0 text-center font-semibold text-text-primary tabular-nums">
                               {played ? `${homeScore}-${awayScore}` : kickoff.time || 'vs'}
                             </span>
                             <div className="flex min-w-0 flex-1 items-center gap-1.5">

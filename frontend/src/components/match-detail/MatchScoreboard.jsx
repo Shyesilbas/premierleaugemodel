@@ -9,11 +9,11 @@ function RedCardBadge({ count, teamName }) {
   if (!count) return null;
   return (
     <span
-      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm border border-status-error bg-background-primary"
+      className="inline-flex items-center gap-1 rounded-sm border border-status-error-border bg-status-error-bg px-1.5 py-0.5"
       title={`${teamName} - ${count} Kırmızı Kart`}
     >
       <RedCardIcon className="w-3 h-4" />
-      {count > 1 && <span className="text-xs font-semibold tabular-nums text-status-error">x{count}</span>}
+      {count > 1 && <span className="text-xs font-semibold tabular-nums text-status-error-text">x{count}</span>}
     </span>
   );
 }
@@ -36,10 +36,10 @@ function TeamBlock({ team, manager, form, redCards, side }) {
           </h2>
           <RedCardBadge count={redCards} teamName={team.name} />
         </div>
-        {manager && <p className="text-xs text-text-secondary truncate hidden sm:block">{manager}</p>}
+        {manager && <p className="hidden truncate text-sm text-text-tertiary sm:block">{manager}</p>}
         <TeamForm
           results={form}
-          className={`mt-1 ${isAway ? 'justify-end' : ''}`}
+          className={`mt-1.5 ${isAway ? 'justify-end' : ''}`}
           label={`${team.name} maç öncesi son 5 maç formu`}
         />
       </div>
@@ -64,33 +64,37 @@ export default function MatchScoreboard({ match, homeTeam, awayTeam, homeManager
   ].filter(Boolean);
 
   return (
-    <section className="bg-background-primary border border-border rounded" aria-label="Maç özeti">
+    <section className="rounded border border-border-light bg-background-primary shadow-sm" aria-label="Maç özeti">
+      <h1 className="visually-hidden">{homeTeam.name} - {awayTeam.name}</h1>
       <div className="flex items-center justify-between gap-3 px-4 py-2 border-b border-border-light">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2 h-9 -ml-2 px-2 rounded text-sm font-medium text-text-secondary hover:text-text-primary hover:bg-background-tertiary transition-colors cursor-pointer focus-visible:outline-none focus-visible:border-border-focus"
+          className="-ml-2 inline-flex h-9 cursor-pointer items-center gap-2 rounded px-2 text-sm font-medium text-text-secondary transition-colors hover:bg-background-tertiary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
         >
           <ArrowLeft className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
           <span>Fikstür</span>
         </button>
 
         <div className="flex items-center gap-3">
-          <span className="text-xs text-text-secondary">{isCompleted ? 'Tamamlandı' : 'Oynanmadı'}</span>
+          <span className="flex items-center gap-1.5 text-sm text-text-tertiary">
+            <span className={`h-1.5 w-1.5 rounded-full ${isCompleted ? 'bg-text-muted' : 'bg-status-success'}`} aria-hidden="true" />
+            {isCompleted ? 'Tamamlandı' : 'Oynanmadı'}
+          </span>
           <button
             type="button"
             onClick={onRefresh}
             disabled={loading}
             aria-label="Maç verilerini yenile"
             title="Maç verilerini yenile"
-            className="inline-flex items-center justify-center w-9 h-9 rounded text-text-secondary hover:text-text-primary hover:bg-background-tertiary transition-colors cursor-pointer disabled:cursor-default disabled:opacity-60 focus-visible:outline-none focus-visible:border-border-focus"
+            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded text-text-secondary transition-colors hover:bg-background-tertiary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus disabled:cursor-default disabled:opacity-50"
           >
             <RotateCw className={`w-4 h-4 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} strokeWidth={1.5} aria-hidden="true" />
           </button>
         </div>
       </div>
 
-      <div className="px-4 py-4">
+      <div className="px-4 py-5 sm:px-5">
         <div className="flex items-center justify-between gap-3">
           <TeamBlock
             team={homeTeam}
@@ -106,15 +110,15 @@ export default function MatchScoreboard({ match, homeTeam, awayTeam, homeManager
                 {match.home_score} - {match.away_score}
               </span>
             ) : (
-              <span className="text-xl font-medium text-text-muted leading-none">vs</span>
+              <span className="text-xl font-medium leading-none text-text-tertiary">vs</span>
             )}
             {hasHalfTime && (
-              <span className="mt-1.5 text-xs tabular-nums text-text-secondary">
+              <span className="mt-1.5 text-xs tabular-nums text-text-tertiary">
                 İY {halfTime.homeScore} - {halfTime.awayScore}
               </span>
             )}
             {isCompleted && hasXg && (
-              <span className="mt-0.5 text-xs tabular-nums text-text-secondary">
+              <span className="mt-0.5 text-xs tabular-nums text-text-tertiary">
                 xG {formatXg(homeXg)} - {formatXg(awayXg)}
               </span>
             )}
@@ -134,8 +138,8 @@ export default function MatchScoreboard({ match, homeTeam, awayTeam, homeManager
             {[{ goals: homeGoals, align: 'text-left' }, { goals: awayGoals, align: 'text-right' }].map((side, sideIndex) => (
               <ul key={sideIndex} className={`min-w-0 space-y-0.5 ${side.align}`}>
                 {side.goals.map((goal, index) => (
-                  <li key={`${goal.minute}-${goal.player_id || index}`} className="text-xs text-text-secondary truncate">
-                    <span className="font-semibold tabular-nums text-text-primary">{goal.minute}</span>{' '}
+                  <li key={`${goal.minute}-${goal.player_id || index}`} className="truncate text-sm text-text-secondary">
+                    <span className="font-semibold tabular-nums text-text-primary">{goal.minute}</span>{'  '}
                     {goal.player_name || 'Bilinmeyen oyuncu'}{goal.is_own_goal ? ' (KK)' : ''}
                   </li>
                 ))}
@@ -146,7 +150,7 @@ export default function MatchScoreboard({ match, homeTeam, awayTeam, homeManager
       </div>
 
       {contextItems.length > 0 && (
-        <p className="px-4 py-2 border-t border-border-light text-xs text-text-secondary flex flex-wrap gap-x-3 gap-y-1">
+        <p className="flex flex-wrap gap-x-3 gap-y-1 border-t border-border-light px-4 py-2.5 text-sm text-text-tertiary sm:px-5">
           {contextItems.map((item, index) => (
             <span key={index} className="tabular-nums">{item}</span>
           ))}

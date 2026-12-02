@@ -33,7 +33,7 @@ function HitStatus({ hit }) {
     );
   }
   return (
-    <span className={`inline-flex items-center gap-1.5 text-sm font-medium whitespace-nowrap ${hit ? 'text-status-success' : 'text-status-error'}`}>
+    <span className={`inline-flex items-center gap-1.5 text-sm font-medium whitespace-nowrap ${hit ? 'text-status-success-text' : 'text-status-error-text'}`}>
       <StatusDot tone={hit ? 'success' : 'error'} />
       {hit ? 'Tuttu' : 'Yanıldı'}
     </span>
@@ -44,7 +44,7 @@ function DeviationStatus({ error, tolerance }) {
   if (error === null || error === undefined) return null;
   const close = Math.abs(error) <= tolerance;
   return (
-    <span className={`inline-flex items-center gap-1.5 text-sm whitespace-nowrap tabular-nums ${close ? 'text-status-success' : 'text-text-secondary'}`}>
+    <span className={`inline-flex items-center gap-1.5 text-sm whitespace-nowrap tabular-nums ${close ? 'text-status-success-text' : 'text-text-secondary'}`}>
       <StatusDot tone={close ? 'success' : 'muted'} />
       {signed(error)} sapma
     </span>
@@ -60,7 +60,7 @@ function ThreeWay({ items, highlight }) {
         return (
           <div
             key={key}
-            className={`rounded-sm border px-1 py-1 ${active ? 'border-primary bg-background-tertiary' : 'border-border-light'}`}
+            className={`rounded-sm border px-1 py-1 ${active ? 'border-accent-teal bg-accent-teal-50' : 'border-border-light'}`}
           >
             <span className="block text-xs text-text-tertiary">{label}</span>
             <span className={`block text-sm tabular-nums ${active ? 'font-semibold text-text-primary' : 'text-text-secondary'}`}>{value}</span>
@@ -204,7 +204,7 @@ export default function AuditMatchCard({ match: m, onSelectMatch }) {
   ].filter(Boolean);
 
   return (
-    <article className="bg-background-primary border border-border rounded transition-colors duration-150 ease-out hover:border-card-border-hover">
+    <article className="bg-background-primary border border-border-light rounded transition duration-150 ease-out hover:border-border hover:shadow-md shadow-sm">
       <button
         type="button"
         onClick={() => setOpen(v => !v)}
@@ -243,7 +243,7 @@ export default function AuditMatchCard({ match: m, onSelectMatch }) {
           <div className="overflow-x-auto border border-border rounded">
             <table className="w-full text-left text-sm border-collapse">
               <thead>
-                <tr className="bg-background-tertiary border-b border-border text-text-secondary">
+                <tr className="bg-background-secondary border-b border-border-light text-text-secondary">
                   <th scope="col" className="py-2 px-3 font-medium">Pazar</th>
                   <th scope="col" className="py-2 px-3 font-medium border-l border-border">Model</th>
                   <th scope="col" className="py-2 px-3 font-medium border-l border-border">Piyasa ({m.bookmaker || 'Bet365'})</th>

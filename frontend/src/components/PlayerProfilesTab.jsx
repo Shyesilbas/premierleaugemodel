@@ -5,10 +5,10 @@ import { getTeam } from '../data/teams';
 import { getPlayerProfile, getPlayersCompareData, searchPlayers } from '../services/playerService';
 import { kickoffSortKey } from '../utils/dateFormatters';
 import { updateUrlRoute } from '../utils/router';
-import MatchDetailModal from './MatchDetailModal';
 import PlayerMarketValueHistoryModal from './PlayerMarketValueHistoryModal';
 import EmptyState from './common/EmptyState';
 import InlineError from './common/InlineError';
+import { PageHeader } from './common/PageHeader';
 import Skeleton from './common/Skeleton';
 import PlayerDiscoveryGrid from './player-profile/PlayerDiscoveryGrid';
 import PlayerFormTrend from './player-profile/PlayerFormTrend';
@@ -50,7 +50,7 @@ export default function PlayerProfilesTab({
   onBackToDiscovery,
   onComparePlayer,
 }) {
-  const { competitionKey } = useCompetition();
+  const { activeCompetition, competitionKey } = useCompetition();
   const [searchByComp, setSearchByComp] = useState({ competition: competitionKey, value: '' });
   const [searchResult, setSearchResult] = useState({ key: '', players: [] });
   const [compareState, setCompareState] = useState({ competition: '', data: null, error: false, seq: 0 });
@@ -62,7 +62,6 @@ export default function PlayerProfilesTab({
   const [seasonOverride, setSeasonOverride] = useState({ prop: selectedSeason, value: selectedSeason });
   const [gwFilter, setGwFilter] = useState({ scope: '', value: 'all' });
   const [compFilter, setCompFilter] = useState({ scope: '', value: 'all' });
-  const [activeModalMatch, setActiveModalMatch] = useState(null);
   const [showMarketValueModal, setShowMarketValueModal] = useState(false);
 
   const searchTerm = searchByComp.competition === competitionKey ? searchByComp.value : '';
@@ -215,14 +214,19 @@ export default function PlayerProfilesTab({
   };
 
   const handleSelectMatch = (match) => {
-    if (onSelectMatch) onSelectMatch(match);
-    else setActiveModalMatch(match);
+    onSelectMatch?.(match);
   };
 
   const position = player ? getPositionMeta(player.position) : null;
 
   return (
     <div className="space-y-6 pb-12">
+      {!selectedPlayerId && (
+        <PageHeader
+          title="Oyuncu profilleri"
+          subtitle={`${activeCompetition?.name || 'Turnuva'} oyuncularını arayın, sezon liderlerini ve form trendlerini inceleyin.`}
+        />
+      )}
       <PlayerSearchPanel
         searchTerm={searchTerm}
         onSearchChange={setSearchTerm}
@@ -247,13 +251,16 @@ export default function PlayerProfilesTab({
         <ProfileSkeleton />
       ) : profileError ? (
         <InlineError
-          message="Oyuncu profili yüklenemedi. Bağlantıyı kontrol edip tekrar deneyin."
+          title="Oyuncu profili yüklenemedi"
+          message="Bağlantıyı kontrol edip tekrar deneyin."
           onRetry={() => setProfileResult((prev) => ({ ...prev, seq: prev.seq + 1 }))}
         />
       ) : !player ? (
-        <EmptyState icon={UserSearch}>
-          Seçilen oyuncu profili bulunamadı.
-        </EmptyState>
+        <EmptyState
+          icon={UserSearch}
+          title="Profil bulunamadı"
+          description="Seçilen oyuncu profili bulunamadı."
+        />
       ) : (
         <>
           <PlayerProfileHeader
@@ -286,10 +293,6 @@ export default function PlayerProfilesTab({
             onSelectMatch={handleSelectMatch}
           />
         </>
-      )}
-
-      {activeModalMatch && (
-        <MatchDetailModal match={activeModalMatch} onClose={() => setActiveModalMatch(null)} />
       )}
 
       {showMarketValueModal && player && (

@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { ArrowLeftRight, ChevronRight, Star, TrendingUp } from 'lucide-react';
+import { ArrowLeftRight, ChevronRight, TrendingUp } from 'lucide-react';
 import { useCompetition } from '../../context/competitionState';
 import { seasonsFor } from '../../data/seasons';
 import { getTeam } from '../../data/teams';
@@ -21,11 +21,32 @@ const SEASONS = [
 ];
 
 function ratingColor(value) {
-  if (value == null) return 'text-text-muted';
-  if (value >= 7.5) return 'text-status-success';
-  if (value >= 6.8) return 'text-status-info';
+  if (value == null) return 'text-text-tertiary';
+  if (value >= 7.5) return 'text-status-success-text';
   if (value >= 6.0) return 'text-text-primary';
-  return 'text-status-warning';
+  return 'text-status-warning-text';
+}
+
+function HeadlineStat({ label, value, meta, suffix = null, valueClassName = 'text-text-primary' }) {
+  return (
+    <div className="min-w-0 lg:px-5 lg:first:pl-0">
+      <dt className="text-sm text-text-tertiary">{label}</dt>
+      <dd className="mt-1 flex items-baseline gap-1">
+        <span className={`text-2xl font-semibold tabular-nums ${valueClassName}`}>{value}</span>
+        {suffix && <span className="text-xs text-text-tertiary">{suffix}</span>}
+      </dd>
+      <dd className="mt-0.5 text-xs tabular-nums text-text-tertiary">{meta}</dd>
+    </div>
+  );
+}
+
+function MinorStat({ label, value }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs text-text-tertiary">{label}</dt>
+      <dd className="mt-0.5 text-base font-semibold tabular-nums text-text-primary">{value}</dd>
+    </div>
+  );
 }
 
 export default function PlayerProfileHeader({
@@ -79,12 +100,12 @@ export default function PlayerProfileHeader({
           <PlayerAvatar player={player} size="xl" shape="circle" className="h-16 w-16 shrink-0" />
           <div className="min-w-0 space-y-2">
             <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
-              <h1 className="text-2xl font-semibold text-text-primary tracking-tight">
+              <h1 className="text-2xl font-semibold text-text-primary">
                 {player.name}
               </h1>
               {position && <Badge variant="neutral">{position.label}</Badge>}
               {player.shirt && (
-                <Badge variant="neutral" className="font-mono tabular-nums">
+                <Badge variant="neutral" className="tabular-nums">
                   #{player.shirt}
                 </Badge>
               )}
@@ -157,112 +178,44 @@ export default function PlayerProfileHeader({
         </div>
       </div>
 
-      {/* Tier 1: 4 Primary KPI Tiles */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded border border-border bg-background-secondary p-4">
-          <span className="block text-xs font-medium text-text-secondary">Maç</span>
-          <span className="mt-1 block text-2xl font-semibold text-text-primary tabular-nums">
-            {appearances}
-          </span>
-          <span className="mt-1 block text-xs text-text-tertiary tabular-nums">
-            {startsCount} ilk 11 · {Math.max(0, appearances - startsCount)} yedek
-          </span>
-        </div>
+      <dl className="grid grid-cols-2 gap-y-4 border-t border-border-light pt-5 lg:grid-cols-4 lg:divide-x lg:divide-border-light">
+        <HeadlineStat label="Maç" value={appearances} meta={`${startsCount} ilk 11 · ${Math.max(0, appearances - startsCount)} yedek`} />
+        <HeadlineStat label="Gol" value={goals} meta={`90 dk başı ${goalsPer90}`} />
+        <HeadlineStat label="Asist" value={assists} meta={`G+A katkısı ${ga}`} />
+        <HeadlineStat
+          label="Ortalama reyting"
+          value={avgRating != null ? avgRating.toFixed(1) : '-'}
+          valueClassName={ratingColor(avgRating)}
+          suffix={avgRating != null ? '/ 10' : null}
+          meta={stats.rated_matches_count ? `${stats.rated_matches_count} maçlık puan` : 'Reyting verisi yok'}
+        />
+      </dl>
 
-        <div className="rounded border border-border bg-background-secondary p-4">
-          <span className="block text-xs font-medium text-text-secondary">Gol</span>
-          <span className="mt-1 block text-2xl font-semibold text-text-primary tabular-nums">
-            {goals}
-          </span>
-          <span className="mt-1 block text-xs text-text-tertiary tabular-nums">
-            90 dk başı: {goalsPer90}
-          </span>
+      <dl className="grid grid-cols-2 gap-y-3 border-t border-border-light pt-4 sm:grid-cols-3 lg:grid-cols-6">
+        <MinorStat label="İlk 11" value={startsCount} />
+        <MinorStat label="Toplam dakika" value={`${minutes.toLocaleString('tr-TR')}'`} />
+        <MinorStat label="Dakika / maç" value={`${minsPerMatch}'`} />
+        <MinorStat label="Gol + asist" value={ga} />
+        <MinorStat label="G+A / 90 dk" value={gaPer90} />
+        <div className="min-w-0">
+          <dt className="text-xs text-text-tertiary">Piyasa değeri</dt>
+          <dd className="mt-0.5">
+            {player.market_value ? (
+              <button
+                type="button"
+                onClick={() => onOpenMarketValue?.()}
+                title={`${player.name} piyasa değeri geçmişini görüntüle`}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-sm text-base font-semibold tabular-nums text-text-link hover:text-text-linkHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+              >
+                {player.market_value.formatted}
+                <TrendingUp className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+              </button>
+            ) : (
+              <span className="text-base font-semibold text-text-tertiary">-</span>
+            )}
+          </dd>
         </div>
-
-        <div className="rounded border border-border bg-background-secondary p-4">
-          <span className="block text-xs font-medium text-text-secondary">Asist</span>
-          <span className="mt-1 block text-2xl font-semibold text-text-primary tabular-nums">
-            {assists}
-          </span>
-          <span className="mt-1 block text-xs text-text-tertiary tabular-nums">
-            G+A katkısı: {ga}
-          </span>
-        </div>
-
-        <div className="rounded border border-border bg-background-secondary p-4">
-          <div className="flex items-center gap-1.5">
-            <span className="block text-xs font-medium text-text-secondary">Ort. Reyting</span>
-            <Star className="h-3.5 w-3.5 text-status-warning fill-status-warning" aria-hidden="true" />
-          </div>
-          <div className="mt-1 flex items-baseline gap-1">
-            <span className={`text-2xl font-semibold tabular-nums ${ratingColor(avgRating)}`}>
-              {avgRating != null ? avgRating.toFixed(1) : '—'}
-            </span>
-            {avgRating != null && <span className="text-xs text-text-tertiary">/ 10</span>}
-          </div>
-          <span className="mt-1 block text-xs text-text-tertiary tabular-nums">
-            {stats.rated_matches_count ? `${stats.rated_matches_count} maçlık puan` : 'Reyting verisi yok'}
-          </span>
-        </div>
-      </div>
-
-      {/* Tier 2: 6 Secondary Metrics + Single Market Value CTA */}
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded border border-border bg-border sm:grid-cols-3 lg:grid-cols-6">
-        <div className="bg-background-primary p-3.5">
-          <span className="block text-xs text-text-secondary">İlk 11</span>
-          <span className="mt-0.5 block text-base font-semibold text-text-primary tabular-nums">
-            {startsCount}
-          </span>
-        </div>
-
-        <div className="bg-background-primary p-3.5">
-          <span className="block text-xs text-text-secondary">Toplam Dakika</span>
-          <span className="mt-0.5 block text-base font-semibold text-text-primary tabular-nums">
-            {minutes.toLocaleString('tr-TR')}'
-          </span>
-        </div>
-
-        <div className="bg-background-primary p-3.5">
-          <span className="block text-xs text-text-secondary">Dk / Maç</span>
-          <span className="mt-0.5 block text-base font-semibold text-text-primary tabular-nums">
-            {minsPerMatch}'
-          </span>
-        </div>
-
-        <div className="bg-background-primary p-3.5">
-          <span className="block text-xs text-text-secondary">Gol + Asist</span>
-          <span className="mt-0.5 block text-base font-semibold text-text-primary tabular-nums">
-            {ga}
-          </span>
-        </div>
-
-        <div className="bg-background-primary p-3.5">
-          <span className="block text-xs text-text-secondary">G+A / 90 Dk</span>
-          <span className="mt-0.5 block text-base font-semibold text-text-primary tabular-nums">
-            {gaPer90}
-          </span>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => player.market_value && onOpenMarketValue?.()}
-          disabled={!player.market_value}
-          title={player.market_value ? `${player.name} piyasa değeri geçmişini görüntüle` : undefined}
-          className={`bg-background-primary p-3.5 text-left transition-colors ${
-            player.market_value
-              ? 'cursor-pointer hover:bg-background-secondary'
-              : 'cursor-default'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-1">
-            <span className="block text-xs text-text-secondary">Piyasa Değeri</span>
-            {player.market_value && <TrendingUp className="h-3.5 w-3.5 text-text-tertiary" aria-hidden="true" />}
-          </div>
-          <span className="mt-0.5 block text-base font-semibold text-text-primary tabular-nums">
-            {player.market_value ? player.market_value.formatted : '—'}
-          </span>
-        </button>
-      </div>
+      </dl>
     </Card>
   );
 }

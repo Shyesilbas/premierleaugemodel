@@ -178,13 +178,13 @@ Reddedilen deneyler artık her modelin kendi raporundadır: [Gol](models/goals_m
 api_integration_mapping:
   1x2_prediction:
     endpoint: "GET /api/predict -> outcome { home_win_pct, draw_pct, away_win_pct }  # outcome_models_v1 (lojistik)"
-    components: ["PredictorTab.jsx", "MatchPredictionTab.jsx", "PredictorMetricCards.jsx"]
+    components: ["MatchPredictionTab.jsx"]
   goals_markets:
     endpoint: "GET /api/predict -> goals { over_1.5, over_2.5, over_3.5, btts_pct, btts_prediction, team_totals, expected_*_goals }  # goals_models_v1 (skor matrisi)"
-    components: ["MatchPredictionTab.jsx", "PredictorMetricCards.jsx"]
+    components: ["MatchPredictionTab.jsx"]
   secondary_metrics:
     endpoint: "GET /api/predict -> corners, cards, saves, offsides, throws"
-    components: ["MatchPredictionTab.jsx", "PredictorMetricCards.jsx"]
+    components: ["MatchPredictionTab.jsx"]
   backtest_audit:
     endpoint: "GET /api/audit/goals"
     components: ["ModelAuditTab.jsx"]

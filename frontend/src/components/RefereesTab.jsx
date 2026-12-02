@@ -8,16 +8,19 @@ import {
   X, 
   Calendar, 
   Flame, 
-  ArrowUpDown,
   Trophy
 } from 'lucide-react';
 import { getTeam } from '../data/teams';
-import MatchDetailModal from './MatchDetailModal';
 import { getRefereeDetails, getReferees } from '../services/refereeService';
 import { useCompetition } from '../context/competitionState';
 import CompetitionBadge from './team-profile/CompetitionBadge';
 import ModalDialog from './common/ModalDialog';
 import Skeleton from './common/Skeleton';
+import { Card } from './common/Card';
+import EmptyState from './common/EmptyState';
+import { Input } from './common/Input';
+import { PageHeader } from './common/PageHeader';
+import { Select } from './common/Select';
 import { COMPETITIONS } from './team-profile/teamProfileUtils';
 
 export default function RefereesTab({ selectedSeason, onSelectMatch }) {
@@ -28,7 +31,6 @@ export default function RefereesTab({ selectedSeason, onSelectMatch }) {
   const [sortBy, setSortBy] = useState('matches');
   const [refSelection, setRefSelection] = useState({ competition: competitionKey, name: null });
   const [detailResult, setDetailResult] = useState({ key: '', data: null });
-  const [activeModalMatch, setActiveModalMatch] = useState(null);
 
   const activeSeason = seasonOverride.prop === selectedSeason
     ? (seasonOverride.value || '2026_27')
@@ -112,7 +114,7 @@ export default function RefereesTab({ selectedSeason, onSelectMatch }) {
   const renderStrictnessBadge = (label) => {
     if (label === 'Yüksek Kart Eğilimi') {
       return (
-        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-status-error">
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-status-error-text">
           <span className="w-1.5 h-1.5 rounded-full bg-status-error" />
           Yüksek Kart Eğilimi
         </span>
@@ -120,14 +122,14 @@ export default function RefereesTab({ selectedSeason, onSelectMatch }) {
     }
     if (label === 'Akıcı Oyun / Az Kart') {
       return (
-        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-status-success">
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-status-success-text">
           <span className="w-1.5 h-1.5 rounded-full bg-status-success" />
           Akıcı Oyun / Az Kart
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-status-warning">
+      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-status-warning-text">
         <span className="w-1.5 h-1.5 rounded-full bg-status-warning" />
         Dengeli Yönetim
       </span>
@@ -137,134 +139,114 @@ export default function RefereesTab({ selectedSeason, onSelectMatch }) {
   return (
     <div className="space-y-6">
       
-      {/* Top Header Section */}
-      <div className="rounded border border-border bg-background-primary">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 sm:p-6">
-          <div>
-            <div className="flex items-center gap-2 mb-1.5 text-text-secondary">
-              <Scale className="w-4 h-4 text-text-tertiary" />
-              <span className="text-xs font-medium">{activeCompetition.name} · Hakem Merkezi</span>
-            </div>
-            <h1 className="text-2xl font-semibold tracking-tight text-text-primary">Hakem Profilleri</h1>
-            <p className="max-w-2xl mt-1 text-sm text-text-secondary">
-              Sezon performansını karşılaştırın, maç yönetim kayıtlarına göz atın.
-            </p>
-          </div>
-
-          {/* Season Selector */}
-          <div className="flex items-center gap-2">
-            <label htmlFor="referee-season-select" className="text-xs font-medium text-text-secondary">
-              Sezon:
-            </label>
-            <select
-              id="referee-season-select"
-              value={activeSeason}
-              onChange={(e) => setSeasonOverride({ prop: selectedSeason, value: e.target.value })}
-              className="h-9 min-w-44 bg-background-primary border border-border text-sm font-medium text-text-primary rounded px-3 outline-none focus:border-border-focus transition-colors"
-            >
-              <option value="2026_27">2026-27 (Güncel Sezon)</option>
-              <option value="2025_26">2025-26 Sezonu</option>
-              <option value="2024_25">2024-25 Sezonu</option>
-              <option value="2023_24">2023-24 Sezonu</option>
-              <option value="2022_23">2022-23 Sezonu</option>
-              <option value="all">Tüm Sezonlar (Kariyer)</option>
-            </select>
-          </div>
-        </div>
+      <PageHeader
+        eyebrow={`${activeCompetition.name} · Hakem merkezi`}
+        title="Hakem profilleri"
+        subtitle="Sezon performansını karşılaştırın, maç yönetim kayıtlarına göz atın."
+        actions={
+          <Select
+            id="referee-season-select"
+            aria-label="Sezon"
+            containerClassName="w-52"
+            value={activeSeason}
+            onChange={(e) => setSeasonOverride({ prop: selectedSeason, value: e.target.value })}
+            options={[
+              { value: '2026_27', label: '2026-27 (güncel sezon)' },
+              { value: '2025_26', label: '2025-26 sezonu' },
+              { value: '2024_25', label: '2024-25 sezonu' },
+              { value: '2023_24', label: '2023-24 sezonu' },
+              { value: '2022_23', label: '2022-23 sezonu' },
+              { value: 'all', label: 'Tüm sezonlar (kariyer)' },
+            ]}
+          />
+        }
+      />
 
         {/* Global Summary Metrics */}
         {summaryStats && (
-          <div className="grid grid-cols-2 lg:grid-cols-4 border-t border-border-light divide-y sm:divide-y-0 divide-x divide-border-light">
+          <Card padding="none" className="grid grid-cols-2 divide-x divide-border-light lg:grid-cols-4">
             <div className="p-4 sm:p-5">
-              <span className="text-xs font-medium text-text-secondary block">Listelenen Hakem</span>
+              <span className="text-xs font-medium text-text-secondary block">Listelenen hakem</span>
               <span className="mt-1 block text-xl font-semibold tabular-nums text-text-primary">{summaryStats.count}</span>
             </div>
             <div className="p-4 sm:p-5">
-              <span className="text-xs font-medium text-text-secondary block">Lig Kart Ortalaması</span>
+              <span className="text-xs font-medium text-text-secondary block">Lig kart ortalaması</span>
               <span className="mt-1 block text-xl font-semibold tabular-nums text-text-primary">
                 {summaryStats.avgCards}
                 <span className="ml-1 text-xs font-normal text-text-secondary">/ maç</span>
               </span>
             </div>
             <div className="p-4 sm:p-5">
-              <span className="text-xs font-medium text-text-secondary block">Lig Faul Ortalaması</span>
+              <span className="text-xs font-medium text-text-secondary block">Lig faul ortalaması</span>
               <span className="mt-1 block text-xl font-semibold tabular-nums text-text-primary">
                 {summaryStats.avgFouls}
                 <span className="ml-1 text-xs font-normal text-text-secondary">/ maç</span>
               </span>
             </div>
             <div className="p-4 sm:p-5 min-w-0">
-              <span className="text-xs font-medium text-text-secondary block">En Yüksek Kart Ortalaması</span>
+              <span className="text-xs font-medium text-text-secondary block">En yüksek kart ortalaması</span>
               <span className="mt-1 block truncate text-base font-semibold text-text-primary" title={summaryStats.topStrict?.referee_name}>
-                {summaryStats.topStrict?.referee_name || '—'}
+                {summaryStats.topStrict?.referee_name || '-'}
                 <span className="tabular-nums text-xs font-normal text-text-secondary ml-1">({summaryStats.topStrict?.avg_cards} / maç)</span>
               </span>
             </div>
-          </div>
+          </Card>
         )}
-      </div>
 
-      <section className="rounded border border-border bg-background-primary">
+      <Card as="section" padding="none" aria-labelledby="referee-list-title">
         <div className="flex flex-col gap-3 border-b border-border-light p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <div>
-            <h2 className="text-base font-semibold text-text-primary">Hakem Listesi</h2>
-            <p className="mt-0.5 text-xs text-text-secondary">
-              {loading ? 'Hakem verileri yükleniyor...' : `${sortedReferees.length} hakem · ${activeSeason === 'all' ? 'Kariyer istatistikleri' : `${formatSeasonLabel(activeSeason)} sezonu`}`}
+            <h2 id="referee-list-title" className="text-sm font-semibold text-text-primary">Hakem listesi</h2>
+            <p className="text-sm text-text-tertiary">
+              {loading ? 'Hakem verileri yükleniyor' : `${sortedReferees.length} hakem · ${activeSeason === 'all' ? 'Kariyer istatistikleri' : `${formatSeasonLabel(activeSeason)} sezonu`}`}
             </p>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative sm:w-64">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-tertiary pointer-events-none" />
-              <input
-                type="search"
-                placeholder="Hakem ara..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="w-full h-9 rounded border border-border bg-background-primary py-2 pl-9 pr-3 text-sm text-text-primary placeholder:text-text-muted outline-none focus:border-border-focus transition-colors"
-              />
-            </div>
-            <div className="flex items-center gap-1.5">
-              <label htmlFor="referee-sort-select" className="text-xs font-medium text-text-secondary shrink-0">
-                Sırala:
-              </label>
-              <div className="relative flex items-center">
-                <select
-                  id="referee-sort-select"
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value)}
-                  className="h-9 rounded border border-border bg-background-primary pl-3 pr-8 text-sm font-medium text-text-primary outline-none focus:border-border-focus transition-colors"
-                >
-                  <option value="matches">Maç sayısı</option>
-                  <option value="cards">Kart ortalaması</option>
-                  <option value="fouls">Faul ortalaması</option>
-                </select>
-                <ArrowUpDown className="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-text-tertiary" />
-              </div>
-            </div>
+            <Input
+              type="search"
+              aria-label="Hakem ara"
+              placeholder="Hakem ara"
+              containerClassName="sm:w-64"
+              leftIcon={<Search className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <Select
+              id="referee-sort-select"
+              aria-label="Sıralama"
+              containerClassName="sm:w-48"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              options={[
+                { value: 'matches', label: 'Maç sayısına göre' },
+                { value: 'cards', label: 'Kart ortalamasına göre' },
+                { value: 'fouls', label: 'Faul ortalamasına göre' },
+              ]}
+            />
           </div>
         </div>
 
         {loading ? (
-          <div className="py-16 text-center space-y-2">
-            <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto" />
-            <p className="text-xs font-medium text-text-secondary">Hakem verileri yükleniyor...</p>
+          <div className="space-y-2 p-4" role="status" aria-label="Hakem verileri yükleniyor">
+            {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}
           </div>
         ) : sortedReferees.length === 0 ? (
-          <div className="p-12 text-center">
-            <Scale className="mx-auto mb-2 h-6 w-6 text-text-tertiary" />
-            <p className="text-sm font-medium text-text-primary">Hakem bulunamadı</p>
-            <p className="mt-1 text-xs text-text-secondary">Arama terimini değiştirip tekrar deneyin.</p>
-          </div>
+          <EmptyState
+            bordered={false}
+            icon={Scale}
+            title="Hakem bulunamadı"
+            description="Arama terimini değiştirip tekrar deneyin."
+          />
         ) : (
           <>
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full min-w-max border-collapse text-left text-xs">
                 <thead>
-                  <tr className="bg-background-tertiary text-xs font-medium text-text-secondary border-b border-border">
+                  <tr className="bg-background-secondary text-xs font-medium text-text-secondary border-b border-border-light">
                     <th className="px-5 py-2.5">Hakem</th>
                     <th className="px-4 py-2.5 text-right">Maç</th>
                     <th className="px-4 py-2.5 text-right">Kart / Maç</th>
-                    <th className="px-4 py-2.5 text-right">Faul / Maç</th>
+                    <th className="px-4 py-2.5 text-right">Faul / maç</th>
                     <th className="px-4 py-2.5 text-right">Kırmızı</th>
                     <th className="px-4 py-2.5">4+ Kart Oranı</th>
                     <th className="px-5 py-2.5 text-right">Detay</th>
@@ -272,7 +254,7 @@ export default function RefereesTab({ selectedSeason, onSelectMatch }) {
                 </thead>
                 <tbody className="divide-y divide-border-light bg-background-primary">
                   {sortedReferees.map((ref) => {
-                    const initials = (ref.referee_name || '?').split(' ').map((part) => part[0]).join('').slice(0, 2);
+                    const initials = (ref.referee_name || '?').split('  ').map((part) => part[0]).join('').slice(0, 2);
                     const overRate = Math.min(100, Number(ref.over_3_5_pct) || 0);
                     return (
                       <tr key={ref.id || ref.referee_name} className="transition-colors hover:bg-background-secondary">
@@ -288,13 +270,13 @@ export default function RefereesTab({ selectedSeason, onSelectMatch }) {
                           </div>
                         </td>
                         <td className="px-4 py-3 text-right text-xs font-medium tabular-nums text-text-primary">{ref.matches_count ?? 0}</td>
-                        <td className="px-4 py-3 text-right text-xs font-semibold tabular-nums text-text-primary">{ref.avg_cards ?? '—'}</td>
-                        <td className="px-4 py-3 text-right text-xs tabular-nums text-text-secondary">{ref.avg_fouls ?? '—'}</td>
+                        <td className="px-4 py-3 text-right text-xs font-semibold tabular-nums text-text-primary">{ref.avg_cards ?? '-'}</td>
+                        <td className="px-4 py-3 text-right text-xs tabular-nums text-text-secondary">{ref.avg_fouls ?? '-'}</td>
                         <td className="px-4 py-3 text-right text-xs tabular-nums text-text-secondary">{ref.total_red_cards || 0}</td>
                         <td className="px-4 py-3">
                           <div className="flex w-36 items-center gap-2">
                             <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-background-tertiary">
-                              <div className="h-full rounded-full bg-primary" style={{ width: `${overRate}%` }} />
+                              <div className="h-full rounded-full bg-accent-teal" style={{ width: `${overRate}%` }} />
                             </div>
                             <span className="w-8 text-right text-xs tabular-nums text-text-secondary">{overRate}%</span>
                           </div>
@@ -317,7 +299,7 @@ export default function RefereesTab({ selectedSeason, onSelectMatch }) {
 
             <div className="divide-y divide-border-light md:hidden">
               {sortedReferees.map((ref) => {
-                const initials = (ref.referee_name || '?').split(' ').map((part) => part[0]).join('').slice(0, 2);
+                const initials = (ref.referee_name || '?').split('  ').map((part) => part[0]).join('').slice(0, 2);
                 const overRate = Math.min(100, Number(ref.over_3_5_pct) || 0);
                 return (
                   <article key={ref.id || ref.referee_name} className="p-4 space-y-3">
@@ -340,18 +322,18 @@ export default function RefereesTab({ selectedSeason, onSelectMatch }) {
                       </button>
                     </div>
 
-                    <div className="grid grid-cols-4 divide-x divide-border-light rounded border border-border bg-background-secondary py-2 text-center text-xs">
+                    <div className="grid grid-cols-4 divide-x divide-border-light border-y border-border-light py-2 text-center text-xs">
                       <div>
                         <span className="block text-xs text-text-secondary">Maç</span>
                         <span className="text-xs font-semibold tabular-nums text-text-primary">{ref.matches_count ?? 0}</span>
                       </div>
                       <div>
                         <span className="block text-xs text-text-secondary">Kart/maç</span>
-                        <span className="text-xs font-semibold tabular-nums text-text-primary">{ref.avg_cards ?? '—'}</span>
+                        <span className="text-xs font-semibold tabular-nums text-text-primary">{ref.avg_cards ?? '-'}</span>
                       </div>
                       <div>
                         <span className="block text-xs text-text-secondary">Faul/maç</span>
-                        <span className="text-xs tabular-nums text-text-secondary">{ref.avg_fouls ?? '—'}</span>
+                        <span className="text-xs tabular-nums text-text-secondary">{ref.avg_fouls ?? '-'}</span>
                       </div>
                       <div>
                         <span className="block text-xs text-text-secondary">Kırmızı</span>
@@ -362,7 +344,7 @@ export default function RefereesTab({ selectedSeason, onSelectMatch }) {
                     <div className="flex items-center gap-2 text-xs text-text-secondary">
                       <span className="shrink-0">4+ kart: %{overRate}</span>
                       <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-background-tertiary">
-                        <div className="h-full rounded-full bg-primary" style={{ width: `${overRate}%` }} />
+                        <div className="h-full rounded-full bg-accent-teal" style={{ width: `${overRate}%` }} />
                       </div>
                     </div>
                   </article>
@@ -371,7 +353,7 @@ export default function RefereesTab({ selectedSeason, onSelectMatch }) {
             </div>
           </>
         )}
-      </section>
+      </Card>
 
       {/* Referee Detail Modal */}
       <ModalDialog
@@ -381,7 +363,7 @@ export default function RefereesTab({ selectedSeason, onSelectMatch }) {
         maxWidthClass="max-w-3xl"
       >
         {/* Modal Header */}
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-background-primary p-5 sm:p-6">
+        <div className="sticky top-0 z-sticky flex items-center justify-between border-b border-border bg-background-primary p-5 sm:p-6">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-full bg-background-tertiary border border-border text-text-primary flex items-center justify-center font-semibold text-sm shrink-0">
               <Scale className="w-5 h-5 text-text-secondary" strokeWidth={1.5} aria-hidden="true" />
@@ -398,7 +380,7 @@ export default function RefereesTab({ selectedSeason, onSelectMatch }) {
             type="button"
             onClick={closeRefereeModal}
             aria-label="Kapat"
-            className="rounded border border-border bg-background-primary hover:bg-background-secondary p-2 text-text-secondary hover:text-text-primary transition-colors cursor-pointer"
+            className="rounded p-2 text-text-secondary hover:bg-background-tertiary hover:text-text-primary transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
           >
             <X className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
           </button>
@@ -415,35 +397,35 @@ export default function RefereesTab({ selectedSeason, onSelectMatch }) {
               <div className="space-y-6 p-5 sm:p-6">
 
                 {/* Season Stats Summary */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-y sm:divide-y-0 divide-border-light rounded border border-border bg-background-primary">
+                <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-y sm:divide-y-0 divide-border-light rounded border border-border-light bg-background-primary shadow-sm">
                   <div className="p-4 text-center sm:text-left">
                     <span className="text-xs font-medium text-text-secondary block">Yönettiği Maç</span>
                     <span className="mt-1 block text-xl font-semibold tabular-nums text-text-primary">{refereeDetail.matches_count}</span>
                   </div>
                   <div className="p-4 text-center sm:text-left">
                     <span className="text-xs font-medium text-text-secondary block">Kart / Maç</span>
-                    <span className="mt-1 block text-xl font-semibold tabular-nums text-text-primary">{refereeDetail.season_stats?.avg_cards || '—'}</span>
+                    <span className="mt-1 block text-xl font-semibold tabular-nums text-text-primary">{refereeDetail.season_stats?.avg_cards || '-'}</span>
                   </div>
                   <div className="p-4 text-center sm:text-left">
-                    <span className="text-xs font-medium text-text-secondary block">Kırmızı Kart</span>
+                    <span className="text-xs font-medium text-text-secondary block">Kırmızı kart</span>
                     <span className="mt-1 block text-xl font-semibold tabular-nums text-text-primary">{refereeDetail.season_stats?.total_red_cards || 0}</span>
                   </div>
                   <div className="p-4 text-center sm:text-left">
-                    <span className="text-xs font-medium text-text-secondary block">Faul / Maç</span>
-                    <span className="mt-1 block text-xl font-semibold tabular-nums text-text-primary">{refereeDetail.season_stats?.avg_fouls || '—'}</span>
+                    <span className="text-xs font-medium text-text-secondary block">Faul / maç</span>
+                    <span className="mt-1 block text-xl font-semibold tabular-nums text-text-primary">{refereeDetail.season_stats?.avg_fouls || '-'}</span>
                   </div>
                 </div>
 
                 {refereeDetail.career_stats && activeSeason !== 'all' && (
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded border border-border bg-background-secondary p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-y border-border-light py-3">
                     <div>
-                      <span className="block text-xs font-semibold text-text-primary">Kariyer Ortalaması</span>
+                      <span className="block text-xs font-semibold text-text-primary">Kariyer ortalaması</span>
                       <span className="text-xs text-text-tertiary">Tüm kayıtlı sezonlar</span>
                     </div>
                     <div className="flex items-center gap-4 text-xs">
                       <span className="text-text-secondary"><strong className="text-text-primary font-medium">{refereeDetail.career_stats.matches_count || 0}</strong> maç</span>
-                      <span className="text-text-secondary"><strong className="text-text-primary font-medium tabular-nums">{refereeDetail.career_stats.avg_cards ?? '—'}</strong> kart/maç</span>
-                      <span className="text-text-secondary"><strong className="text-text-primary font-medium tabular-nums">{refereeDetail.career_stats.avg_fouls ?? '—'}</strong> faul/maç</span>
+                      <span className="text-text-secondary"><strong className="text-text-primary font-medium tabular-nums">{refereeDetail.career_stats.avg_cards ?? '-'}</strong> kart/maç</span>
+                      <span className="text-text-secondary"><strong className="text-text-primary font-medium tabular-nums">{refereeDetail.career_stats.avg_fouls ?? '-'}</strong> faul/maç</span>
                     </div>
                   </div>
                 )}
@@ -452,7 +434,7 @@ export default function RefereesTab({ selectedSeason, onSelectMatch }) {
                 {refereeDetail.team_breakdown && refereeDetail.team_breakdown.length > 0 && (
                   <div className="space-y-2">
                     <div className="flex items-center gap-1.5 text-text-primary">
-                      <Flame className="h-4 w-4 text-status-error" />
+                      <Flame className="h-4 w-4 text-status-error-text" />
                       <h3 className="text-sm font-semibold">En Çok Kart Gösterdiği Takımlar</h3>
                     </div>
                     <div className="overflow-hidden rounded border border-border divide-y divide-border-light">
@@ -464,7 +446,7 @@ export default function RefereesTab({ selectedSeason, onSelectMatch }) {
                           </span>
                           <span className="shrink-0 tabular-nums text-xs text-text-secondary">
                             <span className="font-medium text-text-primary">{t.yellows} sarı</span>
-                            {t.reds > 0 && <span className="ml-2 font-medium text-status-error">{t.reds} kırmızı</span>}
+                            {t.reds > 0 && <span className="ml-2 font-medium text-status-error-text">{t.reds} kırmızı</span>}
                           </span>
                         </div>
                       ))}
@@ -504,17 +486,11 @@ export default function RefereesTab({ selectedSeason, onSelectMatch }) {
                           <button
                             key={m.match_id}
                             type="button"
-                            onClick={() => {
-                              if (onSelectMatch) {
-                                onSelectMatch(detailMatch);
-                              } else {
-                                setActiveModalMatch(detailMatch);
-                              }
-                            }}
+                            onClick={() => onSelectMatch?.(detailMatch)}
                             className="group flex w-full flex-col gap-2.5 px-4 py-3 text-left transition-colors hover:bg-background-secondary sm:flex-row sm:items-center sm:gap-3 cursor-pointer"
                           >
                             <div className="flex items-center justify-between text-xs text-text-secondary sm:w-16 sm:shrink-0 sm:flex-col sm:items-start sm:gap-0.5">
-                              <span className="tabular-nums font-medium text-text-primary">H{m.gameweek ?? '—'}</span>
+                              <span className="tabular-nums font-medium text-text-primary">H{m.gameweek ?? '-'}</span>
                               {activeSeason === 'all' && <span>{formatSeasonLabel(m.season || '')}</span>}
                             </div>
 
@@ -524,7 +500,7 @@ export default function RefereesTab({ selectedSeason, onSelectMatch }) {
                                 <img src={homeTeam.badge} alt={m.home_name} className="h-5 w-5 shrink-0 object-contain" onError={handleTeamBadgeError} />
                               </div>
                               <span className="min-w-16 shrink-0 text-center tabular-nums text-xs font-semibold text-text-primary">
-                                {m.home_score ?? '—'} - {m.away_score ?? '—'}
+                                {m.home_score ?? '-'} - {m.away_score ?? '-'}
                               </span>
                               <div className="flex min-w-0 flex-1 items-center gap-1.5">
                                 <img src={awayTeam.badge} alt={m.away_name} className="h-5 w-5 shrink-0 object-contain" onError={handleTeamBadgeError} />
@@ -543,9 +519,12 @@ export default function RefereesTab({ selectedSeason, onSelectMatch }) {
                       })}
                     </div>
                   ) : (
-                    <div className="bg-background-secondary border border-border rounded p-6 text-center text-text-muted text-xs">
-                      Bu hakemin seçili sezonda tamamlanmış maçı bulunmuyor.
-                    </div>
+                    <EmptyState
+                      compact
+                      icon={Calendar}
+                      title="Maç yok"
+                      description="Bu hakemin seçili sezonda tamamlanmış maçı bulunmuyor."
+                    />
                   )}
                 </div>
 
@@ -553,7 +532,7 @@ export default function RefereesTab({ selectedSeason, onSelectMatch }) {
                 {refereeDetail.european?.matches?.length > 0 && (() => {
                   const european = refereeDetail.european;
                   const eStats = european.stats || {};
-                  const value = (number, digits = 0) => (number == null ? '—' : Number(number).toFixed(digits));
+                  const value = (number, digits = 0) => (number == null ? '-' : Number(number).toFixed(digits));
                   return (
                     <div className="space-y-2">
                       <div className="flex items-center gap-1.5 text-text-primary">
@@ -571,9 +550,9 @@ export default function RefereesTab({ selectedSeason, onSelectMatch }) {
                           ['Kart / maç', value(eStats.avg_cards, 2)],
                           ['Faul / maç', value(eStats.avg_fouls, 1)],
                         ].map(([label, figure]) => (
-                          <div key={label} className="rounded border border-border bg-background-primary px-3 py-2">
+                          <div key={label} className="rounded border border-border-light bg-background-primary px-3 py-2 shadow-sm">
                             <span className="block text-xs text-text-secondary">{label}</span>
-                            <span className="mt-0.5 block text-base font-semibold tabular-nums text-text-primary">{figure ?? '—'}</span>
+                            <span className="mt-0.5 block text-base font-semibold tabular-nums text-text-primary">{figure ?? '-'}</span>
                           </div>
                         ))}
                       </div>
@@ -599,7 +578,7 @@ export default function RefereesTab({ selectedSeason, onSelectMatch }) {
                             <button
                               key={m.match_id}
                               type="button"
-                              onClick={() => (onSelectMatch ? onSelectMatch(detailMatch) : setActiveModalMatch(detailMatch))}
+                              onClick={() => onSelectMatch?.(detailMatch)}
                               className="group flex w-full flex-col gap-2.5 px-4 py-3 text-left transition-colors hover:bg-background-secondary sm:flex-row sm:items-center sm:gap-3 cursor-pointer"
                             >
                               <div className="flex items-center gap-2 text-xs text-text-secondary sm:w-36 sm:shrink-0">
@@ -612,7 +591,7 @@ export default function RefereesTab({ selectedSeason, onSelectMatch }) {
                                   <img src={homeTeam.badge} alt="" className="h-5 w-5 shrink-0 object-contain" onError={handleTeamBadgeError} />
                                 </div>
                                 <span className="min-w-16 shrink-0 text-center tabular-nums text-xs font-semibold text-text-primary">
-                                  {m.home_score ?? '—'} - {m.away_score ?? '—'}{shootout}
+                                  {m.home_score ?? '-'} - {m.away_score ?? '-'}{shootout}
                                 </span>
                                 <div className="flex min-w-0 flex-1 items-center gap-1.5">
                                   <img src={awayTeam.badge} alt="" className="h-5 w-5 shrink-0 object-contain" onError={handleTeamBadgeError} />
@@ -620,9 +599,9 @@ export default function RefereesTab({ selectedSeason, onSelectMatch }) {
                                 </div>
                               </div>
                               <div className="flex items-center justify-between gap-3 border-t border-border-light pt-2 text-xs text-text-secondary sm:w-44 sm:shrink-0 sm:justify-end sm:border-0 sm:pt-0">
-                                <span className="whitespace-nowrap">Sarı <strong className="font-medium text-text-primary tabular-nums">{m.total_yellow_cards ?? '—'}</strong></span>
-                                <span className="whitespace-nowrap">Kırmızı <strong className="font-medium text-text-primary tabular-nums">{m.total_red_cards ?? '—'}</strong></span>
-                                <span className="whitespace-nowrap">Faul <strong className="font-medium text-text-primary tabular-nums">{m.total_fouls ?? '—'}</strong></span>
+                                <span className="whitespace-nowrap">Sarı <strong className="font-medium text-text-primary tabular-nums">{m.total_yellow_cards ?? '-'}</strong></span>
+                                <span className="whitespace-nowrap">Kırmızı <strong className="font-medium text-text-primary tabular-nums">{m.total_red_cards ?? '-'}</strong></span>
+                                <span className="whitespace-nowrap">Faul <strong className="font-medium text-text-primary tabular-nums">{m.total_fouls ?? '-'}</strong></span>
                                 <ChevronRight className="hidden h-4 w-4 shrink-0 text-text-tertiary transition-transform group-hover:translate-x-0.5 sm:block" />
                               </div>
                             </button>
@@ -637,12 +616,6 @@ export default function RefereesTab({ selectedSeason, onSelectMatch }) {
             ) : null}
       </ModalDialog>
 
-      {activeModalMatch && (
-        <MatchDetailModal
-          match={activeModalMatch}
-          onClose={() => setActiveModalMatch(null)}
-        />
-      )}
 
     </div>
   );

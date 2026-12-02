@@ -1,9 +1,10 @@
 const RESULT_META = {
-  W: { label: 'G', title: 'Galibiyet', className: 'bg-status-success text-white' },
-  D: { label: 'B', title: 'Beraberlik', className: 'bg-text-muted text-white' },
-  L: { label: 'M', title: 'Mağlubiyet', className: 'bg-status-error text-white' },
+  W: { title: 'Galibiyet', dot: 'bg-status-success' },
+  D: { title: 'Beraberlik', dot: 'bg-status-draw' },
+  L: { title: 'Mağlubiyet', dot: 'bg-status-error' },
 };
 
+/** Last results as dots, oldest to newest (the rightmost dot is the most recent match). */
 export default function TeamForm({
   results = [],
   className = '',
@@ -12,21 +13,24 @@ export default function TeamForm({
   getTitle,
   label,
 }) {
+  if (!results.length) return null;
+  const letters = results.map((item) => (typeof item === 'string' ? item : item?.result));
+  const count = (r) => letters.filter((x) => x === r).length;
+  const summary = label
+    || `Son ${results.length} maç: ${count('W')} galibiyet, ${count('D')} beraberlik, ${count('L')} mağlubiyet (sağdaki en yeni)`;
+
   return (
-    <div className={`flex items-center gap-1 ${className}`} aria-label={label}>
+    <span className={`inline-flex items-center gap-1 ${className}`.trim()} role="img" aria-label={summary} title={getTitle ? undefined : summary}>
       {results.map((item, index) => {
-        const result = typeof item === 'string' ? item : item?.result;
-        const meta = RESULT_META[result] || RESULT_META.L;
+        const meta = RESULT_META[letters[index]] || RESULT_META.L;
         return (
           <span
             key={getKey(item, index)}
-            className={`w-4 h-4 rounded-full flex items-center justify-center text-xs font-semibold ${itemClassName} ${meta.className}`}
-            title={getTitle ? getTitle(item, meta) : meta.title}
-          >
-            {meta.label}
-          </span>
+            className={`h-2 w-2 rounded-full ${meta.dot} ${itemClassName}`.trim()}
+            title={getTitle ? getTitle(item, meta) : undefined}
+          />
         );
       })}
-    </div>
+    </span>
   );
 }

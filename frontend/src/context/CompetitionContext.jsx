@@ -23,10 +23,6 @@ export function CompetitionProvider({ children }) {
       .forEach(competition => { getTeams('all', competition.key).catch(() => {}); });
   }, []);
 
-  useEffect(() => {
-    document.documentElement.dataset.competition = activeCompetition.key;
-  }, [activeCompetition]);
-
   const selectCompetition = (key) => {
     if (COMPETITIONS[key]) {
       setCompetitionKey(key);

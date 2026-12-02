@@ -1,7 +1,152 @@
-import { ExternalLink, Users } from 'lucide-react';
+import { ChevronRight, Users } from 'lucide-react';
+import { Badge } from '../common/Badge';
+import { Card } from '../common/Card';
+import EmptyState from '../common/EmptyState';
+import { SegmentedControl } from '../common/Tabs';
 import PitchLineup from '../PitchLineup';
 import PlayerAvatar from '../PlayerAvatar';
 import { RedCardIcon, YellowCardIcon } from './eventIcons';
+
+const ratingTone = (rating) =>
+  rating >= 7.5 ? 'text-status-success-text' : rating < 5.5 ? 'text-status-error-text' : 'text-text-primary';
+
+const fmt1 = (value) => (value != null && !Number.isNaN(Number(value)) ? Number(value).toFixed(1) : '-');
+const signed = (value) => (value > 0 ? `+${value}` : `${value}`);
+
+function PlayerContribution({ stat }) {
+  return (
+    <>
+      {stat?.goals > 0 && <span className="text-xs tabular-nums text-status-success-text">{stat.goals} gol</span>}
+      {stat?.assists > 0 && <span className="text-xs tabular-nums text-status-info-text">{stat.assists} asist</span>}
+      {stat?.red_cards > 0 ? <RedCardIcon /> : stat?.yellow_cards > 0 ? <YellowCardIcon /> : null}
+    </>
+  );
+}
+
+function PlayerRow({ player, index, side, stats, isCompleted, compact = false, onClick, formatPosition }) {
+  const stat = (stats || []).find(ps => String(ps.id) === String(player.id));
+  const rating = stat?.rating != null ? stat.rating : player.rating;
+  return (
+    <button
+      type="button"
+      onClick={(e) => onClick(player, side, e)}
+      className="group flex w-full cursor-pointer items-center justify-between gap-3 rounded px-2 py-2 text-left transition-colors hover:bg-background-tertiary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+      title={`${player.name} maç performansını görüntüle`}
+    >
+      <span className="flex min-w-0 items-center gap-2.5">
+        <PlayerAvatar
+          photoUrl={player.photo_url}
+          name={player.name}
+          shirt={player.shirt || index + 1}
+          fallback="initials"
+          size={compact ? 'w-6 h-6 text-xs' : 'w-8 h-8 text-xs'}
+          className="shrink-0"
+        />
+        <span className="w-6 shrink-0 text-right text-xs tabular-nums text-text-tertiary">{player.shirt || (compact ? '' : index + 1)}</span>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+          <span className={`truncate font-medium text-text-primary ${compact ? 'text-sm' : 'text-sm'}`}>{player.name}</span>
+          {player.captain && <span className="text-xs text-text-tertiary">Kaptan</span>}
+          <PlayerContribution stat={stat} />
+        </span>
+      </span>
+      <span className="flex shrink-0 items-center gap-2.5">
+        {rating != null ? (
+          <span
+            className={`text-sm font-semibold tabular-nums ${ratingTone(rating)}`}
+            title={isCompleted ? `Maç performans reytingi: ${fmt1(rating)}/10` : `Form puanı: ${fmt1(rating)}/10`}
+          >
+            {fmt1(rating)}
+          </span>
+        ) : isCompleted ? (
+          <span className="text-sm text-text-tertiary" title="Değerlendirilmedi">-</span>
+        ) : null}
+        <span className="w-10 text-right text-xs text-text-tertiary">{formatPosition(player.position)}</span>
+        {!compact && <ChevronRight className="h-4 w-4 text-text-muted transition-colors group-hover:text-text-secondary" strokeWidth={1.5} aria-hidden="true" />}
+      </span>
+    </button>
+  );
+}
+
+function TeamLineupCard({ lineup, team, side, stats, isCompleted, onPlayerClick, groupPlayersByPosition, formatPosition }) {
+  return (
+    <Card className="space-y-4 self-start">
+      <div className="flex items-center justify-between gap-3 border-b border-border-light pb-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <img src={team.badge} alt="" className="h-8 w-8 shrink-0 object-contain" />
+          <div className="min-w-0">
+            <h3 className="truncate text-sm font-semibold text-text-primary">{team.name}</h3>
+            <span className="text-sm text-text-tertiary">{side === 'home' ? 'Ev sahibi' : 'Deplasman'}</span>
+          </div>
+        </div>
+        {lineup?.formation && <Badge className="tabular-nums">{lineup.formation}</Badge>}
+      </div>
+
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <span className="text-sm font-medium text-text-primary">İlk 11 <span className="tabular-nums text-text-tertiary">({lineup?.starters?.length || 0})</span></span>
+          <span className="text-xs text-text-tertiary">İstatistik için oyuncuya tıklayın</span>
+        </div>
+
+        {groupPlayersByPosition(lineup?.starters).map((group) => (
+          <div key={group.key} className="space-y-1">
+            <span className="block px-2 text-xs font-medium tabular-nums text-text-tertiary">{group.label} ({group.list.length})</span>
+            <div>
+              {group.list.map((p, idx) => (
+                <PlayerRow
+                  key={p.id || idx}
+                  player={p}
+                  index={idx}
+                  side={side}
+                  stats={stats}
+                  isCompleted={isCompleted}
+                  onClick={onPlayerClick}
+                  formatPosition={formatPosition}
+                />
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {lineup?.substitutes?.length > 0 && (
+        <div className="space-y-1 border-t border-border-light pt-4">
+          <span className="block px-2 text-sm font-medium text-text-primary">
+            Yedekler <span className="tabular-nums text-text-tertiary">({lineup.substitutes.length})</span>
+          </span>
+          <div className="grid grid-cols-1 sm:grid-cols-2">
+            {lineup.substitutes.map((sub, idx) => (
+              <PlayerRow
+                key={sub.id || idx}
+                player={sub}
+                index={idx}
+                side={side}
+                stats={stats}
+                isCompleted={isCompleted}
+                compact
+                onClick={onPlayerClick}
+                formatPosition={formatPosition}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function TeamRating({ name, ratings }) {
+  return (
+    <div className="min-w-0 px-3 text-center">
+      <span className="block truncate text-sm text-text-tertiary">{name}</span>
+      <span className="mt-0.5 block text-xl font-semibold tabular-nums text-text-primary">
+        {fmt1(ratings.overall)} <span className="text-xs font-normal text-text-tertiary">/ 10</span>
+      </span>
+      <span className="mt-0.5 block text-xs tabular-nums text-text-tertiary">
+        Hücum {fmt1(ratings.attack)} · Savunma {fmt1(ratings.defense)}
+      </span>
+    </div>
+  );
+}
 
 export default function MatchLineupsTab({
   homeLineup,
@@ -16,515 +161,109 @@ export default function MatchLineupsTab({
   handlePlayerClick,
   groupPlayersByPosition,
   formatPosition,
-  getPositionBadgeClass
 }) {
+  if (!homeLineup && !awayLineup) {
+    return (
+      <EmptyState
+        icon={Users}
+        title="Kadro açıklanmadı"
+        description="Bu maç için henüz resmi kadro veya ilk 11 verisi açıklanmamış."
+      />
+    );
+  }
+
+  const analysis = prediction?.lineup_analysis;
+  const impact = analysis?.lineup_impact;
+  const ratingsFor = (lineup, xi) => ({
+    overall: lineup?.team_ratings?.overall ?? xi?.team_overall,
+    attack: lineup?.team_ratings?.attack ?? xi?.team_attack,
+    defense: lineup?.team_ratings?.defense ?? xi?.team_defense,
+  });
+  const official = analysis?.is_official || isCompleted;
+
   return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold text-text-primary">İlk 11 ve kadrolar</h2>
+          <p className="text-sm text-text-tertiary">Taktik diziliş ve yedek kulübesi</p>
+        </div>
+        <SegmentedControl
+          ariaLabel="Kadro görünümü"
+          value={lineupViewMode}
+          onChange={setLineupViewMode}
+          items={[{ id: 'pitch', label: 'Saha' }, { id: 'list', label: 'Liste' }]}
+        />
+      </div>
 
-          <div className="space-y-6">
-            {!homeLineup && !awayLineup ? (
-              <div className="py-16 text-center text-sm text-text-secondary font-medium">
-                Bu maç için henüz resmi kadro veya ilk 11 verisi açıklanmamış.
-              </div>
-            ) : (
-              <>
-                {/* View Switcher Header: Taktik Saha vs Detaylı Liste */}
-                <div className="flex items-center justify-between flex-wrap gap-3 pb-3 border-b border-border">
-                  <div className="flex items-center gap-2">
-                    <Users className="w-5 h-5 text-text-primary" strokeWidth={1.5} aria-hidden="true" />
-                    <h3 className="text-sm font-semibold text-text-primary">
-                      İlk 11 & Kadrolar
-                    </h3>
-                    <span className="text-xs text-text-secondary font-medium hidden sm:inline">
-                      · Taktik diziliş ve yedek kulübesi
-                    </span>
-                  </div>
-
-                  {/* Segmented Control */}
-                  <div className="flex items-center bg-background-tertiary p-1 rounded border border-border gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setLineupViewMode('pitch')}
-                      className={`px-3.5 py-1.5 rounded text-xs font-semibold transition-all ${
-                        lineupViewMode === 'pitch'
-                          ? 'bg-primary text-white '
-                          : 'text-text-secondary hover:text-text-primary hover:bg-background-tertiary'
-                      }`}
-                    >
-                      Taktik Saha
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setLineupViewMode('list')}
-                      className={`px-3.5 py-1.5 rounded text-xs font-semibold transition-all ${
-                        lineupViewMode === 'list'
-                          ? 'bg-primary text-white '
-                          : 'text-text-secondary hover:text-text-primary hover:bg-background-tertiary'
-                      }`}
-                    >
-                      Detaylı Liste
-                    </button>
-                  </div>
-                </div>
-
-                {/* Starting XI Form & Model Impact Banner (Clean, Minimalist Design) */}
-                {(homeLineup?.team_ratings || prediction?.lineup_analysis) && (
-                  <div className="bg-background-primary text-text-primary rounded p-4 sm:p-5 border border-border space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-border-light">
-                      <div className="flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full bg-status-success" />
-                        <h4 className="text-xs sm:text-sm font-semibold text-text-primary">
-                          {isCompleted ? 'Maç Performansı & Oyuncu Reytingleri' : 'İlk 11 Kadro Formu & Dinamik Model Etkisi'}
-                        </h4>
-                      </div>
-                      <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-sm border ${
-                        (prediction?.lineup_analysis?.is_official || isCompleted)
-                          ? 'bg-background-tertiary text-status-success border-status-success'
-                          : 'bg-background-tertiary text-text-tertiary border-border-light'
-                      }`}>
-                        {prediction?.lineup_analysis?.status_label || (isCompleted ? 'Resmi Kadrolar Açıklandı' : "Muhtemel 11'ler Baz Alındı")}
-                      </span>
-                    </div>
-
-                    {/* Team Ratings Comparison Grid */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-center text-center">
-                      {/* Home Team 11 */}
-                      <div className="bg-background-tertiary rounded p-2.5 flex flex-col items-center">
-                        <span className="text-xs font-semibold text-text-tertiary truncate max-w-36">{homeTeam?.name}</span>
-                        <div className="flex items-baseline gap-1 mt-0.5">
-                          <span className="text-xl font-semibold tabular-nums text-text-primary">
-                            {Number(homeLineup?.team_ratings?.overall || prediction?.lineup_analysis?.home_xi?.team_overall || 6.0).toFixed(1)}
-                          </span>
-                          <span className="text-xs text-text-secondary font-semibold">/ 10</span>
-                        </div>
-                        <div className="flex items-center gap-2 mt-1 text-xs text-text-tertiary">
-                          <span>Hücum: <strong className="text-text-primary">{Number(homeLineup?.team_ratings?.attack || prediction?.lineup_analysis?.home_xi?.team_attack || 6.0).toFixed(1)}</strong></span>
-                          <span>·</span>
-                          <span>Savunma: <strong className="text-text-primary">{Number(homeLineup?.team_ratings?.defense || prediction?.lineup_analysis?.home_xi?.team_defense || 6.0).toFixed(1)}</strong></span>
-                        </div>
-                      </div>
-
-                      {/* Center Model Impact Delta */}
-                      <div className="bg-background-tertiary rounded p-2 space-y-1">
-                        <span className="text-xs text-text-tertiary font-semibold block">
-                          Lineup Modülatörleri
-                        </span>
-                        {prediction?.lineup_analysis?.lineup_impact ? (
-                          <div className="space-y-0.5 text-xs tabular-nums">
-                            <div className="flex justify-between px-2 text-xs">
-                              <span className="text-text-tertiary">Gol Etkisi:</span>
-                              <span className="font-semibold text-text-primary">
-                                {prediction.lineup_analysis.lineup_impact.delta_home_goals > 0 ? `+${prediction.lineup_analysis.lineup_impact.delta_home_goals}` : prediction.lineup_analysis.lineup_impact.delta_home_goals} / {prediction.lineup_analysis.lineup_impact.delta_away_goals > 0 ? `+${prediction.lineup_analysis.lineup_impact.delta_away_goals}` : prediction.lineup_analysis.lineup_impact.delta_away_goals}
-                              </span>
-                            </div>
-                            <div className="flex justify-between px-2 text-xs">
-                              <span className="text-text-tertiary">Kart Beklentisi:</span>
-                              <span className={`font-semibold ${prediction.lineup_analysis.lineup_impact.delta_cards > 0 ? 'text-status-warning' : 'text-text-primary'}`}>
-                                {prediction.lineup_analysis.lineup_impact.delta_cards > 0 ? `+${prediction.lineup_analysis.lineup_impact.delta_cards}` : prediction.lineup_analysis.lineup_impact.delta_cards} Kart
-                              </span>
-                            </div>
-                          </div>
-                        ) : (
-                          <p className="text-xs text-text-tertiary">Model çarpanları 11 açıklandığında güncellenir.</p>
-                        )}
-                      </div>
-
-                      {/* Away Team 11 */}
-                      <div className="bg-background-tertiary rounded p-2.5 flex flex-col items-center">
-                        <span className="text-xs font-semibold text-text-tertiary truncate max-w-36">{awayTeam?.name}</span>
-                        <div className="flex items-baseline gap-1 mt-0.5">
-                          <span className="text-xl font-semibold tabular-nums text-text-primary">
-                            {Number(awayLineup?.team_ratings?.overall || prediction?.lineup_analysis?.away_xi?.team_overall || 6.0).toFixed(1)}
-                          </span>
-                          <span className="text-xs text-text-secondary font-semibold">/ 10</span>
-                        </div>
-                        <div className="flex items-center gap-2 mt-1 text-xs text-text-tertiary">
-                          <span>Hücum: <strong className="text-text-primary">{Number(awayLineup?.team_ratings?.attack || prediction?.lineup_analysis?.away_xi?.team_attack || 6.0).toFixed(1)}</strong></span>
-                          <span>·</span>
-                          <span>Savunma: <strong className="text-text-primary">{Number(awayLineup?.team_ratings?.defense || prediction?.lineup_analysis?.away_xi?.team_defense || 6.0).toFixed(1)}</strong></span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Summary text */}
-                    {prediction?.lineup_analysis?.lineup_impact?.summary_text && (
-                      <p className="text-xs text-text-tertiary text-center pt-1 border-t border-border-light">
-                        {prediction.lineup_analysis.lineup_impact.summary_text}
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                {/* Conditional Rendering: Pitch View vs List View */}
-                {lineupViewMode === 'pitch' ? (
-                  <PitchLineup
-                    homeLineup={homeLineup}
-                    awayLineup={awayLineup}
-                    homeTeam={homeTeam}
-                    awayTeam={awayTeam}
-                    playerStats={playerStats}
-                    onPlayerClick={handlePlayerClick}
-                  />
-                ) : (
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-                
-                {/* Home Team Column */}
-                <div className="bg-background-primary border border-border rounded p-4 space-y-4 self-start">
-                  {/* Team Card Header */}
-                  <div className="pb-3 border-b border-border-light flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <img src={homeTeam.badge} alt="" className="w-8 h-8 object-contain shrink-0" />
-                      <div>
-                        <h4 className="font-semibold text-sm text-text-primary leading-tight">{homeTeam.name}</h4>
-                        <span className="text-xs font-semibold text-text-secondary">Ev Sahibi</span>
-                      </div>
-                    </div>
-                    {homeLineup?.formation && (
-                      <span className="text-xs tabular-nums font-semibold px-3 py-1 rounded bg-background-tertiary text-text-primary border border-border">
-                        {homeLineup.formation}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Starting XI Grouped By Position Lines */}
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between pb-1.5 border-b border-border">
-                      <span className="text-xs font-semibold text-text-primary">
-                        Başlangıç 11'i ({homeLineup?.starters?.length || 0})
-                      </span>
-                      <span className="text-xs text-text-secondary font-medium">
-                        İstatistik için oyuncuya tıklayın
-                      </span>
-                    </div>
-
-                    {groupPlayersByPosition(homeLineup?.starters).map((group) => (
-                      <div key={group.key} className="space-y-2">
-                        <span className="text-xs tabular-nums font-semibold text-text-secondary block px-1">
-                          {group.label} ({group.list.length})
-                        </span>
-                        <div className="space-y-1.5">
-                          {group.list.map((p, idx) => {
-                            const pStat = (playerStats?.home || []).find(ps => String(ps.id) === String(p.id));
-                            const effectiveRating = (isCompleted && pStat?.rating != null) ? pStat.rating : (pStat?.rating != null ? pStat.rating : p.rating);
-
-                            return (
-                              <div 
-                                key={p.id || idx}
-                                onClick={(e) => handlePlayerClick(p, 'home', e)}
-                                className="flex items-center justify-between p-2.5 rounded hover:bg-background-tertiary transition-all cursor-pointer group"
-                                title={`${p.name} maç performansını görüntüle`}
-                              >
-                                <div className="flex items-center gap-3 min-w-0">
-                                  <PlayerAvatar 
-                                    photoUrl={p.photo_url}
-                                    name={p.name}
-                                    shirt={p.shirt || idx + 1}
-                                    fallback="initials"
-                                    size="w-8 h-8 text-xs"
-                                    className="shrink-0 transition-transform"
-                                  />
-                                  <span className="w-6 h-6 rounded-full bg-background-tertiary border border-border flex items-center justify-center tabular-nums font-semibold text-xs text-text-primary shrink-0">
-                                    {p.shirt || idx + 1}
-                                  </span>
-                                  <div className="min-w-0">
-                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                      <span className="font-semibold text-text-primary group-hover:text-status-info transition-colors truncate text-xs sm:text-sm">
-                                        {p.name}
-                                      </span>
-                                      {p.captain && (
-                                        <span className="text-xs font-semibold px-1.5 py-0.2 rounded bg-background-tertiary text-status-warning shrink-0">
-                                          KAPTAN
-                                        </span>
-                                      )}
-                                      {pStat?.goals > 0 && (
-                                        <span className="text-xs bg-background-tertiary text-status-success font-semibold px-1 rounded border border-status-success shrink-0">
-                                          G: {pStat.goals}
-                                        </span>
-                                      )}
-                                      {pStat?.assists > 0 && (
-                                        <span className="text-xs bg-background-tertiary text-status-info font-semibold px-1 rounded border border-status-info shrink-0">
-                                          A: {pStat.assists}
-                                        </span>
-                                      )}
-                                      {pStat?.red_cards > 0 ? (
-                                        <RedCardIcon />
-                                      ) : pStat?.yellow_cards > 0 ? (
-                                        <YellowCardIcon />
-                                      ) : null}
-                                    </div>
-                                  </div>
-                                </div>
-                                <div className="flex items-center gap-2 shrink-0">
-                                  {effectiveRating != null ? (
-                                    <span
-                                      className={`text-xs tabular-nums font-semibold px-1.5 py-0.5 rounded border ${
-                                        effectiveRating >= 7.5
-                                          ? 'bg-background-tertiary text-status-success border-status-success'
-                                          : effectiveRating >= 6.5
-                                          ? 'bg-background-tertiary text-status-info border-status-info'
-                                          : effectiveRating >= 5.5
-                                          ? 'bg-background-tertiary text-text-primary border-border'
-                                          : 'bg-background-tertiary text-status-error border-status-error'
-                                      }`}
-                                      title={isCompleted ? `Maç Performans Reytingi: ${Number(effectiveRating).toFixed(1)}/10` : `Form Puanı: ${Number(effectiveRating).toFixed(1)}/10`}
-                                    >
-                                      {Number(effectiveRating).toFixed(1)}
-                                    </span>
-                                  ) : isCompleted ? (
-                                    <span className="text-xs tabular-nums text-text-tertiary px-1" title="Değerlendirilmedi">
-                                      —
-                                    </span>
-                                  ) : null}
-                                  <span className={`text-xs font-semibold px-2 py-0.5 rounded-sm border ${getPositionBadgeClass(p.position)}`}>
-                                    {formatPosition(p.position)}
-                                  </span>
-                                  <ExternalLink className="w-3.5 h-3.5 text-text-tertiary group-hover:text-text-secondary transition-colors" />
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Substitutes Bench */}
-                  {homeLineup?.substitutes?.length > 0 && (
-                    <div className="pt-4 border-t border-border space-y-2.5">
-                      <span className="text-xs font-semibold text-text-primary block">
-                        Yedek Kulübesi ({homeLineup.substitutes.length})
-                      </span>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {homeLineup.substitutes.map((sub, idx) => {
-                          const pStat = (playerStats?.home || []).find(ps => String(ps.id) === String(sub.id));
-                          const effectiveRating = (isCompleted && pStat?.rating != null) ? pStat.rating : (pStat?.rating != null ? pStat.rating : sub.rating);
-
-                          return (
-                            <div 
-                              key={sub.id || idx}
-                              onClick={(e) => handlePlayerClick(sub, 'home', e)}
-                              className="flex items-center justify-between p-2 rounded hover:bg-background-tertiary transition-all cursor-pointer group text-xs"
-                              title={`${sub.name} maç performansını görüntüle`}
-                            >
-                              <div className="flex items-center gap-2 min-w-0">
-                                <PlayerAvatar 
-                                  photoUrl={sub.photo_url}
-                                  name={sub.name}
-                                  shirt={sub.shirt}
-                                  fallback="initials"
-                                  size="w-6 h-6 text-xs"
-                                  className="shrink-0"
-                                />
-                                <span className="tabular-nums text-xs font-semibold text-text-secondary">#{sub.shirt}</span>
-                                <span className="font-medium text-text-primary truncate">{sub.name}</span>
-                                {pStat?.goals > 0 && <span className="text-xs bg-background-tertiary text-status-success font-semibold px-1 rounded border border-status-success">G: {pStat.goals}</span>}
-                                {pStat?.assists > 0 && <span className="text-xs bg-background-tertiary text-status-info font-semibold px-1 rounded border border-status-info">A: {pStat.assists}</span>}
-                                {pStat?.red_cards > 0 ? <RedCardIcon /> : pStat?.yellow_cards > 0 ? <YellowCardIcon /> : null}
-                              </div>
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                {effectiveRating != null && (
-                                  <span className={`text-xs tabular-nums font-semibold px-1.5 py-0.2 rounded border ${
-                                    effectiveRating >= 7.5 ? 'bg-background-tertiary text-status-success border-status-success' :
-                                    effectiveRating >= 6.5 ? 'bg-background-tertiary text-status-info border-status-info' :
-                                    effectiveRating >= 5.5 ? 'bg-background-tertiary text-text-primary border-border' :
-                                    'bg-background-tertiary text-status-error border-status-error'
-                                  }`}>
-                                    {Number(effectiveRating).toFixed(1)}
-                                  </span>
-                                )}
-                                <span className={`text-xs font-semibold px-1.5 py-0.2 rounded border shrink-0 ${getPositionBadgeClass(sub.position)}`}>
-                                  {formatPosition(sub.position)}
-                                </span>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Away Team Column */}
-                <div className="bg-background-primary border border-border rounded p-4 space-y-4 self-start">
-                  {/* Team Card Header */}
-                  <div className="pb-3 border-b border-border-light flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <img src={awayTeam.badge} alt="" className="w-8 h-8 object-contain shrink-0" />
-                      <div>
-                        <h4 className="font-semibold text-sm text-text-primary leading-tight">{awayTeam.name}</h4>
-                        <span className="text-xs font-semibold text-text-secondary">Deplasman</span>
-                      </div>
-                    </div>
-                    {awayLineup?.formation && (
-                      <span className="text-xs tabular-nums font-semibold px-3 py-1 rounded bg-background-tertiary text-text-primary border border-border">
-                        {awayLineup.formation}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Starting XI Grouped By Position Lines */}
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between pb-1.5 border-b border-border">
-                      <span className="text-xs font-semibold text-text-primary">
-                        Başlangıç 11'i ({awayLineup?.starters?.length || 0})
-                      </span>
-                      <span className="text-xs text-text-secondary font-medium">
-                        İstatistik için oyuncuya tıklayın
-                      </span>
-                    </div>
-
-                    {groupPlayersByPosition(awayLineup?.starters).map((group) => (
-                      <div key={group.key} className="space-y-2">
-                        <span className="text-xs tabular-nums font-semibold text-text-secondary block px-1">
-                          {group.label} ({group.list.length})
-                        </span>
-                        <div className="space-y-1.5">
-                          {group.list.map((p, idx) => {
-                            const pStat = (playerStats?.away || []).find(ps => String(ps.id) === String(p.id));
-                            const effectiveRating = (isCompleted && pStat?.rating != null) ? pStat.rating : (pStat?.rating != null ? pStat.rating : p.rating);
-
-                            return (
-                              <div 
-                                key={p.id || idx}
-                                onClick={(e) => handlePlayerClick(p, 'away', e)}
-                                className="flex items-center justify-between p-2.5 rounded hover:bg-background-tertiary transition-all cursor-pointer group"
-                                title={`${p.name} maç performansını görüntüle`}
-                              >
-                                <div className="flex items-center gap-3 min-w-0">
-                                  <PlayerAvatar 
-                                    photoUrl={p.photo_url}
-                                    name={p.name}
-                                    shirt={p.shirt || idx + 1}
-                                    fallback="initials"
-                                    size="w-8 h-8 text-xs"
-                                    className="shrink-0 transition-transform"
-                                  />
-                                  <span className="w-6 h-6 rounded-full bg-background-tertiary border border-border flex items-center justify-center tabular-nums font-semibold text-xs text-text-primary shrink-0">
-                                    {p.shirt || idx + 1}
-                                  </span>
-                                  <div className="min-w-0">
-                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                      <span className="font-semibold text-text-primary group-hover:text-status-info transition-colors truncate text-xs sm:text-sm">
-                                        {p.name}
-                                      </span>
-                                      {p.captain && (
-                                        <span className="text-xs font-semibold px-1.5 py-0.2 rounded bg-background-tertiary text-status-warning shrink-0">
-                                          KAPTAN
-                                        </span>
-                                      )}
-                                      {pStat?.goals > 0 && (
-                                        <span className="text-xs bg-background-tertiary text-status-success font-semibold px-1 rounded border border-status-success shrink-0">
-                                          G: {pStat.goals}
-                                        </span>
-                                      )}
-                                      {pStat?.assists > 0 && (
-                                        <span className="text-xs bg-background-tertiary text-status-info font-semibold px-1 rounded border border-status-info shrink-0">
-                                          A: {pStat.assists}
-                                        </span>
-                                      )}
-                                      {pStat?.red_cards > 0 ? (
-                                        <RedCardIcon />
-                                      ) : pStat?.yellow_cards > 0 ? (
-                                        <YellowCardIcon />
-                                      ) : null}
-                                    </div>
-                                  </div>
-                                </div>
-                                <div className="flex items-center gap-2 shrink-0">
-                                  {effectiveRating != null ? (
-                                    <span
-                                      className={`text-xs tabular-nums font-semibold px-1.5 py-0.5 rounded border ${
-                                        effectiveRating >= 7.5
-                                          ? 'bg-background-tertiary text-status-success border-status-success'
-                                          : effectiveRating >= 6.5
-                                          ? 'bg-background-tertiary text-status-info border-status-info'
-                                          : effectiveRating >= 5.5
-                                          ? 'bg-background-tertiary text-text-primary border-border'
-                                          : 'bg-background-tertiary text-status-error border-status-error'
-                                      }`}
-                                      title={isCompleted ? `Maç Performans Reytingi: ${Number(effectiveRating).toFixed(1)}/10` : `Form Puanı: ${Number(effectiveRating).toFixed(1)}/10`}
-                                    >
-                                      {Number(effectiveRating).toFixed(1)}
-                                    </span>
-                                  ) : isCompleted ? (
-                                    <span className="text-xs tabular-nums text-text-tertiary px-1" title="Değerlendirilmedi">
-                                      —
-                                    </span>
-                                  ) : null}
-                                  <span className={`text-xs font-semibold px-2 py-0.5 rounded-sm border ${getPositionBadgeClass(p.position)}`}>
-                                    {formatPosition(p.position)}
-                                  </span>
-                                  <ExternalLink className="w-3.5 h-3.5 text-text-tertiary group-hover:text-text-secondary transition-colors" />
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Substitutes Bench */}
-                  {awayLineup?.substitutes?.length > 0 && (
-                    <div className="pt-4 border-t border-border space-y-2.5">
-                      <span className="text-xs font-semibold text-text-primary block">
-                        Yedek Kulübesi ({awayLineup.substitutes.length})
-                      </span>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {awayLineup.substitutes.map((sub, idx) => {
-                          const pStat = (playerStats?.away || []).find(ps => String(ps.id) === String(sub.id));
-                          const effectiveRating = (isCompleted && pStat?.rating != null) ? pStat.rating : (pStat?.rating != null ? pStat.rating : sub.rating);
-
-                          return (
-                            <div 
-                              key={sub.id || idx}
-                              onClick={(e) => handlePlayerClick(sub, 'away', e)}
-                              className="flex items-center justify-between p-2 rounded hover:bg-background-tertiary transition-all cursor-pointer group text-xs"
-                              title={`${sub.name} maç performansını görüntüle`}
-                            >
-                              <div className="flex items-center gap-2 min-w-0">
-                                <PlayerAvatar 
-                                  photoUrl={sub.photo_url}
-                                  name={sub.name}
-                                  shirt={sub.shirt}
-                                  fallback="initials"
-                                  size="w-6 h-6 text-xs"
-                                  className="shrink-0"
-                                />
-                                <span className="tabular-nums text-xs font-semibold text-text-secondary">#{sub.shirt}</span>
-                                <span className="font-medium text-text-primary truncate">{sub.name}</span>
-                                {pStat?.goals > 0 && <span className="text-xs bg-background-tertiary text-status-success font-semibold px-1 rounded border border-status-success">G: {pStat.goals}</span>}
-                                {pStat?.assists > 0 && <span className="text-xs bg-background-tertiary text-status-info font-semibold px-1 rounded border border-status-info">A: {pStat.assists}</span>}
-                                {pStat?.red_cards > 0 ? <RedCardIcon /> : pStat?.yellow_cards > 0 ? <YellowCardIcon /> : null}
-                              </div>
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                {effectiveRating != null && (
-                                  <span className={`text-xs tabular-nums font-semibold px-1.5 py-0.2 rounded border ${
-                                    effectiveRating >= 7.5 ? 'bg-background-tertiary text-status-success border-status-success' :
-                                    effectiveRating >= 6.5 ? 'bg-background-tertiary text-status-info border-status-info' :
-                                    effectiveRating >= 5.5 ? 'bg-background-tertiary text-text-primary border-border' :
-                                    'bg-background-tertiary text-status-error border-status-error'
-                                  }`}>
-                                    {Number(effectiveRating).toFixed(1)}
-                                  </span>
-                                )}
-                                <span className={`text-xs font-semibold px-1.5 py-0.2 rounded border shrink-0 ${getPositionBadgeClass(sub.position)}`}>
-                                  {formatPosition(sub.position)}
-                                </span>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                  </div>
-                )}
-              </>
-            )}
+      {(homeLineup?.team_ratings || analysis) && (
+        <Card className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-text-primary">
+              {isCompleted ? 'Maç performansı ve oyuncu reytingleri' : 'İlk 11 formu ve model etkisi'}
+            </h3>
+            <Badge variant={official ? 'success' : 'neutral'} dot>
+              {analysis?.status_label || (isCompleted ? 'Resmi kadrolar' : 'Muhtemel 11 baz alındı')}
+            </Badge>
           </div>
 
-        
+          <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-3 sm:divide-x sm:divide-border-light">
+            <TeamRating name={homeTeam?.name} ratings={ratingsFor(homeLineup, analysis?.home_xi)} />
+            <div className="px-3 text-center">
+              <span className="block text-sm text-text-tertiary">Kadro etkisi</span>
+              {impact ? (
+                <div className="mt-1 space-y-0.5 text-sm tabular-nums">
+                  <p className="text-text-secondary">Gol <span className="font-semibold text-text-primary">{signed(impact.delta_home_goals)} / {signed(impact.delta_away_goals)}</span></p>
+                  <p className="text-text-secondary">
+                    Kart <span className={`font-semibold ${impact.delta_cards > 0 ? 'text-status-warning-text' : 'text-text-primary'}`}>{signed(impact.delta_cards)}</span>
+                  </p>
+                </div>
+              ) : (
+                <p className="mt-1 text-xs text-text-tertiary">Model çarpanları ilk 11 açıklandığında güncellenir.</p>
+              )}
+            </div>
+            <TeamRating name={awayTeam?.name} ratings={ratingsFor(awayLineup, analysis?.away_xi)} />
+          </div>
+
+          {impact?.summary_text && (
+            <p className="border-t border-border-light pt-3 text-center text-sm text-text-tertiary">{impact.summary_text}</p>
+          )}
+        </Card>
+      )}
+
+      {lineupViewMode === 'pitch' ? (
+        <PitchLineup
+          homeLineup={homeLineup}
+          awayLineup={awayLineup}
+          homeTeam={homeTeam}
+          awayTeam={awayTeam}
+          playerStats={playerStats}
+          onPlayerClick={handlePlayerClick}
+        />
+      ) : (
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+          <TeamLineupCard
+            lineup={homeLineup}
+            team={homeTeam}
+            side="home"
+            stats={playerStats?.home}
+            isCompleted={isCompleted}
+            onPlayerClick={handlePlayerClick}
+            groupPlayersByPosition={groupPlayersByPosition}
+            formatPosition={formatPosition}
+          />
+          <TeamLineupCard
+            lineup={awayLineup}
+            team={awayTeam}
+            side="away"
+            stats={playerStats?.away}
+            isCompleted={isCompleted}
+            onPlayerClick={handlePlayerClick}
+            groupPlayersByPosition={groupPlayersByPosition}
+            formatPosition={formatPosition}
+          />
+        </div>
+      )}
+    </div>
   );
 }

@@ -10,6 +10,8 @@ import TeamForm from './TeamForm';
 import TeamOfScope from './stats/TeamOfScope';
 import GoalMinutes from './stats/GoalMinutes';
 import { BlockHeader, PlayerCell, RankTable, StatsCard, TeamCell } from './stats/statsParts';
+import { PageHeader } from './common/PageHeader';
+import { SegmentedControl } from './common/Tabs';
 
 const SEASONS = ['2026_27', '2025_26', '2024_25', '2023_24', '2022_23'];
 const dash = (value) => (value === null || value === undefined ? '—' : value);
@@ -25,21 +27,6 @@ function SelectField({ id, label, value, onChange, children }) {
         <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-tertiary" strokeWidth={1.5} aria-hidden="true" />
       </div>
     </div>
-  );
-}
-
-function ScopeButton({ active, onClick, children }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`h-10 px-4 text-sm font-medium transition-colors duration-150 ease-out cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-border-focus ${
-        active ? 'bg-primary text-white' : 'bg-background-primary text-text-secondary hover:text-text-primary'
-      }`}
-    >
-      {children}
-    </button>
   );
 }
 
@@ -74,8 +61,8 @@ function Block({ title, description, children }) {
 
 function Movers({ movers }) {
   const lists = [
-    { title: 'Yükselenler', rows: movers.risers, tone: 'text-status-success', sign: '+' },
-    { title: 'Düşenler', rows: movers.fallers, tone: 'text-status-error', sign: '' },
+    { title: 'Yükselenler', rows: movers.risers, tone: 'text-status-success-text', sign: '+' },
+    { title: 'Düşenler', rows: movers.fallers, tone: 'text-status-error-text', sign: '' },
   ];
   if (!movers.reference_gameweek) {
     return <p className="px-4 py-8 text-center text-sm text-text-secondary">Karşılaştırma için yeterli hafta yok.</p>;
@@ -309,7 +296,7 @@ export function StatsContent({ data, selectedSeason, pending, header, openMatch 
                 columns={[
                   { key: 'player', label: 'Oyuncu', render: row => <PlayerCell player={row} /> },
                   { key: 'yellow', label: 'Sarı', align: 'right', render: row => row.yellow },
-                  { key: 'red', label: 'Kırmızı', align: 'right', render: row => <span className={row.red > 0 ? 'font-semibold text-status-error' : 'text-text-muted'}>{row.red}</span> },
+                  { key: 'red', label: 'Kırmızı', align: 'right', render: row => <span className={row.red > 0 ? 'font-semibold text-status-error-text' : 'text-text-muted'}>{row.red}</span> },
                 ]}
               />
             </StatsCard>
@@ -321,7 +308,7 @@ export function StatsContent({ data, selectedSeason, pending, header, openMatch 
                 columns={[
                   { key: 'team', label: 'Takım', render: row => <TeamCell team={row.team} /> },
                   { key: 'yellow', label: 'Sarı', align: 'right', render: row => row.yellow },
-                  { key: 'red', label: 'Kırmızı', align: 'right', render: row => <span className={row.red > 0 ? 'font-semibold text-status-error' : 'text-text-muted'}>{row.red}</span> },
+                  { key: 'red', label: 'Kırmızı', align: 'right', render: row => <span className={row.red > 0 ? 'font-semibold text-status-error-text' : 'text-text-muted'}>{row.red}</span> },
                   { key: 'fouls', label: 'Faul', align: 'right', render: row => row.fouls },
                   { key: 'foulsPerMatch', label: 'Maç başı faul', align: 'right', hideOnMobile: true, render: row => row.fouls_per_match.toFixed(1) },
                 ]}
@@ -427,10 +414,12 @@ export default function StatsTab({ selectedSeason = '2026_27', setSelectedSeason
 
       <div className="flex flex-col gap-1">
         <span className="text-xs text-text-secondary">Kapsam</span>
-        <div className="inline-flex rounded border border-border overflow-hidden" role="group" aria-label="Kapsam">
-          <ScopeButton active={scope === 'week'} onClick={() => setScope('week')}>Hafta</ScopeButton>
-          <ScopeButton active={scope === 'season'} onClick={() => setScope('season')}>Sezon</ScopeButton>
-        </div>
+        <SegmentedControl
+          ariaLabel="Kapsam"
+          value={scope}
+          onChange={setScope}
+          items={[{ id: 'week', label: 'Hafta' }, { id: 'season', label: 'Sezon' }]}
+        />
       </div>
 
       {scope === 'week' && data && (
@@ -444,22 +433,19 @@ export default function StatsTab({ selectedSeason = '2026_27', setSelectedSeason
   );
 
   const header = (
-    <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-border">
-      <div className="flex flex-col gap-1 min-w-0">
-        <h2 className="text-2xl font-semibold text-text-primary">İstatistikler</h2>
-        <p className="text-sm text-text-secondary max-w-2xl">
-          Haftanın ve sezonun öne çıkanları, en iyi takımlar ve oyuncular. Reytingler modelin hesapladığı değerlerdir.
-        </p>
-      </div>
-      {controls}
-    </header>
+    <PageHeader
+      title="İstatistikler"
+      subtitle="Haftanın ve sezonun öne çıkanları, en iyi takımlar ve oyuncular. Reytingler modelin hesapladığı değerlerdir."
+      actions={controls}
+      className="md:items-end"
+    />
   );
 
   if (failed) {
     return (
       <div className="flex flex-col gap-6 pb-12">
         {header}
-        <InlineError message="İstatistikler yüklenemedi. Bağlantıyı kontrol edip tekrar deneyin." onRetry={() => setReloadKey(k => k + 1)} />
+        <InlineError title="İstatistikler yüklenemedi" message="Bağlantıyı kontrol edip tekrar deneyin." onRetry={() => setReloadKey(k => k + 1)} />
       </div>
     );
   }
@@ -477,7 +463,7 @@ export default function StatsTab({ selectedSeason = '2026_27', setSelectedSeason
     return (
       <div className="flex flex-col gap-6 pb-12">
         {header}
-        <EmptyState icon={BarChart3}>{formatSeasonLabel(selectedSeason, '/')} sezonu için henüz oynanmış maç yok.</EmptyState>
+        <EmptyState icon={BarChart3} title="Maç verisi yok" description={`${formatSeasonLabel(selectedSeason, '/')} sezonu için henüz oynanmış maç yok.`} />
       </div>
     );
   }

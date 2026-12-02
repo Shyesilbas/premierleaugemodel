@@ -58,7 +58,7 @@ export default function PlayerSearchPanel({
     const terms = q.split(/\s+/).filter(Boolean);
     const localMatches = pool
       .filter((p) => {
-        const hay = foldText(`${p.name} ${p.teamName || ''}`);
+        const hay = foldText(`${p.name}  ${p.teamName || ''}`);
         return terms.every((t) => hay.includes(t));
       })
       .sort((a, b) => {
@@ -103,7 +103,7 @@ export default function PlayerSearchPanel({
   };
 
   return (
-    <Card padding="sm" className="relative z-20">
+    <Card padding="sm" className="relative z-sticky">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         {selectedPlayerId != null && onBackToDiscovery && (
           <Button
@@ -151,7 +151,7 @@ export default function PlayerSearchPanel({
           )}
 
           {open && searchTerm.trim() && (
-            <div className="absolute left-0 right-0 top-full z-30 mt-1.5 max-h-80 overflow-y-auto rounded border border-border bg-background-primary shadow-md">
+            <div className="absolute left-0 right-0 top-full z-header mt-1.5 max-h-80 overflow-y-auto rounded border border-border-light bg-background-primary shadow-md">
               {suggestions.length === 0 ? (
                 <p className="px-4 py-6 text-center text-xs text-text-secondary">
                   Eşleşen oyuncu bulunamadı.
@@ -169,7 +169,7 @@ export default function PlayerSearchPanel({
                           onMouseEnter={() => setActiveIndex(idx)}
                           onClick={() => choosePlayer(player)}
                           className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm transition-colors cursor-pointer ${
-                            active ? 'bg-background-tertiary text-text-primary' : 'text-text-primary hover:bg-background-secondary'
+                            active ? 'bg-accent-teal-50 text-accent-teal-800' : 'text-text-primary hover:bg-background-tertiary'
                           }`}
                         >
                           <div className="flex min-w-0 items-center gap-2.5">
@@ -178,7 +178,7 @@ export default function PlayerSearchPanel({
                               <div className="flex items-center gap-1.5">
                                 <span className="truncate font-medium">{player.name}</span>
                                 {player.position && (
-                                  <span className="rounded-sm border border-border bg-background-secondary px-1.5 py-0.5 text-xs text-text-secondary">
+                                  <span className="text-xs text-text-tertiary">
                                     {POSITION_SHORT[player.position] || player.position}
                                   </span>
                                 )}

@@ -13,5 +13,5 @@ Global competition selection state and capability-flag registry (`hasModel`, `ha
   - `hasModel`: `true` for `premier_league`; `false` for UEFA cups.
   - `hasAudit`: `true` strictly for `premier_league` (`ModelAuditTab`).
   - `richData`: `true` for `premier_league`; `false` elsewhere (pre-loads club badges on mount via `getTeams`).
-- **Persistence & Theme Attribute:** Persists selected competition key in `localStorage` (`plm_competition`) and mirrors `activeCompetition.key` onto `document.documentElement.dataset.competition`.
+- **Persistence:** Persists selected competition key in `localStorage` (`plm_competition`). There is no per-competition accent: every competition uses the shared teal accent.
 - **Change rule:** Keep capability flags aligned with `config/competitions.yaml` and `src/api/routes/predict.py`.

@@ -30,7 +30,7 @@ function NavButton({ onClick, disabled, label, children }) {
 function MatchCell({ entry, onOpen }) {
   const { opponent, isHome, isPlayed, result, scoreLabel, time, dateLabel, competition } = entry;
   const venue = isHome ? 'ev sahibi' : 'deplasman';
-  const outcome = isPlayed ? `${RESULT_META[result]?.title || ''} ${scoreLabel}` : time;
+  const outcome = isPlayed ? `${RESULT_META[result]?.title || ''}  ${scoreLabel}` : time;
 
   return (
     <button
@@ -54,7 +54,7 @@ function MatchCell({ entry, onOpen }) {
         onError={handleTeamBadgeError}
       />
       {isPlayed ? (
-        <span className={`rounded-sm px-1 text-xs font-semibold tabular-nums ${RESULT_META[result]?.className || 'bg-status-error text-white'}`}>
+        <span className={`rounded-sm px-1 text-xs font-semibold tabular-nums ${RESULT_META[result]?.className || RESULT_META.L.className}`}>
           {scoreLabel}
         </span>
       ) : (
@@ -118,7 +118,7 @@ export default function TeamFixturesCalendar({ entries, onOpen }) {
 
       <div className="grid grid-cols-7 gap-px bg-border border border-border rounded overflow-hidden">
         {WEEKDAYS.map(day => (
-          <div key={day} className="bg-background-tertiary py-1.5 text-center text-xs font-medium text-text-secondary">{day}</div>
+          <div key={day} className="bg-background-secondary py-1.5 text-center text-xs font-medium text-text-secondary">{day}</div>
         ))}
 
         {Array.from({ length: totalCells }).map((_, index) => {
@@ -132,9 +132,9 @@ export default function TeamFixturesCalendar({ entries, onOpen }) {
           return (
             <div key={index} className="relative bg-background-primary min-h-16 sm:min-h-24">
               <span
-                className={`absolute top-1 left-1 z-10 text-xs tabular-nums ${
+                className={`absolute top-1 left-1 z-sticky text-xs tabular-nums ${
                   isToday
-                    ? 'min-w-5 h-5 px-1 rounded-sm bg-primary text-white inline-flex items-center justify-center font-medium'
+                    ? 'min-w-5 h-5 px-1 rounded-sm bg-accent-teal-50 text-accent-teal-800 inline-flex items-center justify-center font-semibold'
                     : 'text-text-tertiary'
                 }`}
               >

@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CornerDownLeft, Search, Shield, X } from 'lucide-react';
+import { CornerDownLeft, Search, SearchX, Shield, X } from 'lucide-react';
 import { useCompetition } from '../../context/competitionState';
 import { getTeam } from '../../data/teams';
 import { getTeams } from '../../services/competitionService';
 import { getPlayersCompareData } from '../../services/playerService';
 import { handleTeamBadgeError } from '../../utils/imageFallbacks';
 import PlayerAvatar from '../PlayerAvatar';
+import EmptyState from './EmptyState';
 
 function foldText(s) {
   return String(s || '')
@@ -116,7 +117,7 @@ function CommandPaletteDialog({ competitionName, players, teams, onClose, onSele
     const terms = q.split(/\s+/).filter(Boolean);
     return players
       .filter((p) => {
-        const hay = foldText(`${p.name} ${p.teamName || ''}`);
+        const hay = foldText(`${p.name}  ${p.teamName || ''}`);
         return terms.every((term) => hay.includes(term));
       })
       .sort((a, b) => {
@@ -170,10 +171,10 @@ function CommandPaletteDialog({ competitionName, players, teams, onClose, onSele
       ref={dialogRef}
       onClose={onClose}
       aria-label="Hızlı arama"
-      className="modal-dialog w-full max-w-xl p-0 bg-background-primary border border-border rounded-md shadow-md overflow-hidden"
+      className="modal-dialog w-full max-w-xl"
     >
-      <div className="flex flex-col max-h-[80vh]" onKeyDown={handleKeyDown}>
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-border bg-background-primary">
+      <div className="flex min-h-0 max-h-full flex-col overflow-hidden rounded-md border border-border bg-background-primary text-text-primary shadow-md" onKeyDown={handleKeyDown}>
+        <div className="flex items-center gap-3 px-4 py-3 border-b border-border-light">
           <Search className="w-4 h-4 text-text-tertiary shrink-0" strokeWidth={1.5} aria-hidden="true" />
           <input
             ref={inputRef}
@@ -183,7 +184,7 @@ function CommandPaletteDialog({ competitionName, players, teams, onClose, onSele
               setQuery(e.target.value);
               setSelectedIndex(0);
             }}
-            placeholder={`${competitionName}: takım veya oyuncu ara...`}
+            placeholder={`${competitionName}: takım veya oyuncu ara`}
             className="flex-1 bg-transparent text-sm text-text-primary placeholder:text-text-muted outline-none"
           />
           {query && (
@@ -200,16 +201,20 @@ function CommandPaletteDialog({ competitionName, players, teams, onClose, onSele
               <X className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
             </button>
           )}
-          <kbd className="hidden sm:inline-block rounded-sm border border-border bg-background-tertiary px-1.5 py-0.5 text-xs font-mono text-text-muted">
+          <kbd className="hidden sm:inline-block rounded-sm border border-border bg-background-tertiary px-1.5 py-0.5 text-xs tabular-nums text-text-muted">
             ESC
           </kbd>
         </div>
 
-        <div ref={listRef} className="overflow-y-auto p-2 space-y-3 bg-background-primary">
+        <div ref={listRef} className="min-h-0 overflow-y-auto p-2 space-y-3">
           {items.length === 0 ? (
-            <p className="py-10 text-center text-sm text-text-secondary">
-              Eşleşen takım veya oyuncu bulunamadı.
-            </p>
+            <EmptyState
+              compact
+              bordered={false}
+              icon={SearchX}
+              title="Sonuç yok"
+              description="Eşleşen takım veya oyuncu bulunamadı."
+            />
           ) : (
             <>
               {matchedTeams.length > 0 && (
@@ -226,7 +231,7 @@ function CommandPaletteDialog({ competitionName, players, teams, onClose, onSele
                           onMouseEnter={() => setSelectedIndex(idx)}
                           onClick={() => selectItem({ type: 'team', team })}
                           className={`w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded text-left text-sm transition-colors cursor-pointer ${
-                            active ? 'bg-background-tertiary text-text-primary' : 'text-text-primary hover:bg-background-tertiary/60'
+                            active ? 'bg-accent-teal-50 text-accent-teal-800' : 'text-text-primary hover:bg-background-tertiary'
                           }`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
@@ -265,7 +270,7 @@ function CommandPaletteDialog({ competitionName, players, teams, onClose, onSele
                           onMouseEnter={() => setSelectedIndex(idx)}
                           onClick={() => selectItem({ type: 'player', player })}
                           className={`w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded text-left text-sm transition-colors cursor-pointer ${
-                            active ? 'bg-background-tertiary text-text-primary' : 'text-text-primary hover:bg-background-tertiary/60'
+                            active ? 'bg-accent-teal-50 text-accent-teal-800' : 'text-text-primary hover:bg-background-tertiary'
                           }`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
@@ -295,7 +300,7 @@ function CommandPaletteDialog({ competitionName, players, teams, onClose, onSele
           )}
         </div>
 
-        <div className="flex items-center justify-between px-4 py-2 border-t border-border-light bg-background-secondary text-xs text-text-muted">
+        <div className="flex items-center justify-between px-4 py-2 border-t border-border-light text-xs text-text-tertiary">
           <span>Gezinmek için ok tuşları</span>
           <span className="inline-flex items-center gap-1">
             <CornerDownLeft className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />

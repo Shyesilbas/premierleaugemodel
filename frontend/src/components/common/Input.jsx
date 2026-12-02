@@ -1,7 +1,7 @@
 import React, { forwardRef, useId } from 'react';
 
 export const Input = forwardRef(function Input(
-  { label, error, helperText, leftIcon = null, rightIcon = null, id, className = '', disabled = false, ...props },
+  { label, error, helperText, leftIcon = null, rightIcon = null, id, className = '', containerClassName = 'w-full', disabled = false, ...props },
   ref,
 ) {
   const generatedId = useId();
@@ -10,9 +10,9 @@ export const Input = forwardRef(function Input(
   const helperId = `${inputId}-helper`;
 
   return (
-    <div className="w-full space-y-1.5 text-left">
+    <div className={`space-y-1.5 text-left ${containerClassName}`.trim()}>
       {label && (
-        <label htmlFor={inputId} className="block text-xs font-medium text-text-primary">
+        <label htmlFor={inputId} className="block text-sm font-medium text-text-primary">
           {label}
         </label>
       )}
@@ -24,19 +24,19 @@ export const Input = forwardRef(function Input(
           disabled={disabled}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? errorId : helperText ? helperId : undefined}
-          className={`w-full rounded border bg-background-primary py-2 text-xs sm:text-sm text-text-primary placeholder:text-text-muted outline-none transition-colors duration-150 disabled:bg-background-tertiary disabled:opacity-60 ${
+          className={`w-full rounded border bg-background-primary h-9 text-sm text-text-primary placeholder:text-text-muted outline-none transition-colors duration-150 disabled:bg-background-tertiary disabled:opacity-60 ${
             leftIcon ? 'pl-9' : 'pl-3'
           } ${rightIcon ? 'pr-9' : 'pr-3'} ${
             error
-              ? 'border-status-error focus:border-status-error focus:ring-1 focus:ring-status-error'
-              : 'border-border hover:border-card-border-hover focus:border-border-focus focus:ring-1 focus:ring-border-focus'
+              ? 'border-status-error focus:border-status-error focus:ring-2 focus:ring-status-error-border'
+              : 'border-border hover:border-card-border-hover focus:border-border-focus focus:ring-2 focus:ring-border-focus'
           } ${className}`.trim()}
           {...props}
         />
         {rightIcon && <span className="pointer-events-none absolute right-3 text-text-muted">{rightIcon}</span>}
       </div>
       {error && (
-        <p id={errorId} role="alert" className="text-xs text-status-error">
+        <p id={errorId} role="alert" className="text-xs text-status-error-text">
           {error}
         </p>
       )}

@@ -98,7 +98,7 @@ export default function PlayerMarketValueHistoryModal({
   });
 
   const linePath = points.length > 1
-    ? points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')
+    ? points.map((p, i) => `${i === 0 ? 'M' : 'L'}  ${p.x.toFixed(1)}  ${p.y.toFixed(1)}`).join('  ')
     : '';
 
   const reversedHistory = [...history].reverse();
@@ -153,7 +153,7 @@ export default function PlayerMarketValueHistoryModal({
               onClick={onClose}
               title="Kapat"
               aria-label="Kapat"
-              className="rounded border border-border bg-background-primary hover:bg-background-tertiary p-2 text-text-secondary hover:text-text-primary transition-colors duration-150 ease-out cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+              className="rounded p-2 text-text-secondary hover:bg-background-tertiary hover:text-text-primary transition-colors duration-150 ease-out cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
             >
               <X className="w-4 h-4" strokeWidth={1.5} />
             </button>
@@ -196,7 +196,7 @@ export default function PlayerMarketValueHistoryModal({
                 />
               </div>
 
-              <div className="bg-background-primary rounded border border-border p-4 sm:p-5 flex flex-col gap-3">
+              <div className="bg-background-primary rounded border border-border-light p-4 sm:p-5 flex flex-col gap-3 shadow-sm">
                 <div className="flex items-center justify-between gap-3 text-xs">
                   <span className="font-medium text-text-primary">Kariyer piyasa değeri gelişimi (€ milyon)</span>
                   <span className="text-text-tertiary">
@@ -206,7 +206,7 @@ export default function PlayerMarketValueHistoryModal({
 
                 <div className="relative w-full overflow-x-auto">
                   <svg
-                    viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
+                    viewBox={`0 0 ${SVG_WIDTH}  ${SVG_HEIGHT}`}
                     className="w-full h-auto min-w-96 select-none"
                     role="img"
                     aria-label="Kariyer boyunca piyasa değeri grafiği"
@@ -237,7 +237,7 @@ export default function PlayerMarketValueHistoryModal({
                       <path
                         d={linePath}
                         fill="none"
-                        className="stroke-primary"
+                        className="stroke-accent-teal"
                         strokeWidth="2"
                         strokeLinecap="round"
                         strokeLinejoin="round"
@@ -255,7 +255,7 @@ export default function PlayerMarketValueHistoryModal({
                               cy={p.y}
                               r={isHovered ? 7 : 6}
                               fill="none"
-                              className="stroke-primary"
+                              className="stroke-accent-teal"
                               strokeWidth="1.5"
                               strokeOpacity="0.3"
                             />
@@ -264,7 +264,7 @@ export default function PlayerMarketValueHistoryModal({
                             cx={p.x}
                             cy={p.y}
                             r={p.isPeak || isHovered ? 4.5 : p.isLatest ? 4 : 3}
-                            className={`stroke-primary ${filled ? 'fill-primary' : 'fill-background-primary'}`}
+                            className={`stroke-accent-teal ${filled ? 'fill-accent-teal' : 'fill-background-primary'}`}
                             strokeWidth="1.5"
                           />
                           {(p.idx === 0 || p.idx === points.length - 1 || (points.length > 6 && p.idx % Math.ceil(points.length / 5) === 0)) && (
@@ -278,7 +278,7 @@ export default function PlayerMarketValueHistoryModal({
 
                     {hoveredPoint && (
                       <g pointerEvents="none">
-                        <rect x={tooltipX} y={tooltipY} width="130" height="40" rx="4" className="fill-primary" />
+                        <rect x={tooltipX} y={tooltipY} width="130" height="40" rx="4" className="fill-accent-teal" />
                         <text x={tooltipX + 65} y={tooltipY + 16} textAnchor="middle" fontSize="12" fontWeight="600" className="fill-background-primary">
                           {hoveredPoint.formatted}
                           {hoveredPoint.change_pct != null && ` (${hoveredPoint.change_pct >= 0 ? '+' : ''}${hoveredPoint.change_pct}%)`}
@@ -302,8 +302,8 @@ export default function PlayerMarketValueHistoryModal({
 
                 <div tabIndex={0} role="region" aria-label="Piyasa değeri değerleme kayıtları" className="overflow-auto rounded border border-border max-h-72">
                   <table className="w-full text-left text-sm border-collapse">
-                    <thead className="sticky top-0 z-10">
-                      <tr className="bg-background-tertiary border-b border-border text-text-secondary">
+                    <thead className="sticky top-0 z-sticky">
+                      <tr className="bg-background-secondary border-b border-border-light text-text-secondary">
                         <th scope="col" className="py-2 px-3 font-medium">Tarih</th>
                         <th scope="col" className="py-2 px-3 font-medium border-l border-border">Kulüp</th>
                         <th scope="col" className="py-2 px-3 font-medium text-right border-l border-border">Yaş</th>
@@ -315,7 +315,7 @@ export default function PlayerMarketValueHistoryModal({
                       {reversedHistory.map((h, idx) => {
                         const isPeak = peakVal && h.date === peakVal.date && h.market_value_eur === peakVal.market_value_eur;
                         const isLatest = idx === 0;
-                        const tone = h.change_pct > 0 ? 'text-status-success' : h.change_pct < 0 ? 'text-status-error' : 'text-text-muted';
+                        const tone = h.change_pct > 0 ? 'text-status-success-text' : h.change_pct < 0 ? 'text-status-error-text' : 'text-text-muted';
 
                         return (
                           <tr key={idx} className="transition-colors duration-150 ease-out hover:bg-background-tertiary">

@@ -6,23 +6,22 @@ import PlayerAvatar from '../PlayerAvatar';
 import { BallIcon, RedCardIcon, YellowCardIcon } from './eventIcons';
 
 const ratingClass = (r) =>
-  r == null ? 'bg-background-tertiary text-text-tertiary'
-    : r >= 7.5 ? 'bg-background-tertiary text-text-primary'
-    : r >= 6.5 ? 'bg-background-tertiary text-text-primary'
-    : r >= 5.5 ? 'bg-background-tertiary text-text-primary'
-    : 'bg-background-tertiary text-text-primary';
+  r == null ? 'text-text-tertiary'
+    : r >= 7.5 ? 'text-status-success-text'
+    : r < 5.5 ? 'text-status-error-text'
+    : 'text-text-primary';
 
 function StatGroup({ title, rows, wide = false }) {
   const visible = rows.filter(Boolean);
   if (visible.length === 0) return null;
   return (
     <section className={wide ? 'col-span-2' : ''}>
-      <h4 className="px-1 mb-1 text-xs font-semibold text-text-tertiary">{title}</h4>
-      <dl className="rounded border border-border divide-y divide-border-light bg-background-primary">
+      <h4 className="mb-1 px-1 text-xs font-medium text-text-tertiary">{title}</h4>
+      <dl className="divide-y divide-border-light rounded border border-border-light">
         {visible.map(([label, value, highlight]) => (
           <div key={label} className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs">
             <dt className="text-text-secondary truncate">{label}</dt>
-            <dd className={`tabular-nums font-semibold ${highlight ? 'text-status-info' : 'text-text-primary'}`}>{value}</dd>
+            <dd className={`tabular-nums font-semibold ${highlight ? 'text-status-info-text' : 'text-text-primary'}`}>{value}</dd>
           </div>
         ))}
       </dl>
@@ -79,25 +78,26 @@ export default function PlayerMatchPanel({ selectedPlayer, onClose, isCompleted,
   return createPortal(
     <>
       {/* Mobile-only backdrop; on desktop the card is a popover beside the clicked player */}
-      <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={onClose} />
+      <div className="fixed inset-0 z-header bg-black/40 lg:hidden" onClick={onClose} />
 
       <aside
         ref={panelRef}
         style={coords ? { top: coords.top, left: coords.left } : undefined}
         role="dialog"
         aria-label={`${p.name} maç performansı`}
-        className="fixed z-50 inset-x-0 bottom-0 max-h-screen rounded-t-md lg:absolute lg:inset-auto lg:max-h-screen lg:w-80 lg:rounded bg-background-tertiary ring-1 ring-black/10 flex flex-col overflow-hidden animate-panelIn"
+        className="fixed inset-x-0 bottom-0 z-dropdown flex max-h-screen animate-panel-in flex-col overflow-hidden rounded-t-md border border-border bg-background-primary shadow-md lg:absolute lg:inset-auto lg:max-h-screen lg:w-80 lg:rounded"
       >
         {/* Header */}
-        <div className="relative shrink-0 bg-background-tertiary text-text-primary border-b border-border px-4 pt-4 pb-3">
-          <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-background-primary lg:hidden" />
+        <div className="relative shrink-0 border-b border-border-light px-4 pb-3 pt-4 text-text-primary">
+          <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-border lg:hidden" />
           <button
             type="button"
             onClick={onClose}
-            className="absolute top-3 right-3 p-1.5 rounded-full hover:bg-background-secondary text-text-secondary hover:text-text-primary transition-colors"
+            className="absolute right-3 top-3 cursor-pointer rounded p-1.5 text-text-secondary transition-colors hover:bg-background-tertiary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+            aria-label="Kapat"
             title="Kapat (Esc)"
           >
-            <X className="w-4 h-4" />
+            <X className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
           </button>
 
           <div className="flex items-center gap-3 pr-8">
@@ -108,47 +108,51 @@ export default function PlayerMatchPanel({ selectedPlayer, onClose, isCompleted,
                 shirt={p.shirt}
                 fallback="initials"
                 size="w-12 h-12 text-sm"
-                className="!border-0 ring-2 ring-white/80 bg-background-primary"
+                className="bg-background-media"
               />
               {p.captain && (
-                <span className="absolute -bottom-0.5 -left-0.5 w-5 h-5 rounded-full bg-background-tertiary text-text-primary font-semibold text-xs flex items-center justify-center ring-2 ring-border" title="Kaptan">C</span>
+                <span className="absolute -bottom-0.5 -left-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-background-primary text-xs font-semibold text-text-primary ring-1 ring-border" title="Kaptan">C</span>
               )}
             </div>
             <div className="min-w-0">
               <h3 className="text-base font-semibold leading-tight truncate">{p.name}</h3>
-              <div className="mt-1 flex items-center gap-1.5 text-xs text-text-secondary">
+              <div className="mt-1 flex items-center gap-1.5 text-sm text-text-tertiary">
                 <img src={team?.badge} alt="" className="w-4 h-4 object-contain" onError={handleTeamBadgeError} />
                 <span className="truncate">{team?.name}</span>
               </div>
-              <div className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold">
-                <span className="tabular-nums text-text-secondary">#{p.shirt ?? '-'}</span>
-                <span className="px-1.5 py-px rounded-sm bg-background-primary">{formatPosition(p.position)}</span>
+              <div className="mt-1 flex items-center gap-1.5 text-xs text-text-tertiary">
+                <span className="tabular-nums">#{p.shirt ?? '-'}</span>
+                <span aria-hidden="true">·</span>
+                <span>{formatPosition(p.position)}</span>
                 {isCompleted && (
-                  <span className="px-1.5 py-px rounded-sm bg-background-primary text-text-secondary">{s.is_starter ? 'İlk 11' : played ? 'Yedekten girdi' : 'Oynamadı'}</span>
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>{s.is_starter ? 'İlk 11' : played ? 'Yedekten girdi' : 'Oynamadı'}</span>
+                  </>
                 )}
               </div>
             </div>
           </div>
 
-          <div className="mt-3 grid grid-cols-4 gap-1.5 text-center">
-            <div className={`rounded py-1.5 ${ratingClass(rating)}`} title={isCompleted ? 'Maç notu' : '5 maçlık form puanı'}>
-              <div className="text-base font-semibold tabular-nums leading-none">{rating != null ? Number(rating).toFixed(1) : '—'}</div>
-              <div className="mt-0.5 text-xs font-semibold opacity-80">{isCompleted ? 'Not' : 'Form'}</div>
+          <div className="mt-4 grid grid-cols-4 divide-x divide-border-light text-center">
+            <div className="py-0.5" title={isCompleted ? 'Maç notu' : '5 maçlık form puanı'}>
+              <div className={`text-lg font-semibold leading-none tabular-nums ${ratingClass(rating)}`}>{rating != null ? Number(rating).toFixed(1) : '-'}</div>
+              <div className="mt-1 text-xs text-text-tertiary">{isCompleted ? 'Not' : 'Form'}</div>
             </div>
             {isCompleted ? summary.map(([label, value]) => (
-              <div key={label} className="rounded py-1.5 bg-background-primary">
-                <div className="text-base font-semibold tabular-nums leading-none">{value}</div>
-                <div className="mt-0.5 text-xs font-semibold text-text-secondary">{label}</div>
+              <div key={label} className="py-0.5">
+                <div className="text-lg font-semibold leading-none tabular-nums">{value}</div>
+                <div className="mt-1 text-xs text-text-tertiary">{label}</div>
               </div>
             )) : (
               <>
-                <div className="col-span-2 rounded py-1.5 bg-background-primary">
+                <div className="col-span-2 py-0.5">
                   <div className="text-sm font-semibold leading-5">{p.form_label || 'Normal'}</div>
-                  <div className="mt-0.5 text-xs font-semibold text-text-secondary">Form durumu</div>
+                  <div className="mt-0.5 text-xs text-text-tertiary">Form durumu</div>
                 </div>
-                <div className="rounded py-1.5 bg-background-primary">
-                  <div className="text-base font-semibold tabular-nums leading-none">{p.cards_risk ?? '—'}</div>
-                  <div className="mt-0.5 text-xs font-semibold text-text-secondary">Kart riski</div>
+                <div className="py-0.5">
+                  <div className="text-lg font-semibold leading-none tabular-nums">{p.cards_risk ?? '-'}</div>
+                  <div className="mt-1 text-xs text-text-tertiary">Kart riski</div>
                 </div>
               </>
             )}
@@ -169,16 +173,16 @@ export default function PlayerMatchPanel({ selectedPlayer, onClose, isCompleted,
               ]}
             />
           ) : !played ? (
-            <p className="col-span-2 py-6 text-center text-sm text-text-secondary">Bu oyuncu maçta forma giymedi.</p>
+            <p className="col-span-2 py-6 text-center text-sm text-text-tertiary">Bu oyuncu maçta forma giymedi.</p>
           ) : (
             <>
               {(s.goals > 0 || s.assists > 0 || s.yellow_cards > 0 || s.red_cards > 0 || s.penalties_missed > 0) && (
-                <div className="col-span-2 flex flex-wrap gap-1.5">
-                  {s.goals > 0 && <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm bg-background-primary border border-border text-xs font-semibold text-text-primary"><BallIcon className="w-3.5 h-3.5" /> {s.goals} gol</span>}
-                  {s.assists > 0 && <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm bg-background-primary border border-border text-xs font-semibold text-text-primary"><span className="font-semibold text-status-info">A</span> {s.assists} asist</span>}
-                  {s.yellow_cards > 0 && <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm bg-background-primary border border-border text-xs font-semibold text-text-primary"><YellowCardIcon /> Sarı kart</span>}
-                  {s.red_cards > 0 && <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm bg-background-primary border border-border text-xs font-semibold text-text-primary"><RedCardIcon /> Kırmızı kart</span>}
-                  {s.penalties_missed > 0 && <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm bg-background-tertiary border border-status-error text-xs font-semibold text-status-error">{s.penalties_missed} penaltı kaçırdı</span>}
+                <div className="col-span-2 flex flex-wrap gap-x-3 gap-y-1.5 px-1 text-sm text-text-primary">
+                  {s.goals > 0 && <span className="inline-flex items-center gap-1.5"><BallIcon className="h-3.5 w-3.5" /> {s.goals} gol</span>}
+                  {s.assists > 0 && <span className="tabular-nums">{s.assists} asist</span>}
+                  {s.yellow_cards > 0 && <span className="inline-flex items-center gap-1.5"><YellowCardIcon /> Sarı kart</span>}
+                  {s.red_cards > 0 && <span className="inline-flex items-center gap-1.5"><RedCardIcon /> Kırmızı kart</span>}
+                  {s.penalties_missed > 0 && <span className="text-status-error-text">{s.penalties_missed} penaltı kaçırdı</span>}
                 </div>
               )}
 

@@ -37,10 +37,10 @@ const PAGE_SIZE = 25;
 
 function ratingTone(value) {
   if (value == null) return 'text-text-muted';
-  if (value >= 7.4) return 'text-status-success font-semibold';
-  if (value >= 6.8) return 'text-status-info font-medium';
+  if (value >= 7.4) return 'text-status-success-text font-semibold';
+  if (value >= 6.8) return 'text-status-info-text font-medium';
   if (value >= 6.2) return 'text-text-primary';
-  return 'text-status-warning';
+  return 'text-status-warning-text';
 }
 
 function formatMoneyShort(eurMillions) {
@@ -271,6 +271,8 @@ export default function PlayerDiscoveryGrid({
       {filteredAndSorted.length === 0 ? (
         <EmptyState
           icon={SearchX}
+          title="Oyuncu bulunamadı"
+          description="Seçili sezon ve filtrelere göre süre almış oyuncu bulunamadı."
           action={
             (teamFilter !== 'all' || positionFilter !== 'all') && (
               <Button
@@ -285,15 +287,13 @@ export default function PlayerDiscoveryGrid({
               </Button>
             )
           }
-        >
-          Seçili sezon ve filtrelere göre süre almış oyuncu bulunamadı.
-        </EmptyState>
+        />
       ) : (
         <>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-border bg-background-tertiary text-xs text-text-secondary">
+                <tr className="border-b border-border-light bg-background-secondary text-xs text-text-secondary">
                   <th scope="col" className="py-2.5 pl-4 pr-2 font-medium w-10">#</th>
                   <th scope="col" className="py-2.5 px-3 font-medium">Oyuncu</th>
                   {columns.map((col) => {
@@ -324,7 +324,7 @@ export default function PlayerDiscoveryGrid({
                       key={row.id}
                       onClick={() => onSelectPlayer(row.id)}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
+                        if (e.key === 'Enter' || e.key === '  ') {
                           e.preventDefault();
                           onSelectPlayer(row.id);
                         }

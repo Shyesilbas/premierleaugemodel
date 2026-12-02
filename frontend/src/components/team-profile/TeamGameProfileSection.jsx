@@ -1,4 +1,10 @@
-import { Activity, CheckCircle2, RotateCw } from 'lucide-react';
+import { Activity, RotateCw, Users } from 'lucide-react';
+import { Badge } from '../common/Badge';
+import { Button } from '../common/Button';
+import { Card } from '../common/Card';
+import EmptyState from '../common/EmptyState';
+import Skeleton from '../common/Skeleton';
+import { SegmentedControl, Tabs } from '../common/Tabs';
 import PlayerAvatar from '../PlayerAvatar';
 import { getPositionLabel } from './teamProfileUtils';
 import TeamTacticalMetric, { LOW_SAMPLE_MATCHES } from './TeamTacticalMetric';
@@ -34,12 +40,12 @@ export default function TeamGameProfileSection({
       maximumFractionDigits: metric.decimals ?? 1,
     });
     if (metric.unit === 'PPDA') {
-      return `PPDA diğer takımların ortalamasından ${amount} ${difference < 0 ? 'düşük (daha yoğun pres göstergesi)' : 'yüksek (daha düşük pres yoğunluğu göstergesi)'}`;
+      return `PPDA diğer takımların ortalamasından ${amount}  ${difference < 0 ? 'düşük (daha yoğun pres göstergesi)' : 'yüksek (daha düşük pres yoğunluğu göstergesi)'}`;
     }
     if (metric.unit === '%') {
       return `${label}, diğer takımların ortalamasından ${amount} yüzde puan ${difference > 0 ? 'yüksek' : 'düşük'}`;
     }
-    return `${label}, diğer takımların ortalamasından ${metric.unit} ${amount} ${difference > 0 ? 'fazla' : 'az'}`;
+    return `${label}, diğer takımların ortalamasından ${metric.unit}  ${amount}  ${difference > 0 ? 'fazla' : 'az'}`;
   };
 
   const TAB_NOTES = {
@@ -87,111 +93,79 @@ export default function TeamGameProfileSection({
     const comparison = direction === 'yakın'
       ? 'lig ortalamasına yakın'
       : `lig ortalamasından ${formatNumber ? formatNumber(delta) : Number(delta).toFixed(1)} / 90 dakika daha ${direction}`;
-    return `${name} ${strongest.state} ${strongest.label} temposunda ${comparison}. Bu, ilgili skor durumundaki aksiyon hacmini gösterir; skor değişikliğinin nedeni olduğunu kanıtlamaz.`;
+    return `${name}  ${strongest.state}  ${strongest.label} temposunda ${comparison}. Bu, ilgili skor durumundaki aksiyon hacmini gösterir; skor değişikliğinin nedeni olduğunu kanıtlamaz.`;
   };
 
   return (
     <>
-      {/* TAB: OYUN PROFİLİ & ANALİZ */}
       {activeTeamTab === 'profile' && (
-        <section className="bg-background-primary border border-border rounded p-5">
-        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-4 pb-3 border-b border-border-light">
+        <section aria-labelledby="team-game-profile-title" className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2">
-              <Activity className="w-4 h-4 text-text-secondary" />
-              <h3 className="text-sm font-semibold text-text-primary">Takım Oyun Profili</h3>
-            </div>
-            <p className="text-xs text-text-secondary mt-1">Değerler seçili dönem ve aynı dönem lig ortalamasıyla karşılaştırılır.</p>
+            <h2 id="team-game-profile-title" className="text-lg font-semibold text-text-primary">Takım oyun profili</h2>
+            <p className="text-sm text-text-tertiary">
+              Değerler seçili dönem ve aynı dönem lig ortalamasıyla karşılaştırılır.
+              {tacticalProfile?.matches > 0 && activeTacticalTab !== 'game-state' && (
+                <span className="tabular-nums"> {tacticalProfile.matches} maç.</span>
+              )}
+            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             {activeTacticalTab !== 'game-state' && setTacticalVenue && (
-              <div className="inline-flex items-center rounded border border-border bg-background-tertiary p-0.5" role="group" aria-label="Saha filtresi">
-                {[
+              <SegmentedControl
+                ariaLabel="Saha filtresi"
+                value={tacticalVenue}
+                onChange={setTacticalVenue}
+                items={[
                   { id: 'all', label: 'Tümü' },
-                  { id: 'home', label: 'İç Saha' },
+                  { id: 'home', label: 'İç saha' },
                   { id: 'away', label: 'Deplasman' },
-                ].map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    aria-pressed={tacticalVenue === opt.id}
-                    onClick={() => setTacticalVenue(opt.id)}
-                    className={`px-2 py-1 rounded-sm text-xs font-medium transition-colors cursor-pointer ${
-                      tacticalVenue === opt.id
-                        ? 'bg-primary text-white'
-                        : 'text-text-secondary hover:text-text-primary'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
+                ]}
+              />
             )}
             {isProfileCached && (
-              <span 
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm text-xs font-semibold bg-background-tertiary text-status-success border border-border"
-                title={isProfileCached.nextMatchLabel || "Sonraki maça kadar önbellekte saklanır"}
-              >
-                <CheckCircle2 className="w-3 h-3 text-status-success shrink-0" />
+              <Badge variant="success" dot title={isProfileCached.nextMatchLabel || 'Sonraki maça kadar önbellekte saklanır'}>
                 <span className="hidden sm:inline">
-                  {isProfileCached.isPermanent ? 'Kalıcı Sezon Verisi' : (isProfileCached.nextMatchLabel || 'Sonraki maça kadar güncel')}
+                  {isProfileCached.isPermanent ? 'Kalıcı sezon verisi' : (isProfileCached.nextMatchLabel || 'Sonraki maça kadar güncel')}
                 </span>
                 <span className="sm:hidden">Önbellekte</span>
-              </span>
+              </Badge>
             )}
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={handleManualRefresh}
               disabled={isRefreshing}
               title="Sunucudan en güncel veriyi çek ve önbelleği yenile"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-text-secondary hover:text-text-primary bg-background-tertiary hover:bg-background-tertiary border border-border hover:border-border rounded transition-all disabled:opacity-50"
+              leftIcon={<RotateCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} strokeWidth={1.5} aria-hidden="true" />}
             >
-              <RotateCw className={`w-3.5 h-3.5 text-text-secondary ${isRefreshing ? 'animate-spin text-status-success' : ''}`} />
-              <span>{isRefreshing ? 'Yenileniyor...' : 'Yenile'}</span>
-            </button>
-            {tacticalProfile?.matches > 0 && activeTacticalTab !== 'game-state' && (
-              <span className="text-xs text-text-secondary tabular-nums font-medium whitespace-nowrap bg-background-tertiary px-2.5 py-1 rounded border border-border">
-                {tacticalProfile.matches} maç
-              </span>
-            )}
+              {isRefreshing ? 'Yenileniyor' : 'Yenile'}
+            </Button>
           </div>
         </div>
 
-        <div role="tablist" aria-label="Takım oyun profili kategorileri" className="flex gap-1 overflow-x-auto border-b border-border mb-4">
-          {tacticalTabs.map(tab => (
-            <button
-              key={tab.id}
-              id={`team-profile-tab-${tab.id}`}
-              type="button"
-              role="tab"
-              aria-selected={activeTacticalTab === tab.id}
-              aria-controls="team-profile-tabpanel"
-              onClick={() => setActiveTacticalTab(tab.id)}
-              className={`px-3 py-2.5 text-xs font-semibold border-b-2 whitespace-nowrap transition-colors ${
-                activeTacticalTab === tab.id
-                  ? 'border-border text-text-primary'
-                  : 'border-transparent text-text-secondary hover:text-text-primary'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          items={tacticalTabs.map(tab => ({ id: tab.id, label: tab.label }))}
+          activeKey={activeTacticalTab}
+          onChange={setActiveTacticalTab}
+          ariaLabel="Takım oyun profili kategorileri"
+          idPrefix="team-profile-tab"
+        />
 
         <div role="tabpanel" id="team-profile-tabpanel" aria-labelledby={`team-profile-tab-${activeTacticalTab}`}>
         {activeTacticalTab === 'game-state' ? (
           scenariosLoading ? (
-            <div className="py-7 text-center text-xs text-text-secondary">Maç akışları inceleniyor...</div>
+            <Skeleton className="h-48 w-full" />
           ) : !scenarioProfile?.matches ? (
-            <div className="py-7 text-center text-xs text-text-secondary">Bu dönem için maç akışı bulunamadı.</div>
+            <EmptyState icon={Activity} title="Maç akışı yok" description="Bu dönem için maç akışı bulunamadı." />
           ) : (
             <div>
-              <div className="rounded border border-border bg-background-tertiary p-4 mb-4">
-                <p className="text-xs font-semibold text-text-secondary mb-1">Takım yorumu</p>
-                <p className="text-xs leading-5 text-text-secondary">{teamComment()}</p>
-                <p className="text-xs leading-4 text-text-secondary mt-2">Oranlar ilgili skor durumunda oynanan dakikalar 90 dakikaya ölçeklenerek hesaplanır. Karşılaştırma için en az 90 dakika gerekir; yüksek tempo tek başına etkinlik veya neden göstermez.</p>
+              <div className="mb-4 max-w-3xl space-y-2">
+                <h3 className="text-sm font-semibold text-text-primary">Takım yorumu</h3>
+                <p className="text-sm text-text-secondary">{teamComment()}</p>
+                <p className="text-xs text-text-tertiary">Oranlar ilgili skor durumunda oynanan dakikalar 90 dakikaya ölçeklenerek hesaplanır. Karşılaştırma için en az 90 dakika gerekir; yüksek tempo tek başına etkinlik veya neden göstermez.</p>
               </div>
-              <h4 className="text-xs font-semibold text-text-secondary mb-2">{activeTab.title}</h4>
+              <h4 className="mb-2 text-sm font-semibold text-text-primary">{activeTab.title}</h4>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 {[
                   ['level', 'Skor eşit'],
@@ -200,9 +174,9 @@ export default function TeamGameProfileSection({
                 ].map(([key, label]) => {
                   const state = scenarioProfile.states?.[key];
                   return (
-                    <div key={key} className="rounded border border-border bg-background-tertiary/60 p-4">
+                    <Card as="div" key={key}>
                       <div className="flex items-center justify-between gap-2">
-                        <h5 className="text-xs font-semibold text-text-primary">{label}</h5>
+                        <h5 className="text-sm font-semibold text-text-primary">{label}</h5>
                         <span className="text-xs tabular-nums text-text-muted">{formatNumber(state?.minutes || 0)} dk</span>
                       </div>
                       <div className="grid grid-cols-2 gap-3 mt-4">
@@ -218,7 +192,7 @@ export default function TeamGameProfileSection({
                               {qualified ? (
                                 <>
                                   <p className="text-xl font-semibold text-text-primary mt-1">{formatNumber(state[rateKey])}</p>
-                                  <p className="text-xs text-text-muted mt-1">Lig ort. {state[`${rateKey}_league_average`] == null ? '—' : formatNumber(state[`${rateKey}_league_average`])}</p>
+                                  <p className="text-xs text-text-tertiary mt-1">Lig ort. {state[`${rateKey}_league_average`] == null ? '-' : formatNumber(state[`${rateKey}_league_average`])}</p>
                                 </>
                               ) : (
                                 <p className="text-xs text-text-muted mt-2">Yeterli dakika yok</p>
@@ -227,53 +201,53 @@ export default function TeamGameProfileSection({
                           );
                         })}
                       </div>
-                    </div>
+                    </Card>
                   );
                 })}
               </div>
             </div>
           )
         ) : tacticsLoading ? (
-          <div className="py-7 text-center text-xs text-text-secondary">Oyun profili hazırlanıyor...</div>
+          <Skeleton className="h-56 w-full" />
         ) : !tacticalProfile?.matches ? (
-          <div className="py-7 text-center text-xs text-text-secondary">Bu dönem için yeterli maç verisi yok.</div>
+          <EmptyState icon={Activity} title="Yetersiz veri" description="Bu dönem için yeterli maç verisi yok." />
         ) : (
           <div>
-            <div className="rounded border border-border bg-background-tertiary p-4 mb-4">
-              <p className="text-xs font-semibold text-text-secondary mb-1">Takım yorumu</p>
-              <p className="text-xs leading-5 text-text-secondary">{teamComment()}</p>
+            <div className="mb-4 max-w-3xl space-y-2">
+              <h3 className="text-sm font-semibold text-text-primary">Takım yorumu</h3>
+              <p className="text-sm text-text-secondary">{teamComment()}</p>
               {tacticalProfile.matches < LOW_SAMPLE_MATCHES && (
-                <p className="text-xs leading-4 text-status-warning mt-2">
+                <p className="text-xs text-status-warning-text">
                   Seçili dönemde yalnızca {tacticalProfile.matches} maç var; karşılaştırmalar değişken olabilir.
                 </p>
               )}
-              <p className="text-xs leading-4 text-text-secondary mt-2">
+              <p className="text-xs text-text-tertiary">
                 {activeTab.explanation} “Lig p80”, değerin lig takımlarının yaklaşık %80’inden yüksek olduğu yüzdelik dilimi anlatır. Yüksek yüzdelik her metrikte daha iyi performans demek değildir.
                 {activeTacticalTab === 'defense' && ' PPDA yalnızca takım ve lig verisi en az %80 kapsandığında hesaplanır. PPDA yüzdeliği ham değerin sırasıdır; düşük PPDA daha yoğun pres anlamına gelir.'}
               </p>
             </div>
-            <h4 className="text-xs font-semibold text-text-secondary mb-2">{activeTab.title}</h4>
+            <h4 className="mb-2 text-sm font-semibold text-text-primary">{activeTab.title}</h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
               {activeTacticalTab === 'general' && tacticalProfile.formations?.length > 0 && (
-                <div className="rounded border border-border bg-background-primary p-4 transition-colors hover:border-card-border-hover">
+                <Card as="div">
                   <p className="text-xs font-semibold leading-4 text-text-secondary">Kullanılan diziliş</p>
                   <ul className="mt-3 space-y-1.5">
                     {tacticalProfile.formations.map(item => (
                       <li key={item.formation} className="flex items-baseline justify-between gap-2">
-                        <span className="text-2xl font-semibold leading-none tracking-tight tabular-nums text-text-primary">{item.formation}</span>
+                        <span className="text-2xl font-semibold leading-none tabular-nums text-text-primary">{item.formation}</span>
                         <span className="text-xs text-text-secondary tabular-nums">{item.matches}/{tacticalProfile.matches} maç</span>
                       </li>
                     ))}
                   </ul>
-                  <p className="mt-3 text-xs leading-4 text-text-muted">Maça başlanan diziliş; maç içi değişiklikleri göstermez.</p>
-                </div>
+                  <p className="mt-3 text-xs text-text-tertiary">Maça başlanan diziliş; maç içi değişiklikleri göstermez.</p>
+                </Card>
               )}
               {activeTab.keys.map(key => (
                 <TeamTacticalMetric key={key} metric={tacticalProfile.metrics?.[key]} totalMatches={tacticalProfile.matches} />
               ))}
             </div>
             {activeTacticalTab === 'attack' && (
-              <section className="mt-6 border-t border-border pt-5" aria-labelledby="team-attacking-leaders-title">
+              <section className="mt-6 border-t border-border-light pt-5" aria-labelledby="team-attacking-leaders-title">
                 <div className="mb-3">
                   <h4 id="team-attacking-leaders-title" className="text-sm font-semibold text-text-primary">Ofansif reytingde öne çıkan 3 oyuncu</h4>
                   <p className="mt-1 text-xs leading-4 text-text-secondary">
@@ -281,16 +255,21 @@ export default function TeamGameProfileSection({
                   </p>
                 </div>
                 {attackersLoading ? (
-                  <div className="rounded border border-border bg-background-tertiary p-4 text-xs text-text-secondary">Oyuncu katkıları hesaplanıyor...</div>
-                ) : !attackingLeaders?.available ? (
-                  <div className="rounded border border-border bg-background-tertiary p-4 text-xs text-text-secondary">
-                    {attackingLeaders?.reason || 'Bu sezon için oyuncu bazlı hücum verisi bulunamadı.'}
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-3" role="status" aria-label="Oyuncu katkıları hesaplanıyor">
+                    {[0, 1, 2].map(i => <Skeleton key={i} className="h-36 w-full" />)}
                   </div>
+                ) : !attackingLeaders?.available ? (
+                  <EmptyState
+                    compact
+                    icon={Users}
+                    title="Oyuncu verisi yok"
+                    description={attackingLeaders?.reason || 'Bu sezon için oyuncu bazlı hücum verisi bulunamadı.'}
+                  />
                 ) : (
                   <>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                       {attackingLeaders.players.map(player => (
-                        <article key={player.id} className="rounded border border-border bg-background-primary p-4">
+                        <Card as="article" key={player.id}>
                           <div className="flex items-center gap-3">
                             <PlayerAvatar
                               player={player}
@@ -308,7 +287,7 @@ export default function TeamGameProfileSection({
                               <p className="text-xl font-semibold tabular-nums text-text-primary">{formatNumber(player.rating)}</p>
                             </div>
                           </div>
-                          <div className="mt-4 grid grid-cols-4 divide-x divide-border border-t border-border-light pt-3">
+                          <div className="mt-4 grid grid-cols-4 divide-x divide-border-light border-t border-border-light pt-3">
                             {[
                               ['Şut pası', player.shot_assists],
                               ['Şut', player.shots],
@@ -321,7 +300,7 @@ export default function TeamGameProfileSection({
                               </div>
                             ))}
                           </div>
-                        </article>
+                        </Card>
                       ))}
                     </div>
                     <p className="mt-2 text-xs leading-4 text-text-muted">
@@ -337,7 +316,6 @@ export default function TeamGameProfileSection({
         </div>
         </section>
       )}
-
     </>
   );
 }

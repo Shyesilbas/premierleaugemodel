@@ -2,187 +2,252 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Token values match nbaModelApp/frontend/src/index.css; football-only tokens (pitch, draw) sit at the end of each block. */
+:root {
+  /* Light theme. Hierarchy: page canvas < white surfaces < inner fills. One accent: teal. */
+  color-scheme: light;
+
+  --color-primary: #0f172a;
+  --color-primary-hover: #1e293b;
+  --color-text-on-primary: #ffffff;
+
+  --color-bg-page: #f5f7fa;
+  --color-bg-primary: #ffffff;
+  --color-bg-secondary: #f8fafc;
+  --color-bg-tertiary: #f1f5f9;
+  --color-bg-media: #e2e8f0;
+
+  --color-text-primary: #0f172a;
+  --color-text-secondary: #475569;
+  --color-text-tertiary: #586578;
+  --color-text-muted: #586578;
+  --color-text-link: #0f766e;
+  --color-text-link-hover: #115e59;
+
+  --color-border: #e2e8f0;
+  --color-border-light: #edf1f5;
+  --color-border-focus: #0f766e;
+  --color-border-hover: #cbd5e1;
+
+  --color-accent-teal: #0f766e;
+  --color-accent-teal-50: #f0fdfa;
+  --color-accent-teal-800: #115e59;
+
+  --color-status-success: #047857;
+  --color-status-success-bg: #ecfdf5;
+  --color-status-success-text: #047857;
+  --color-status-success-border: #a7f3d0;
+  --color-status-error: #b91c1c;
+  --color-status-error-bg: #fef2f2;
+  --color-status-error-text: #b91c1c;
+  --color-status-error-border: #fecaca;
+  --color-status-warning: #b45309;
+  --color-status-warning-bg: #fffbeb;
+  --color-status-warning-text: #92400e;
+  --color-status-warning-border: #fde68a;
+  --color-status-info: #1d4ed8;
+  --color-status-info-bg: #eff6ff;
+  --color-status-info-text: #1d4ed8;
+  --color-status-info-border: #bfdbfe;
+
+  --shadow-sm: 0 1px 2px 0 rgba(15, 23, 42, 0.05), 0 1px 3px 0 rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 8px 20px -6px rgba(15, 23, 42, 0.12), 0 2px 6px -2px rgba(15, 23, 42, 0.05);
+
+  --scrollbar-track: #f5f7fa;
+  --scrollbar-thumb: #cbd5e1;
+  --scrollbar-thumb-hover: #94a3b8;
+
+  --color-status-draw: #94a3b8;
+  --color-pitch: #166534;
+  --color-pitch-line: rgba(255, 255, 255, 0.35);
+}
+
+.dark {
+  /* Dark theme: the same three-tone stack on slate, teal accent lifted for contrast. */
+  color-scheme: dark;
+
+  --color-primary: #2dd4bf;
+  --color-primary-hover: #5eead4;
+  --color-text-on-primary: #042f2e;
+
+  --color-bg-page: #090d16;
+  --color-bg-primary: #111827;
+  --color-bg-secondary: #161f30;
+  --color-bg-tertiary: #1e293b;
+  --color-bg-media: #1e293b;
+
+  --color-text-primary: #f8fafc;
+  --color-text-secondary: #a3b1c6;
+  --color-text-tertiary: #8b9ab0;
+  --color-text-muted: #8b9ab0;
+  --color-text-link: #2dd4bf;
+  --color-text-link-hover: #5eead4;
+
+  --color-border: #263449;
+  --color-border-light: #1b2638;
+  --color-border-focus: #2dd4bf;
+  --color-border-hover: #3b4a63;
+
+  --color-accent-teal: #2dd4bf;
+  --color-accent-teal-50: #0d2a2a;
+  --color-accent-teal-800: #99f6e4;
+
+  --color-status-success: #34d399;
+  --color-status-success-bg: #0f2a22;
+  --color-status-success-text: #34d399;
+  --color-status-success-border: #1f5142;
+  --color-status-error: #f87171;
+  --color-status-error-bg: #2d1517;
+  --color-status-error-text: #fca5a5;
+  --color-status-error-border: #5c2427;
+  --color-status-warning: #fbbf24;
+  --color-status-warning-bg: #2b2112;
+  --color-status-warning-text: #fcd34d;
+  --color-status-warning-border: #5a4316;
+  --color-status-info: #60a5fa;
+  --color-status-info-bg: #142338;
+  --color-status-info-text: #93c5fd;
+  --color-status-info-border: #284a75;
+
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 8px 20px -6px rgba(0, 0, 0, 0.6), 0 2px 6px -2px rgba(0, 0, 0, 0.4);
+
+  --scrollbar-track: #090d16;
+  --scrollbar-thumb: #1e293b;
+  --scrollbar-thumb-hover: #334155;
+
+  --color-status-draw: #64748b;
+  --color-pitch: #14532d;
+  --color-pitch-line: rgba(255, 255, 255, 0.3);
+}
+
 @layer base {
-  :root {
-    color-scheme: light dark;
-
-    /* Surfaces */
-    --bg-primary: 255 255 255;
-    --bg-secondary: 248 250 252;
-    --bg-tertiary: 241 245 249;
-
-    /* Text hierarchy (>= 4.5:1 against surface) */
-    --text-primary: 15 23 42;
-    --text-secondary: 71 85 105;
-    --text-tertiary: 82 98 119;
-    --text-muted: 100 116 139;
-
-    /* Borders & actions */
-    --border-default: 226 232 240;
-    --border-light: 241 245 249;
-    --border-focus: 15 23 42;
-    --card-border-hover: 203 213 225;
-    --primary: 15 23 42;
-    --primary-hover: 30 41 59;
-
-    /* Domain & status */
-    --pitch: 22 101 52;
-    --status-success: 4 120 87;
-    --status-error: 185 28 28;
-    --status-warning: 180 83 9;
-    --status-info: 29 78 216;
-    --status-draw: 250 204 21;
-
-    /* Competition accent defaults (Premier League) */
-    --accent: 56 0 60;
-    --accent-hover: 75 0 80;
-    --accent-soft: 248 240 250;
-
-    /* Adaptive scrollbar colors */
-    --scrollbar-track-light: #f1f5f9;
-    --scrollbar-track-dark: #0f172a;
-    --scrollbar-thumb-light: #64748b;
-    --scrollbar-thumb-dark: #64748b;
-    --scrollbar-track: var(--scrollbar-track-light);
-    --scrollbar-thumb: var(--scrollbar-thumb-light);
-
-    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  * {
+    box-sizing: border-box;
   }
 
-  :root[data-competition='premier_league'] {
-    --accent: 56 0 60;
-    --accent-hover: 75 0 80;
-    --accent-soft: 248 240 250;
-  }
-
-  :root[data-competition='champions_league'] {
-    --accent: 30 58 138;
-    --accent-hover: 23 37 84;
-    --accent-soft: 239 246 255;
-  }
-
-  :root[data-competition='europa_league'] {
-    --accent: 194 65 12;
-    --accent-hover: 154 52 3;
-    --accent-soft: 255 247 237;
-  }
-
-  :root.dark {
-    --bg-primary: 15 23 42;
-    --bg-secondary: 9 13 22;
-    --bg-tertiary: 30 41 59;
-
-    --text-primary: 248 250 252;
-    --text-secondary: 203 213 225;
-    --text-tertiary: 148 163 184;
-    --text-muted: 148 163 184;
-
-    --border-default: 51 65 85;
-    --border-light: 30 41 59;
-    --border-focus: 226 232 240;
-    --card-border-hover: 71 85 105;
-    --primary: 37 99 235;
-    --primary-hover: 29 78 216;
-
-    --status-success: 5 150 105;
-    --status-error: 220 38 38;
-    --status-warning: 217 119 6;
-    --status-info: 37 99 235;
-
-    --scrollbar-track: var(--scrollbar-track-dark);
-    --scrollbar-thumb: var(--scrollbar-thumb-dark);
-  }
-
-  :root.dark[data-competition='premier_league'] {
-    --accent: 107 33 108;
-    --accent-hover: 126 34 206;
-    --accent-soft: 46 16 53;
-  }
-
-  :root.dark[data-competition='champions_league'] {
-    --accent: 37 99 235;
-    --accent-hover: 29 78 216;
-    --accent-soft: 23 37 84;
-  }
-
-  :root.dark[data-competition='europa_league'] {
-    --accent-soft: 67 20 7;
-  }
-
-  @media (prefers-color-scheme: dark) {
-    :root:not(.light) {
-      --bg-primary: 15 23 42;
-      --bg-secondary: 9 13 22;
-      --bg-tertiary: 30 41 59;
-
-      --text-primary: 248 250 252;
-      --text-secondary: 203 213 225;
-      --text-tertiary: 148 163 184;
-      --text-muted: 148 163 184;
-
-      --border-default: 51 65 85;
-      --border-light: 30 41 59;
-      --border-focus: 226 232 240;
-      --card-border-hover: 71 85 105;
-      --primary: 37 99 235;
-      --primary-hover: 29 78 216;
-
-      --status-success: 5 150 105;
-      --status-error: 220 38 38;
-      --status-warning: 217 119 6;
-      --status-info: 37 99 235;
-
-      --scrollbar-track: var(--scrollbar-track-dark);
-      --scrollbar-thumb: var(--scrollbar-thumb-dark);
-    }
-
-    :root:not(.light)[data-competition='premier_league'] {
-      --accent: 107 33 108;
-      --accent-hover: 126 34 206;
-      --accent-soft: 46 16 53;
-    }
-
-    :root:not(.light)[data-competition='champions_league'] {
-      --accent: 37 99 235;
-      --accent-hover: 29 78 216;
-      --accent-soft: 23 37 84;
-    }
-
-    :root:not(.light)[data-competition='europa_league'] {
-      --accent-soft: 67 20 7;
-    }
-  }
-
-  @supports (color: light-dark(white, black)) {
-    :root {
-      --scrollbar-track: light-dark(var(--scrollbar-track-light), var(--scrollbar-track-dark));
-      --scrollbar-thumb: light-dark(var(--scrollbar-thumb-light), var(--scrollbar-thumb-dark));
-    }
+  html {
+    scroll-behavior: smooth;
   }
 
   body {
-    background-color: rgb(var(--bg-secondary));
-    color: rgb(var(--text-primary));
+    margin: 0;
     min-height: 100vh;
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+    color: var(--color-text-primary);
+    background-color: var(--color-bg-page);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
-  :where(a:any-link, button, input, select, textarea, summary, [tabindex]):focus-visible {
-    outline: 2px solid rgb(var(--border-focus));
-    outline-offset: 2px;
+  h1, h2, h3, h4, h5, h6, p {
+    margin: 0;
   }
 
-  dialog:modal {
-    overscroll-behavior: contain;
-  }
-
-  dialog::backdrop {
-    overflow: hidden;
-    overscroll-behavior: contain;
-    background-color: rgb(0 0 0 / 0.5);
+  ::selection {
+    background-color: var(--color-accent-teal-50);
+    color: var(--color-accent-teal-800);
   }
 }
 
+@layer components {
+  .surface-card {
+    @apply bg-background-primary border border-border-light rounded p-4 shadow-sm;
+  }
+
+  .nav-btn {
+    @apply flex w-full items-center gap-2.5 rounded px-3 py-2.5 text-left text-sm font-medium text-text-secondary transition-colors duration-150;
+  }
+
+  .nav-btn:hover {
+    @apply bg-background-tertiary text-text-primary;
+  }
+
+  /* Plain variables instead of @apply so this rule does not depend on the Tailwind config load order. */
+  .nav-btn-active,
+  .nav-btn-active:hover {
+    background-color: var(--color-accent-teal-50);
+    color: var(--color-accent-teal-800);
+  }
+
+  /* Pitch drawings: a flat green field with thin white markings. */
+  .pitch-surface {
+    position: relative;
+    background-color: var(--color-pitch);
+    border: 2px solid var(--color-pitch-line);
+  }
+}
+
+@layer utilities {
+  /* Sideways-scrolling rows (tab bars, segmented controls) keep scrolling but hide the bar. */
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+
+  .animate-fade-in {
+    animation: fade-in 180ms ease-out both;
+  }
+
+  .animate-panel-in {
+    animation: panel-in 220ms ease-out both;
+  }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(2px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes panel-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in,
+  .animate-panel-in,
+  .animate-pulse {
+    animation: none !important;
+    transform: none !important;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+/* Text on the primary fill follows the theme (white on navy, dark on teal).
+   Attribute selector avoids a Tailwind circular @apply on .bg-primary; specificity beats text-white. */
+.dark [class~="bg-primary"] {
+  color: var(--color-text-on-primary);
+}
+
+/* Native top-layer modal containment without locking html/body overflow */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Bare native dialog used by ModalDialog and CommandPalette; the panel inside draws the surface. */
 .modal-dialog {
   border: 0;
   padding: 0;
@@ -210,26 +275,6 @@
   white-space: nowrap !important;
 }
 
-@supports not (scrollbar-color: auto) {
-  ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-  ::-webkit-scrollbar-track {
-    background: var(--scrollbar-track);
-  }
-  ::-webkit-scrollbar-thumb {
-    background: var(--scrollbar-thumb);
-    border-radius: 9999px;
-  }
-}
-
-.pitch-surface {
-  background-color: rgb(var(--pitch));
-  border: 2px solid rgb(255 255 255 / 0.35);
-  position: relative;
-}
-
 @media (forced-colors: active) {
   dialog,
   .border {
@@ -238,39 +283,5 @@
   [role='tab'][aria-selected='true'] {
     outline: 2px solid Highlight;
     outline-offset: -2px;
-  }
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.animate-fadeIn {
-  animation: fadeIn 0.2s ease-out forwards;
-}
-
-@keyframes panelIn {
-  from { opacity: 0; transform: translateY(16px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@media (min-width: 1024px) {
-  @keyframes panelIn {
-    from { opacity: 0; transform: translateX(24px); }
-    to { opacity: 1; transform: translateX(0); }
-  }
-}
-
-.animate-panelIn {
-  animation: panelIn 0.22s ease-out forwards;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .animate-fadeIn,
-  .animate-panelIn,
-  .animate-pulse {
-    animation: none !important;
-    transform: none !important;
   }
 }

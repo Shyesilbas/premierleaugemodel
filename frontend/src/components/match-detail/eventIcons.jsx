@@ -25,7 +25,7 @@ export function PenaltyBallIcon({ className = "w-4 h-4" }) {
 
 export function MissedPenaltyIcon({ className = "w-4 h-4" }) {
   return (
-    <div className="relative inline-flex items-center justify-center text-status-error">
+    <div className="relative inline-flex items-center justify-center text-status-error-text">
       <BallIcon className={className} />
       <span className="absolute -bottom-1 -right-1 w-3 h-3 bg-background-tertiary text-text-primary text-xs font-semibold tabular-nums rounded-full flex items-center justify-center">
         X
@@ -35,10 +35,10 @@ export function MissedPenaltyIcon({ className = "w-4 h-4" }) {
 }
 
 export function YellowCardIcon({ className = "w-2.5 h-3.5" }) {
-  return <span className={`${className} bg-background-tertiary rounded  inline-block`} title="Sarı Kart" />;
+  return <span className={`${className} bg-background-tertiary rounded inline-block`} title="Sarı Kart" />;
 }
 
 export function RedCardIcon({ className = "w-2.5 h-3.5" }) {
-  return <span className={`${className} bg-background-tertiary rounded  inline-block`} title="Kırmızı Kart" />;
+  return <span className={`${className} bg-background-tertiary rounded inline-block`} title="Kırmızı Kart" />;
 }
 

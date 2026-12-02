@@ -1,219 +1,153 @@
 import { TrendingUp } from 'lucide-react';
+import { Card } from '../common/Card';
 import EmptyState from '../common/EmptyState';
 import Skeleton from '../common/Skeleton';
+import { SegmentedControl } from '../common/Tabs';
+
+const odd = (value) => (value ? value.toFixed(2) : '-');
+
+function OddStat({ label, value, open, meta }) {
+  return (
+    <div className="min-w-0 px-3 py-1 text-center">
+      <span className="block truncate text-sm text-text-tertiary">{label}</span>
+      <span className="my-1 block text-2xl font-semibold tabular-nums text-text-primary">{odd(value)}</span>
+      {meta && <span className="block text-xs text-text-tertiary">{meta}</span>}
+      {open ? <span className="block text-xs tabular-nums text-text-tertiary">Açılış {open.toFixed(2)}</span> : null}
+    </div>
+  );
+}
+
+function SmallOdd({ label, value, open }) {
+  return (
+    <div className="min-w-0 px-3 py-1 text-center">
+      <span className="block truncate text-sm text-text-tertiary">{label}</span>
+      <span className="my-0.5 block text-lg font-semibold tabular-nums text-text-primary">{odd(value)}</span>
+      {open ? <span className="block text-xs tabular-nums text-text-tertiary">Açılış {open.toFixed(2)}</span> : null}
+    </div>
+  );
+}
+
+function LineRow({ title, detail, over, under }) {
+  return (
+    <div className="flex items-center justify-between gap-3 py-2.5">
+      <div className="min-w-0">
+        <span className="block text-sm font-medium text-text-primary">{title}</span>
+        <span className="block text-sm text-text-tertiary">{detail}</span>
+      </div>
+      <div className="shrink-0 text-right text-sm tabular-nums">
+        <span className="block font-semibold text-text-primary">Üst {over.toFixed(2)}</span>
+        {under ? <span className="block text-text-tertiary">Alt {under.toFixed(2)}</span> : null}
+      </div>
+    </div>
+  );
+}
 
 export default function MatchOddsTab({ loadingOdds, oddsData, selectedBookmaker, setSelectedBookmaker, homeTeam, awayTeam }) {
+  if (loadingOdds) {
+    return (
+      <div className="mx-auto max-w-2xl space-y-4" role="status" aria-label="Oranlar yükleniyor">
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-32 w-full" />
+        <Skeleton className="h-32 w-full" />
+      </div>
+    );
+  }
+
+  if (oddsData.length === 0) {
+    return (
+      <EmptyState
+        icon={TrendingUp}
+        title="Oran verisi yok"
+        description="Bu karşılaşma için kaydedilmiş bahis piyasası oranı bulunmuyor. Oranlar şu anda 2026/27 sezonunda tamamlanan maçlar için aktiftir."
+      />
+    );
+  }
+
+  const currentBm = oddsData.find(b => b.bookmaker === selectedBookmaker) || oddsData[0];
+
   return (
-    <div className="space-y-4 max-w-2xl mx-auto py-2">
-                  {loadingOdds ? (
-                    <div className="space-y-3" role="status" aria-label="Yükleniyor">
-                    <Skeleton className="h-10 w-full" />
-                    <Skeleton className="h-24 w-full" />
-                    <Skeleton className="h-24 w-full" />
-                  </div>
-                  ) : oddsData.length === 0 ? (
-                    <EmptyState icon={TrendingUp}>Bu karşılaşma için kaydedilmiş bahis piyasası oranı bulunmuyor. Oranlar şu anda 2026/27 sezonunda tamamlanan maçlar için aktiftir.</EmptyState>
-                  ) : (
-                    <>
-                  {/* Bookmaker Selector Tabs */}
-                  <div className="flex items-center gap-1.5 p-1 bg-background-tertiary rounded border border-border overflow-x-auto">
-                    {oddsData.map((bm) => (
-                      <button
-                        key={bm.bookmaker}
-                        onClick={() => setSelectedBookmaker(bm.bookmaker)}
-                        className={`flex-1 min-w-24 py-1.5 px-3 text-xs font-semibold rounded transition-all text-center ${
-                          selectedBookmaker === bm.bookmaker
-                            ? 'bg-background-primary text-text-primary  border border-border'
-                            : 'text-text-secondary hover:text-text-primary'
-                        }`}
-                      >
-                        {bm.bookmaker}
-                      </button>
-                    ))}
-                  </div>
+    <div className="mx-auto max-w-2xl space-y-4">
+      <SegmentedControl
+        ariaLabel="Bahis şirketi"
+        value={currentBm.bookmaker}
+        onChange={setSelectedBookmaker}
+        items={oddsData.map(bm => ({ id: bm.bookmaker, label: bm.bookmaker }))}
+      />
 
-                  {(() => {
-                    const currentBm = oddsData.find(b => b.bookmaker === selectedBookmaker) || oddsData[0];
-                    if (!currentBm) return null;
+      <Card className="space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-text-primary">Maç sonucu (kapanış oranları)</h3>
+          <span className="text-sm text-text-tertiary">{currentBm.bookmaker}</span>
+        </div>
+        <div className="grid grid-cols-3 divide-x divide-border-light">
+          <OddStat label={homeTeam.name} value={currentBm.home_last_seen} open={currentBm.home_open} meta="1 (ev sahibi)" />
+          <OddStat label="Beraberlik" value={currentBm.draw_last_seen} open={currentBm.draw_open} meta="X" />
+          <OddStat label={awayTeam.name} value={currentBm.away_last_seen} open={currentBm.away_open} meta="2 (deplasman)" />
+        </div>
+      </Card>
 
-                    return (
-                      <div className="space-y-3">
-                        {/* 1X2 Kapanış Oranları */}
-                        <div className="bg-background-primary border border-border rounded p-4 space-y-3">
-                          <div className="flex items-center justify-between pb-2 border-b border-border text-xs">
-                            <span className="font-semibold text-text-primary">1X2 Maç Sonucu (Kapanış Oranları)</span>
-                            <span className="font-semibold text-text-secondary bg-background-tertiary px-2 py-0.5 rounded">
-                              {currentBm.bookmaker}
-                            </span>
-                          </div>
+      <Card className="space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-text-primary">Gol ve karşılıklı gol oranları</h3>
+          <span className="text-sm text-text-tertiary">Piyasa kapanışı</span>
+        </div>
+        <div className="grid grid-cols-2 gap-y-3 sm:grid-cols-4 sm:divide-x sm:divide-border-light">
+          <SmallOdd label="2.5 üst" value={currentBm.over_25_last_seen} open={currentBm.over_25_open} />
+          <SmallOdd label="2.5 alt" value={currentBm.under_25_last_seen} open={currentBm.under_25_open} />
+          <SmallOdd label="KG var" value={currentBm.btts_yes_last_seen} open={currentBm.btts_yes_open} />
+          <SmallOdd label="KG yok" value={currentBm.btts_no_last_seen} open={currentBm.btts_no_open} />
+        </div>
+      </Card>
 
-                          <div className="grid grid-cols-3 gap-3 pt-1 text-center">
-                            <div className="bg-background-tertiary p-3 rounded">
-                              <span className="text-xs font-semibold text-text-secondary truncate block">{homeTeam.name}</span>
-                              <div className="text-2xl font-semibold tabular-nums text-text-primary my-1">
-                                {currentBm.home_last_seen ? currentBm.home_last_seen.toFixed(2) : '-'}
-                              </div>
-                              <span className="text-xs text-text-tertiary">1 (Ev Sahibi)</span>
-                              {currentBm.home_open && (
-                                <span className="text-xs text-text-tertiary block mt-0.5">Açılış: {currentBm.home_open.toFixed(2)}</span>
-                              )}
-                            </div>
+      {(currentBm.corners_over_last_seen || currentBm.cards_over_last_seen) && (
+        <Card className="space-y-2">
+          <h3 className="text-sm font-semibold text-text-primary">Korner ve kart piyasaları</h3>
+          <div className="divide-y divide-border-light">
+            {currentBm.corners_over_last_seen && (
+              <LineRow title="9.5 korner" detail="Kapanış çizgisi" over={currentBm.corners_over_last_seen} under={currentBm.corners_under_last_seen} />
+            )}
+            {currentBm.cards_over_last_seen && (
+              <LineRow title="4.5 kart" detail="Disiplin piyasası" over={currentBm.cards_over_last_seen} under={currentBm.cards_under_last_seen} />
+            )}
+          </div>
+        </Card>
+      )}
 
-                            <div className="bg-background-tertiary p-3 rounded">
-                              <span className="text-xs font-semibold text-text-secondary block">Beraberlik</span>
-                              <div className="text-2xl font-semibold tabular-nums text-text-primary my-1">
-                                {currentBm.draw_last_seen ? currentBm.draw_last_seen.toFixed(2) : '-'}
-                              </div>
-                              <span className="text-xs text-text-tertiary">X (Eşitlik)</span>
-                              {currentBm.draw_open && (
-                                <span className="text-xs text-text-tertiary block mt-0.5">Açılış: {currentBm.draw_open.toFixed(2)}</span>
-                              )}
-                            </div>
-
-                            <div className="bg-background-tertiary p-3 rounded">
-                              <span className="text-xs font-semibold text-text-secondary truncate block">{awayTeam.name}</span>
-                              <div className="text-2xl font-semibold tabular-nums text-text-primary my-1">
-                                {currentBm.away_last_seen ? currentBm.away_last_seen.toFixed(2) : '-'}
-                              </div>
-                              <span className="text-xs text-text-tertiary">2 (Deplasman)</span>
-                              {currentBm.away_open && (
-                                <span className="text-xs text-text-tertiary block mt-0.5">Açılış: {currentBm.away_open.toFixed(2)}</span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Gol & KG Piyasaları */}
-                        <div className="bg-background-primary border border-border rounded p-4 space-y-3">
-                          <div className="flex items-center justify-between pb-2 border-b border-border text-xs">
-                            <span className="font-semibold text-text-primary">Gol & Karşılıklı Skor Oranları</span>
-                            <span className="text-xs text-text-secondary">Piyasa Kapanışı</span>
-                          </div>
-
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-center">
-                            <div className="bg-background-tertiary p-2.5 rounded">
-                              <span className="text-xs text-text-secondary block">2.5 Gol Üst</span>
-                              <strong className="text-lg font-semibold tabular-nums text-text-primary">
-                                {currentBm.over_25_last_seen ? currentBm.over_25_last_seen.toFixed(2) : '-'}
-                              </strong>
-                              {currentBm.over_25_open && (
-                                <span className="text-xs text-text-tertiary block">Açılış: {currentBm.over_25_open.toFixed(2)}</span>
-                              )}
-                            </div>
-
-                            <div className="bg-background-tertiary p-2.5 rounded">
-                              <span className="text-xs text-text-secondary block">2.5 Gol Alt</span>
-                              <strong className="text-lg font-semibold tabular-nums text-text-primary">
-                                {currentBm.under_25_last_seen ? currentBm.under_25_last_seen.toFixed(2) : '-'}
-                              </strong>
-                              {currentBm.under_25_open && (
-                                <span className="text-xs text-text-tertiary block">Açılış: {currentBm.under_25_open.toFixed(2)}</span>
-                              )}
-                            </div>
-
-                            <div className="bg-background-tertiary p-2.5 rounded">
-                              <span className="text-xs text-text-secondary block">KG Var (Evet)</span>
-                              <strong className="text-lg font-semibold tabular-nums text-text-primary">
-                                {currentBm.btts_yes_last_seen ? currentBm.btts_yes_last_seen.toFixed(2) : '-'}
-                              </strong>
-                              {currentBm.btts_yes_open && (
-                                <span className="text-xs text-text-tertiary block">Açılış: {currentBm.btts_yes_open.toFixed(2)}</span>
-                              )}
-                            </div>
-
-                            <div className="bg-background-tertiary p-2.5 rounded">
-                              <span className="text-xs text-text-secondary block">KG Yok (Hayır)</span>
-                              <strong className="text-lg font-semibold tabular-nums text-text-primary">
-                                {currentBm.btts_no_last_seen ? currentBm.btts_no_last_seen.toFixed(2) : '-'}
-                              </strong>
-                              {currentBm.btts_no_open && (
-                                <span className="text-xs text-text-tertiary block">Açılış: {currentBm.btts_no_open.toFixed(2)}</span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Korner & Kart Piyasaları (Varsa) */}
-                        {(currentBm.corners_over_last_seen || currentBm.cards_over_last_seen) && (
-                          <div className="bg-background-primary border border-border rounded p-4 space-y-3">
-                            <div className="flex items-center justify-between pb-2 border-b border-border text-xs">
-                              <span className="font-semibold text-text-primary">Özel Bahis Pazarları (Korner & Kart)</span>
-                              <span className="text-xs text-text-secondary">Piyasa Çizgileri</span>
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-3 pt-1">
-                              {currentBm.corners_over_last_seen && (
-                                <div className="bg-background-tertiary p-3 rounded flex items-center justify-between">
-                                  <div>
-                                    <span className="text-xs font-semibold text-text-primary block">9.5 Korner</span>
-                                    <span className="text-xs text-text-secondary">Kapanış Çizgisi</span>
-                                  </div>
-                                  <div className="text-right">
-                                    <span className="text-xs tabular-nums font-semibold text-text-primary block">Üst: {currentBm.corners_over_last_seen.toFixed(2)}</span>
-                                    {currentBm.corners_under_last_seen && (
-                                      <span className="text-xs tabular-nums text-text-secondary block">Alt: {currentBm.corners_under_last_seen.toFixed(2)}</span>
-                                    )}
-                                  </div>
-                                </div>
-                              )}
-
-                              {currentBm.cards_over_last_seen && (
-                                <div className="bg-background-tertiary p-3 rounded flex items-center justify-between">
-                                  <div>
-                                    <span className="text-xs font-semibold text-text-primary block">4.5 Kart</span>
-                                    <span className="text-xs text-text-secondary">Disiplin Pazarı</span>
-                                  </div>
-                                  <div className="text-right">
-                                    <span className="text-xs tabular-nums font-semibold text-text-primary block">Üst: {currentBm.cards_over_last_seen.toFixed(2)}</span>
-                                    {currentBm.cards_under_last_seen && (
-                                      <span className="text-xs tabular-nums text-text-secondary block">Alt: {currentBm.cards_under_last_seen.toFixed(2)}</span>
-                                    )}
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Tüm Bahis Şirketleri Karşılaştırma Tablosu */}
-                        <div className="bg-background-primary border border-border rounded overflow-hidden mt-3">
-                          <div className="px-4 py-2.5 bg-background-tertiary border-b border-border text-xs font-semibold text-text-primary flex items-center justify-between">
-                            <span>Tüm Sağlayıcıların Kapanış Oranları</span>
-                            <span className="text-xs font-normal text-text-secondary">{oddsData.length} Sağlayıcı</span>
-                          </div>
-                          <div className="overflow-x-auto">
-                            <table className="w-full text-xs text-left">
-                              <thead className="bg-background-tertiary text-xs text-text-secondary border-b border-border-light">
-                                <tr>
-                                  <th className="py-2 px-3 font-semibold">Bahis Şirketi</th>
-                                  <th className="py-2 px-3 font-semibold text-center">1 (Ev)</th>
-                                  <th className="py-2 px-3 font-semibold text-center">X (Eşitlik)</th>
-                                  <th className="py-2 px-3 font-semibold text-center">2 (Deplasman)</th>
-                                  <th className="py-2 px-3 font-semibold text-center">2.5 Üst</th>
-                                  <th className="py-2 px-3 font-semibold text-center">KG Var</th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-border-light tabular-nums">
-                                {oddsData.map(b => (
-                                  <tr key={b.bookmaker} className={b.bookmaker === selectedBookmaker ? 'bg-background-tertiary font-semibold' : 'hover:bg-background-tertiary'}>
-                                    <td className="py-2 px-3 font-sans font-medium text-text-primary">{b.bookmaker}</td>
-                                    <td className="py-2 px-3 text-center text-text-primary">{b.home_last_seen ? b.home_last_seen.toFixed(2) : '-'}</td>
-                                    <td className="py-2 px-3 text-center text-text-primary">{b.draw_last_seen ? b.draw_last_seen.toFixed(2) : '-'}</td>
-                                    <td className="py-2 px-3 text-center text-text-primary">{b.away_last_seen ? b.away_last_seen.toFixed(2) : '-'}</td>
-                                    <td className="py-2 px-3 text-center text-text-primary">{b.over_25_last_seen ? b.over_25_last_seen.toFixed(2) : '-'}</td>
-                                    <td className="py-2 px-3 text-center text-text-primary">{b.btts_yes_last_seen ? b.btts_yes_last_seen.toFixed(2) : '-'}</td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        </div>
-
-                      </div>
-                    );
-                  })()}
-                    </>
-                  )}
-                </div>
+      <Card padding="none" className="overflow-hidden">
+        <div className="flex items-center justify-between border-b border-border-light px-4 py-3">
+          <h3 className="text-sm font-semibold text-text-primary">Tüm sağlayıcıların kapanış oranları</h3>
+          <span className="text-sm tabular-nums text-text-tertiary">{oddsData.length} sağlayıcı</span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-border-light bg-background-secondary text-xs text-text-tertiary">
+              <tr>
+                <th scope="col" className="px-4 py-2.5 font-medium">Bahis şirketi</th>
+                <th scope="col" className="px-3 py-2.5 text-right font-medium">1</th>
+                <th scope="col" className="px-3 py-2.5 text-right font-medium">X</th>
+                <th scope="col" className="px-3 py-2.5 text-right font-medium">2</th>
+                <th scope="col" className="px-3 py-2.5 text-right font-medium">2.5 üst</th>
+                <th scope="col" className="px-4 py-2.5 text-right font-medium">KG var</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border-light tabular-nums">
+              {oddsData.map(b => {
+                const active = b.bookmaker === currentBm.bookmaker;
+                return (
+                  <tr key={b.bookmaker} className={active ? 'bg-accent-teal-50 text-accent-teal-800' : 'text-text-primary transition-colors hover:bg-background-tertiary'}>
+                    <td className="px-4 py-2.5 font-medium">{b.bookmaker}</td>
+                    <td className="px-3 py-2.5 text-right">{odd(b.home_last_seen)}</td>
+                    <td className="px-3 py-2.5 text-right">{odd(b.draw_last_seen)}</td>
+                    <td className="px-3 py-2.5 text-right">{odd(b.away_last_seen)}</td>
+                    <td className="px-3 py-2.5 text-right">{odd(b.over_25_last_seen)}</td>
+                    <td className="px-4 py-2.5 text-right">{odd(b.btts_yes_last_seen)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </div>
   );
 }

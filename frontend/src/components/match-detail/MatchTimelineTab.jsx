@@ -5,10 +5,10 @@ import { BallIcon, MissedPenaltyIcon, PenaltyBallIcon, RedCardIcon, YellowCardIc
 
 function EventIcon({ item }) {
   const isGoal = item.type === 'goal';
-  if (isGoal && item.is_penalty) return <PenaltyBallIcon className="w-4 h-4 text-status-success" />;
-  if (isGoal && item.is_own_goal) return <BallIcon className="w-4 h-4 text-status-error" />;
+  if (isGoal && item.is_penalty) return <PenaltyBallIcon className="w-4 h-4 text-status-success-text" />;
+  if (isGoal && item.is_own_goal) return <BallIcon className="w-4 h-4 text-status-error-text" />;
   if (isGoal) return <BallIcon className="w-4 h-4 text-text-primary" />;
-  if (item.type === 'penalty_missed') return <MissedPenaltyIcon className="w-4 h-4 text-status-error" />;
+  if (item.type === 'penalty_missed') return <MissedPenaltyIcon className="w-4 h-4 text-status-error-text" />;
   if (item.type === 'yellow_card') return <YellowCardIcon className="w-3 h-4" />;
   if (item.type === 'red_card') return <RedCardIcon className="w-3 h-4" />;
   if (item.type === 'substitution') return <ArrowRightLeft className="w-4 h-4 text-text-secondary" strokeWidth={1.5} />;
@@ -16,7 +16,7 @@ function EventIcon({ item }) {
 }
 
 function Tag({ tone, children }) {
-  const color = tone === 'success' ? 'text-status-success border-status-success' : 'text-status-error border-status-error';
+  const color = tone === 'success' ? 'text-status-success-text border-status-success' : 'text-status-error-text border-status-error';
   return <span className={`text-xs font-medium border rounded-sm px-1.5 shrink-0 ${color}`}>{children}</span>;
 }
 
@@ -48,7 +48,7 @@ function EventBody({ item, isHome }) {
   if (item.type === 'penalty_missed') {
     return (
       <div className={isHome ? 'text-right' : 'text-left'}>
-        <p className="text-sm font-semibold text-status-error">
+        <p className="text-sm font-semibold text-status-error-text">
           Kaçan penaltı{item.player_name ? <span className="text-text-primary"> · {item.player_name}</span> : null}
         </p>
         {item.description && <p className="text-xs text-text-secondary truncate">{item.description}</p>}
@@ -72,11 +72,11 @@ function EventBody({ item, isHome }) {
     return (
       <div className={`space-y-0.5 text-sm ${isHome ? 'text-right' : 'text-left'}`}>
         <p className={`flex items-center gap-1.5 ${justify}`}>
-          <span className="text-xs text-status-success" aria-label="Giren">&#9650;</span>
+          <span className="text-xs text-status-success-text" aria-label="Giren">&#9650;</span>
           <span className="font-semibold text-text-primary truncate">{item.player_in_name}</span>
         </p>
         <p className={`flex items-center gap-1.5 text-xs text-text-secondary ${justify}`}>
-          <span className="text-status-error" aria-label="Çıkan">&#9660;</span>
+          <span className="text-status-error-text" aria-label="Çıkan">&#9660;</span>
           <span className="truncate">{item.player_out_name}</span>
         </p>
       </div>
@@ -88,11 +88,11 @@ function EventBody({ item, isHome }) {
 
 export default function MatchTimelineTab({ timeline, homeTeam, awayTeam, homeTeamId }) {
   if (timeline.length === 0) {
-    return <EmptyState icon={Clock}>Bu karşılaşma için zaman akışı kaydı bulunamadı.</EmptyState>;
+    return <EmptyState icon={Clock} title="Zaman akışı yok" description="Bu karşılaşma için zaman akışı kaydı bulunamadı." />;
   }
 
   return (
-    <div className="bg-background-primary border border-border rounded">
+    <div className="bg-background-primary border border-border-light rounded shadow-sm">
       <div className="flex items-center border-b border-border text-sm font-semibold text-text-primary">
         <div className="flex flex-1 min-w-0 items-center justify-end gap-2 px-4 py-3">
           <span className="truncate">{homeTeam.name}</span>

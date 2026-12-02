@@ -24,7 +24,7 @@ export default function TeamTacticalMetric({ metric, totalMatches }) {
   const hasValue = metric.value !== null && metric.value !== undefined;
   const valueLabel = hasValue
     ? `${Number(metric.value).toFixed(decimals)}${metric.unit === '%' ? '%' : ''}`
-    : '—';
+    : '-';
   const difference = metric.difference ?? null;
   const lowSample = hasValue && metric.matches < LOW_SAMPLE_MATCHES;
   const differenceLabel = difference === null
@@ -32,7 +32,7 @@ export default function TeamTacticalMetric({ metric, totalMatches }) {
     : `${difference > 0 ? '+' : ''}${formatNumber(difference)}${DIFFERENCE_SUFFIXES[metric.unit] ?? ''}`;
 
   return (
-    <div className="min-h-56 rounded border border-border bg-background-primary p-4 transition-colors hover:border-card-border-hover">
+    <div className="min-h-56 rounded border border-border-light bg-background-primary p-4 shadow-sm">
             <div className="flex min-h-8 items-start justify-between gap-3">
               <p className="text-xs font-semibold leading-4 text-text-secondary">{metric.label}</p>
               <span className="shrink-0 text-xs font-semibold text-text-muted">
@@ -41,7 +41,7 @@ export default function TeamTacticalMetric({ metric, totalMatches }) {
             </div>
 
             <div className="mt-3 flex items-baseline gap-1.5">
-              <p className="text-2xl font-semibold leading-none tracking-tight tabular-nums text-text-primary">{valueLabel}</p>
+              <p className="text-2xl font-semibold leading-none tabular-nums text-text-primary">{valueLabel}</p>
               {metric.unit === 'PPDA' && <span className="text-xs text-text-muted">düşük = yoğun pres</span>}
             </div>
             <p className="mt-2 min-h-9 text-xs leading-5 text-text-secondary">{metric.description}</p>
@@ -51,13 +51,13 @@ export default function TeamTacticalMetric({ metric, totalMatches }) {
                 <span className="text-text-secondary">Diğer takımların ortalaması</span>
                 <span className="font-semibold tabular-nums text-text-primary">
                   {metric.league_average === null || metric.league_average === undefined
-                    ? '—'
+                    ? '-'
                     : `${Number(metric.league_average).toFixed(decimals)}${metric.unit === '%' ? '%' : ''}`}
                 </span>
               </div>
               <div className="mt-1 flex items-center justify-between gap-2 text-xs">
                 <span className="text-text-secondary">Ortalamaya fark</span>
-                <span className="font-semibold tabular-nums text-text-primary">{differenceLabel || '—'}</span>
+                <span className="font-semibold tabular-nums text-text-primary">{differenceLabel || '-'}</span>
               </div>
               {metric.percentile !== null && metric.percentile !== undefined && (
                 <div className="mt-2.5">
@@ -66,15 +66,15 @@ export default function TeamTacticalMetric({ metric, totalMatches }) {
                     <span className="font-semibold tabular-nums text-text-primary">P{metric.percentile}</span>
                   </div>
                   <div className="h-1 rounded-full bg-border" title={`Lig dağılımında P${metric.percentile}`}>
-                    <div className="h-full rounded-full bg-text-secondary" style={{ width: `${metric.percentile}%` }} />
+                    <div className="h-full rounded-full bg-accent-teal" style={{ width: `${metric.percentile}%` }} />
                   </div>
                 </div>
               )}
-              <p className={`mt-2 text-xs ${hasValue && metric.coverage_pct < 100 ? 'text-status-warning' : 'text-text-muted'}`}>
+              <p className={`mt-2 text-xs ${hasValue && metric.coverage_pct < 100 ? 'text-status-warning-text' : 'text-text-muted'}`}>
                 {metric.matches}/{totalMatches || 0} maç · %{formatNumber(metric.coverage_pct || 0)} veri kapsamı
               </p>
               {lowSample && (
-                <p className="mt-1 text-xs leading-4 text-status-warning">
+                <p className="mt-1 text-xs leading-4 text-status-warning-text">
                   Örnek küçük ({metric.matches} maç); değer değişken olabilir.
                 </p>
               )}

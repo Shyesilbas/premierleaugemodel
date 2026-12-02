@@ -33,14 +33,14 @@ function TieCard({ tie, isFinal, align, onSelectTeam, onSelectLeg }) {
       {align === 'left' && <span aria-hidden="true" className="absolute top-1/2 -right-3 w-3 h-px bg-border" />}
       {align === 'right' && <span aria-hidden="true" className="absolute top-1/2 -left-3 w-3 h-px bg-border" />}
 
-      <div className={`bg-background-primary border rounded overflow-hidden ${isFinal ? 'border-accent' : 'border-border'}`}>
+      <div className={`overflow-hidden rounded border bg-background-primary shadow-sm ${isFinal ? 'border-accent-teal ring-1 ring-accent-teal' : 'border-border-light'}`}>
         <div className="divide-y divide-border-light">
           {tie.teams.map(team => {
             const won = tie.winner_id === team.id;
             const decided = tie.winner_id != null;
             const shootout = !twoLegs ? goalsOf(tie.legs[0], team.id)?.shootout : null;
             return (
-              <div key={team.id} className={`flex items-center gap-1.5 px-2 py-1.5 border-l-2 ${won ? 'border-accent bg-accent-soft' : 'border-transparent'}`}>
+              <div key={team.id} className={`flex items-center gap-1.5 px-2 py-1.5 ${won ? 'bg-accent-teal-50' : ''}`}>
                 <img src={team.logo} alt="" className="w-4 h-4 object-contain shrink-0" onError={handleTeamBadgeError} />
                 <button
                   type="button"
@@ -66,9 +66,9 @@ function TieCard({ tie, isFinal, align, onSelectTeam, onSelectLeg }) {
           })}
         </div>
 
-        <p className="flex flex-wrap items-center justify-center gap-x-1.5 px-2 py-1 text-xs border-t border-border-light text-text-secondary tabular-nums">
+        <p className="flex flex-wrap items-center justify-center gap-x-1.5 border-t border-border-light px-2 py-1 text-xs tabular-nums text-text-tertiary">
           {isFinal && tie.winner_id
-            ? <span className="font-semibold text-accent">Şampiyon{how ? ` (${how})` : ''}</span>
+            ? <span className="font-semibold text-text-primary">Şampiyon{how ? ` (${how})` : ''}</span>
             : twoLegs
               ? tie.legs.map((leg, index) => {
                 const a = goalsOf(leg, first.id);
@@ -101,10 +101,10 @@ function TieCard({ tie, isFinal, align, onSelectTeam, onSelectLeg }) {
 function Column({ title, ties, isFinal = false, align, onSelectTeam, onSelectLeg, emptyLabel }) {
   return (
     <section className="flex flex-col min-w-0" aria-label={title}>
-      <h3 className={`text-xs font-semibold text-center mb-2 ${isFinal ? 'text-accent' : 'text-text-primary'}`}>{title}</h3>
+      <h3 className="mb-2 text-center text-xs font-semibold text-text-secondary">{title}</h3>
       <div className="flex-1 flex flex-col justify-around gap-3">
         {ties.length === 0 && emptyLabel && (
-          <p className="text-xs text-center text-text-secondary border border-dashed border-border rounded px-2 py-4">{emptyLabel}</p>
+          <p className="rounded border border-dashed border-border px-2 py-4 text-center text-xs text-text-tertiary">{emptyLabel}</p>
         )}
         {ties.map(tie => (
           <TieCard
@@ -134,11 +134,11 @@ export default function KnockoutBracket({ bracket, loading, error, onRetry, matc
       </div>
     );
   }
-  if (error) return <InlineError message="Turnuva ağacı yüklenemedi." onRetry={onRetry} />;
+  if (error) return <InlineError title="Turnuva ağacı yüklenemedi" message="Eşleşmeler alınamadı. Bağlantıyı kontrol edip tekrar deneyin." onRetry={onRetry} />;
 
   const rounds = bracket?.rounds || [];
   if (!rounds.length) {
-    return <EmptyState icon={Swords}>Eleme turları henüz belli değil. Lig aşaması bittiğinde buradan takip edebilirsiniz.</EmptyState>;
+    return <EmptyState icon={Swords} title="Eleme turları belli değil" description="Lig aşaması bittiğinde eşleşmeleri buradan takip edebilirsiniz." />;
   }
 
   const selectLeg = matchId => {
@@ -157,11 +157,11 @@ export default function KnockoutBracket({ bracket, loading, error, onRetry, matc
   return (
     <div className="space-y-4">
       {bracket.champion && (
-        <div className="flex items-center justify-center gap-3 bg-background-primary border border-border border-l-2 border-l-accent rounded p-3">
-          <Trophy className="w-5 h-5 text-accent shrink-0" strokeWidth={1.5} aria-hidden="true" />
-          <img src={bracket.champion.logo} alt="" className="w-7 h-7 object-contain shrink-0" onError={handleTeamBadgeError} />
+        <div className="flex items-center justify-center gap-3 rounded border border-border-light bg-background-primary p-4 shadow-sm">
+          <Trophy className="h-5 w-5 shrink-0 text-status-warning-text" strokeWidth={1.5} aria-hidden="true" />
+          <img src={bracket.champion.logo} alt="" className="h-7 w-7 shrink-0 object-contain" onError={handleTeamBadgeError} />
           <div>
-            <p className="text-xs text-text-secondary">Şampiyon</p>
+            <p className="text-sm text-text-tertiary">Şampiyon</p>
             <p className="text-base font-semibold text-text-primary">{bracket.champion.name}</p>
           </div>
         </div>

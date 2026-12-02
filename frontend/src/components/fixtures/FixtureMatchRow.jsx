@@ -34,7 +34,7 @@ export default function FixtureMatchRow({
       tabIndex={0}
       className="px-3 py-2.5 sm:px-4 sm:py-3 hover:bg-background-tertiary transition-colors duration-150 ease-out cursor-pointer flex items-center gap-3 sm:gap-4 text-sm focus:outline-none focus-visible:bg-background-tertiary"
     >
-      <span className="w-14 sm:w-20 shrink-0 text-xs text-text-secondary truncate tabular-nums">
+      <span className="w-14 shrink-0 truncate text-xs tabular-nums text-text-tertiary sm:w-20">
         {isCompleted ? 'Bitti' : (m.time_label || '')}
       </span>
 
@@ -84,7 +84,7 @@ export default function FixtureMatchRow({
         <p className="mt-1 text-center text-xs truncate">
           {note.leg && <span className="text-text-secondary">{note.leg}</span>}
           {note.leg && note.result && <span className="text-text-muted"> · </span>}
-          {note.result && <span className="font-semibold text-accent">{note.result}</span>}
+          {note.result && <span className="font-medium text-text-primary">{note.result}</span>}
         </p>
       )}
       </div>
@@ -97,12 +97,12 @@ export default function FixtureMatchRow({
             onClick={(event) => { event.stopPropagation(); onRefreshMatch(m.match_id); }}
             title="Maç verisini yenile"
             aria-label="Maç verisini yenile"
-            className="inline-flex h-6 w-6 items-center justify-center rounded-sm border border-border bg-background-tertiary text-text-secondary hover:text-text-primary transition-colors cursor-pointer disabled:opacity-50"
+            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded text-text-tertiary transition-colors hover:bg-background-tertiary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus disabled:opacity-50"
           >
-            <RefreshCw className={`w-3 h-3 ${isRefreshing ? 'animate-spin' : ''}`} strokeWidth={1.5} aria-hidden="true" />
+            <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} strokeWidth={1.5} aria-hidden="true" />
           </button>
         )}
-        {tag && <span className="hidden sm:block text-xs text-text-secondary truncate tabular-nums" title={tag}>{tag}</span>}
+        {tag && <span className="hidden truncate text-xs tabular-nums text-text-tertiary sm:block" title={tag}>{tag}</span>}
         <ChevronRight className="w-4 h-4 text-text-tertiary" strokeWidth={1.5} aria-hidden="true" />
       </div>
     </div>

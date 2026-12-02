@@ -19,6 +19,7 @@ export default class ErrorBoundary extends React.Component {
     if (this.state.error) {
       return (
         <InlineError
+          title="Bu ekran açılamadı"
           message={this.state.error.message || 'Bu ekran görüntülenemedi.'}
           onRetry={() => this.setState({ error: null })}
         />

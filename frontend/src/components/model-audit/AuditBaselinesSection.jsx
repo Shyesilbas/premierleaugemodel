@@ -121,12 +121,12 @@ export default function AuditBaselinesSection({
         </div>
 
         {comparisonRows.length === 0 ? (
-          <EmptyState icon={Scale}>Bu sezon için karşılaştırma verisi yok.</EmptyState>
+          <EmptyState icon={Scale} title="Karşılaştırma verisi yok" description="Bu sezon için karşılaştırma verisi yok." />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-border bg-background-tertiary text-xs text-text-secondary">
+                <tr className="border-b border-border-light bg-background-secondary text-xs text-text-secondary">
                   <th scope="col" className="py-2.5 pl-4 pr-3 font-medium">Referans</th>
                   <th scope="col" className="py-2.5 px-3 font-medium text-right">Maç</th>
                   <th scope="col" className="py-2.5 px-3 font-medium text-right">Log Loss</th>
@@ -140,7 +140,7 @@ export default function AuditBaselinesSection({
                 {comparisonRows.map((row) => (
                   <tr
                     key={row.key}
-                    className={row.highlight ? 'bg-background-secondary' : 'hover:bg-background-secondary/60'}
+                    className={row.highlight ? 'bg-background-secondary' : 'hover:bg-background-secondary'}
                   >
                     <td className="py-3 pl-4 pr-3">
                       <span className={`block text-sm ${row.highlight ? 'font-semibold text-text-primary' : 'font-medium text-text-primary'}`}>
@@ -192,7 +192,7 @@ export default function AuditBaselinesSection({
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-sm">
             <thead>
-              <tr className="border-b border-border bg-background-tertiary text-xs text-text-secondary">
+              <tr className="border-b border-border-light bg-background-secondary text-xs text-text-secondary">
                 <th scope="col" className="py-2.5 pl-4 pr-3 font-medium">Kaynak</th>
                 <th scope="col" className="py-2.5 px-3 font-medium text-right">Maç</th>
                 <th scope="col" className="py-2.5 px-3 font-medium text-right">1X2 %</th>
@@ -254,7 +254,7 @@ export default function AuditBaselinesSection({
           {prospectiveScorecard?.active_outcome_sha256 && (
             <div className="flex items-center gap-1.5 text-xs text-text-secondary">
               <span>Aktif üretim SHA:</span>
-              <code className="rounded-sm border border-border bg-background-tertiary px-1.5 py-0.5 font-mono text-text-primary">
+              <code className="rounded-sm border border-border bg-background-tertiary px-1.5 py-0.5 tabular-nums text-text-primary">
                 {prospectiveScorecard.active_outcome_sha256}
               </code>
             </div>
@@ -262,12 +262,12 @@ export default function AuditBaselinesSection({
         </div>
 
         {groups.length === 0 ? (
-          <EmptyState icon={GitBranch}>Prospektif skor kartı henüz oluşturulmadı.</EmptyState>
+          <EmptyState icon={GitBranch} title="Skor kartı hazır değil" description="Prospektif skor kartı henüz oluşturulmadı." />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-border bg-background-tertiary text-xs text-text-secondary">
+                <tr className="border-b border-border-light bg-background-secondary text-xs text-text-secondary">
                   <th scope="col" className="py-2.5 pl-4 pr-3 font-medium">Artifact SHA</th>
                   <th scope="col" className="py-2.5 px-3 font-medium text-right">Maç</th>
                   <th scope="col" className="py-2.5 px-3 font-medium text-right">Doğruluk %</th>
@@ -282,7 +282,7 @@ export default function AuditBaselinesSection({
                   <tr key={g.artifact_sha256}>
                     <td className="py-2.5 pl-4 pr-3">
                       <div className="flex items-center gap-2">
-                        <code className="font-mono text-xs text-text-primary">{g.short_sha}</code>
+                        <code className="tabular-nums text-xs text-text-primary">{g.short_sha}</code>
                         {g.is_active && <Badge variant="info" size="sm">Güncel</Badge>}
                       </div>
                     </td>
@@ -316,7 +316,7 @@ export default function AuditBaselinesSection({
               </div>
             </div>
             {prospectiveScorecard?.active_goals_sha256 && (
-              <code className="self-start rounded-sm border border-border bg-background-tertiary px-1.5 py-0.5 font-mono text-xs text-text-primary sm:self-center">
+              <code className="self-start rounded-sm border border-border bg-background-tertiary px-1.5 py-0.5 tabular-nums text-xs text-text-primary sm:self-center">
                 Goals SHA: {prospectiveScorecard.active_goals_sha256}
               </code>
             )}
@@ -325,7 +325,7 @@ export default function AuditBaselinesSection({
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-border bg-background-tertiary text-xs text-text-secondary">
+                <tr className="border-b border-border-light bg-background-secondary text-xs text-text-secondary">
                   <th scope="col" className="py-2.5 pl-4 pr-3 font-medium">Artifact</th>
                   <th scope="col" className="py-2.5 px-3 font-medium">Pazar</th>
                   <th scope="col" className="py-2.5 px-3 font-medium text-right">Maç</th>
@@ -342,7 +342,7 @@ export default function AuditBaselinesSection({
                     return (
                       <tr key={`${grp.short_sha}-${marketKey}`}>
                         <td className="py-2 pl-4 pr-3">
-                          <code className="font-mono text-xs text-text-secondary">{grp.short_sha}</code>
+                          <code className="tabular-nums text-xs text-text-secondary">{grp.short_sha}</code>
                         </td>
                         <td className="py-2 px-3 font-medium text-text-primary">
                           {GOAL_MARKET_LABELS[marketKey] || marketKey}
@@ -356,7 +356,7 @@ export default function AuditBaselinesSection({
                         <td className="py-2 px-3 text-right tabular-nums text-text-secondary">
                           {fmtNum(stats.baseline_log_loss)}
                         </td>
-                        <td className={`py-2 pl-3 pr-4 text-right tabular-nums font-medium ${better ? 'text-status-success' : 'text-status-warning'}`}>
+                        <td className={`py-2 pl-3 pr-4 text-right tabular-nums font-medium ${better ? 'text-status-success-text' : 'text-status-warning-text'}`}>
                           {fmtSigned(delta)}
                         </td>
                       </tr>

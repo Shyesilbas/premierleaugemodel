@@ -9,7 +9,7 @@ const srcDir = path.resolve(__dirname, "../src");
 
 let errorCount = 0;
 
-// Patterns forbidden in frontend source files per restrained-ui-design-standard
+// Patterns to forbid in frontend source files
 const rules = [
   {
     name: "Oversized radius classes (use rounded-sm, rounded, rounded-md, or rounded-full)",
@@ -32,8 +32,36 @@ const rules = [
     regex: /\bbackdrop-blur-[a-z0-9-]+\b|\bbackdrop-blur\b/g,
   },
   {
-    name: "Resting card shadows (shadows reserved for modals/popovers only)",
-    regex: /\bshadow-xs\b/g,
+    name: "Heavy shadows (resting cards shadow-sm, hover and floating surfaces shadow-md)",
+    regex: /\bshadow-(lg|xl|2xl|inner)\b/g,
+  },
+  {
+    name: "Opacity hacks on tokens (use the -bg/-text/-border status tokens or a fill tone; only black/white overlays may use alpha)",
+    regex: /\b(?:bg|border|ring|text|divide)-(?!black\/|white\/)[a-z0-9-]+\/\d+\b/g,
+  },
+  {
+    name: "Translucent halos (focus rings are ring-2 ring-border-focus)",
+    regex: /\bring-(2|4) ring-primary\b/g,
+  },
+  {
+    name: "Arbitrary values (use the Tailwind scale or a semantic token)",
+    regex: /\b(?:text|p[xytrbl]?|m[xytrbl]?|w|h|min-w|min-h|max-w|max-h|z|gap|top|left|right|bottom|leading|tracking)-\[/g,
+  },
+  {
+    name: "transition-all outside width animations (use transition-colors or transition)",
+    regex: /\btransition-all\b(?![^"'`]*\bh-full\b)(?<!\bh-full\b[^"'`]*)/g,
+  },
+  {
+    name: "Page root on a fill tone (page roots use bg-background-page)",
+    regex: /\bmin-h-(screen|dvh)\b[^"'`]*\bbg-background-(secondary|tertiary)\b/g,
+  },
+  {
+    name: "Raw z-index numbers (use z-sticky, z-header, z-dropdown, z-modal or z-tooltip)",
+    regex: /(?<![\w-])z-\d+\b/g,
+  },
+  {
+    name: "Grey filled box (a padded, rounded fill tone inside a card; use plain text, dividers or a shared primitive)",
+    regex: /["'`](?![^"'`]*\banimate-pulse\b)(?=[^"'`]*(?<![:\w-])rounded(?:-sm|-md)?(?![\w-]))(?=[^"'`]*(?<![:\w-])bg-background-(?:secondary|tertiary)\b)(?=[^"'`]*(?<![:\w-])p[xy]?-(?:[2-9]|1\.5|2\.5|3\.5)\b)[^"'`]*["'`]/g,
   },
   {
     name: "Raw emojis in UI code (use lucide-react icons)",
@@ -59,13 +87,18 @@ function checkFile(filePath) {
   const relPath = path.relative(path.resolve(__dirname, ".."), filePath);
 
   lines.forEach((line, idx) => {
+    // Skip comment lines
     const trimmed = line.trim();
     if (trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*")) {
       return;
     }
 
     for (const rule of rules) {
-      if (rule.regex.test(line)) {
+      // Keyboard hints, code samples and input-like controls may sit on a fill; others opt out explicitly.
+      const allowFill =
+        rule.name.startsWith("Grey filled box") &&
+        (/<(kbd|code)\b/.test(line) || /lint-design-allow-fill/.test(line + (lines[idx - 1] ?? "")));
+      if (!allowFill && rule.regex.test(line)) {
         console.error(`\x1b[31m[DESIGN VIOLATION]\x1b[0m ${relPath}:${idx + 1} - ${rule.name}`);
         console.error(`  > ${trimmed}`);
         errorCount++;

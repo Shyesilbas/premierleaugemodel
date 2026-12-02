@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronDown, ClipboardList, Info, RotateCw, SearchX, ShieldCheck } from 'lucide-react';
+import { ChevronDown, ClipboardList, Info, RotateCw, SearchX } from 'lucide-react';
 import { useCompetition } from '../context/competitionState';
 import { getModelAudit } from '../services/auditService';
 import { formatSeasonLabel } from '../utils/dateFormatters';
@@ -8,12 +8,14 @@ import { Button } from './common/Button';
 import { Card } from './common/Card';
 import EmptyState from './common/EmptyState';
 import InlineError from './common/InlineError';
+import { PageHeader } from './common/PageHeader';
 import { Select } from './common/Select';
 import Skeleton from './common/Skeleton';
 import AuditBacktestCalibration from './model-audit/AuditBacktestCalibration';
 import AuditBaselinesSection from './model-audit/AuditBaselinesSection';
 import AuditChartsSection from './model-audit/AuditChartsSection';
 import AuditMatchCard from './model-audit/AuditMatchCard';
+import { SegmentedControl, Tabs } from './common/Tabs';
 
 const SEASON_OPTIONS = [
   { value: '2026_27', label: '2026/27 · Canlı' },
@@ -35,7 +37,7 @@ const pickCurrentGameweek = (gameweeks = []) => {
   return String((open || gameweeks[gameweeks.length - 1]).gameweek);
 };
 
-const fmt = (value, prefix = '') => (value === null || value === undefined ? '—' : `${prefix}${value}`);
+const fmt = (value, prefix = '') => (value === null || value === undefined ? '-' : `${prefix}${value}`);
 
 function KpiCard({ label, value, meta, badge }) {
   return (
@@ -133,9 +135,11 @@ export default function ModelAuditTab({ selectedSeason = '2026_27', onSelectMatc
 
   if (!auditData || !auditData.matches || auditData.matches.length === 0) {
     return (
-      <EmptyState icon={ClipboardList}>
-        {formatSeasonLabel(auditSeason, '/')} sezonu için henüz kayıtlı model tahmini yok.
-      </EmptyState>
+      <EmptyState
+        icon={ClipboardList}
+        title="Kayıtlı tahmin yok"
+        description={`${formatSeasonLabel(auditSeason, '/')} sezonu için henüz kayıtlı model tahmini yok.`}
+      />
     );
   }
 
@@ -196,55 +200,53 @@ export default function ModelAuditTab({ selectedSeason = '2026_27', onSelectMatc
   return (
     <div className="space-y-6 pb-12">
       {/* Header + Controls */}
-      <header className="flex flex-col gap-4 border-b border-border pb-5 lg:flex-row lg:items-end lg:justify-between">
-        <div className="space-y-1.5 min-w-0">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <ShieldCheck className="h-5 w-5 text-text-secondary shrink-0" strokeWidth={1.5} aria-hidden="true" />
-            <h1 className="text-2xl font-semibold text-text-primary tracking-tight">Model takibi</h1>
+      <div className="space-y-2">
+        <PageHeader
+          title="Model takibi"
+          badge={
             <Badge variant={isLive ? 'success' : 'neutral'} dot={isLive}>
               {isLive ? 'Canlı izleme (kilitli sezon)' : 'Tarihsel denetim'}
             </Badge>
-          </div>
-          <p className="text-sm text-text-secondary max-w-2xl">
-            Maç öncesi dondurulan tahminlerin gerçek sonuçlar, saf Elo referansı ve kapanış oranlarıyla sızıntısız doğrulama günlüğü.
-          </p>
-          <button
-            type="button"
-            onClick={() => setShowGuide((prev) => !prev)}
-            aria-expanded={showGuide}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-text-secondary hover:text-text-primary transition-colors cursor-pointer pt-0.5"
-          >
-            <Info className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Bu sayfa nasıl çalışır?</span>
-            <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-150 ${showGuide ? 'rotate-180' : ''}`} aria-hidden="true" />
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div className="w-44">
-            <Select
-              id="audit-season"
-              aria-label="Sezon"
-              value={auditSeason}
-              onChange={handleSeasonChange}
-              options={SEASON_OPTIONS}
-            />
-          </div>
-          <Button
-            variant="secondary"
-            size="md"
-            isLoading={refreshing}
-            leftIcon={<RotateCw className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />}
-            onClick={() => triggerReload(true)}
-          >
-            {refreshing ? 'Hesaplanıyor' : 'Yenile'}
-          </Button>
-        </div>
-      </header>
+          }
+          subtitle="Maç öncesi dondurulan tahminlerin gerçek sonuçlar, saf Elo referansı ve kapanış oranlarıyla sızıntısız doğrulama günlüğü."
+          actions={
+            <>
+              <div className="w-44">
+                <Select
+                  id="audit-season"
+                  aria-label="Sezon"
+                  value={auditSeason}
+                  onChange={handleSeasonChange}
+                  options={SEASON_OPTIONS}
+                />
+              </div>
+              <Button
+                variant="secondary"
+                size="md"
+                isLoading={refreshing}
+                leftIcon={<RotateCw className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />}
+                onClick={() => triggerReload(true)}
+              >
+                {refreshing ? 'Hesaplanıyor' : 'Yenile'}
+              </Button>
+            </>
+          }
+        />
+        <button
+          type="button"
+          onClick={() => setShowGuide((prev) => !prev)}
+          aria-expanded={showGuide}
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-sm text-sm font-medium text-text-link transition-colors hover:text-text-linkHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+        >
+          <Info className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+          Bu sayfa nasıl çalışır?
+          <ChevronDown className={`h-4 w-4 transition-transform duration-150 ${showGuide ? 'rotate-180' : ''}`} strokeWidth={1.5} aria-hidden="true" />
+        </button>
+      </div>
 
       {/* Expandable 3-column Methodology Guide */}
       {showGuide && (
-        <Card padding="md" className="bg-background-secondary">
+        <Card padding="md" className="animate-fade-in">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3 text-xs leading-relaxed text-text-secondary">
             <div>
               <h3 className="font-semibold text-text-primary mb-1">1. Sızıntısız Canlı Kayıt</h3>
@@ -278,8 +280,8 @@ export default function ModelAuditTab({ selectedSeason = '2026_27', onSelectMatc
 
         <KpiCard
           label="Model Farkı vs Ev Sahibi"
-          value={homeDiffPp != null ? `${homeDiffPp > 0 ? '+' : ''}${homeDiffPp} yp` : '—'}
-          meta={`Ev sahibi kazanma: %${overall.home_baseline_accuracy ?? '—'} · Net fav: %${overall.high_confidence_hit_rate ?? '—'}`}
+          value={homeDiffPp != null ? `${homeDiffPp > 0 ? '+' : ''}${homeDiffPp} yp` : '-'}
+          meta={`Ev sahibi kazanma: %${overall.home_baseline_accuracy ?? '-'} · Net fav: %${overall.high_confidence_hit_rate ?? '-'}`}
           badge={homeDiffPp != null && (
             <Badge variant={homeDiffPp >= 0 ? 'success' : 'error'} size="sm">
               {homeDiffPp >= 0 ? 'Üzerinde' : 'Altında'}
@@ -295,37 +297,23 @@ export default function ModelAuditTab({ selectedSeason = '2026_27', onSelectMatc
 
         <KpiCard
           label="Olasılık Kalitesi"
-          value={overall.log_loss != null ? Number(overall.log_loss).toFixed(4) : '—'}
-          meta={`Log Loss · Brier ${overall.brier ?? '—'} · RPS ${overall.rps ?? '—'}`}
+          value={overall.log_loss != null ? Number(overall.log_loss).toFixed(4) : '-'}
+          meta={`Log Loss · Brier ${overall.brier ?? '-'} · RPS ${overall.rps ?? '-'}`}
         />
       </section>
 
       {/* 3 Sub-Tabs matching PaperTrading structure */}
-      <div className="flex flex-col gap-3 border-b border-border pb-3 sm:flex-row sm:items-center sm:justify-between">
-        <div role="tablist" aria-label="Model takip sekmeleri" className="flex flex-wrap items-center gap-1.5">
-          {SUB_TABS.map((tab) => {
-            const active = activeSubTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setActiveSubTab(tab.id)}
-                className={`h-9 rounded border px-3.5 text-sm font-medium transition-colors cursor-pointer ${
-                  active
-                    ? 'border-primary bg-primary text-white'
-                    : 'border-border bg-background-primary text-text-secondary hover:text-text-primary hover:border-card-border-hover'
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
+      <div className="flex flex-col gap-3 border-b border-border-light sm:flex-row sm:items-end sm:justify-between">
+        <Tabs
+          items={SUB_TABS.map((tab) => ({ id: tab.id, label: tab.label }))}
+          activeKey={activeSubTab}
+          onChange={setActiveSubTab}
+          ariaLabel="Model takip sekmeleri"
+          bordered={false}
+        />
 
         {activeSubTab === 'predictions' && (
-          <div className="w-full sm:w-56">
+          <div className="w-full pb-2 sm:w-56">
             <Select
               id="audit-gw"
               aria-label="Hafta seç"
@@ -347,27 +335,12 @@ export default function ModelAuditTab({ selectedSeason = '2026_27', onSelectMatc
       {activeSubTab === 'predictions' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Maç filtresi">
-              {filters.map((f) => {
-                const active = marketFilter === f.id;
-                return (
-                  <button
-                    key={f.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setMarketFilter(f.id)}
-                    className={`h-8 shrink-0 rounded border px-3 text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                      active
-                        ? 'border-primary bg-primary text-white'
-                        : 'border-border bg-background-primary text-text-secondary hover:text-text-primary hover:border-card-border-hover'
-                    }`}
-                  >
-                    <span>{f.label}</span>
-                    {f.count !== undefined && <span className="tabular-nums opacity-75">{f.count}</span>}
-                  </button>
-                );
-              })}
-            </div>
+            <SegmentedControl
+              ariaLabel="Maç filtresi"
+              value={marketFilter}
+              onChange={setMarketFilter}
+              items={filters.map((f) => ({ id: f.id, label: f.label, count: f.count }))}
+            />
 
             {currentGwSummary && currentGwSummary.matches_count > 0 && (
               <p className="text-xs text-text-secondary tabular-nums">
@@ -384,14 +357,11 @@ export default function ModelAuditTab({ selectedSeason = '2026_27', onSelectMatc
             {filteredMatches.length === 0 ? (
               <EmptyState
                 icon={SearchX}
-                action={
-                  <Button variant="secondary" size="sm" onClick={() => setMarketFilter('all')}>
-                    Filtreyi temizle
-                  </Button>
-                }
-              >
-                Seçilen filtrelere uygun maç yok.
-              </EmptyState>
+                title="Eşleşen maç yok"
+                description="Seçilen filtrelere uygun maç yok."
+                actionLabel="Filtreyi temizle"
+                onAction={() => setMarketFilter('all')}
+              />
             ) : (
               filteredMatches.map((m) => (
                 <AuditMatchCard key={m.match_id} match={m} onSelectMatch={onSelectMatch} />

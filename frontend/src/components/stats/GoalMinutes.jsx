@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { StatsCard } from './statsParts';
+import { SegmentedControl } from '../common/Tabs';
 
 function Bars({ labels, scored, conceded, max }) {
   return (
@@ -23,21 +24,6 @@ function Bars({ labels, scored, conceded, max }) {
         </div>
       ))}
     </div>
-  );
-}
-
-function ViewButton({ active, onClick, children }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`h-10 px-3 text-sm font-medium transition-colors duration-150 ease-out cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-border-focus ${
-        active ? 'bg-primary text-white' : 'bg-background-primary text-text-secondary hover:text-text-primary'
-      }`}
-    >
-      {children}
-    </button>
   );
 }
 
@@ -84,10 +70,12 @@ export default function GoalMinutes({ data, isWeek, gameweek, cumulativeLabel })
             {isWeek && (
               <div className="flex flex-col gap-1">
                 <span className="text-xs text-text-secondary">Dönem</span>
-                <div className="inline-flex rounded border border-border overflow-hidden" role="group" aria-label="Dönem">
-                  <ViewButton active={view === 'scope'} onClick={() => setView('scope')}>Bu hafta</ViewButton>
-                  <ViewButton active={view === 'cumulative'} onClick={() => setView('cumulative')}>Hafta {gameweek} itibarıyla</ViewButton>
-                </div>
+                <SegmentedControl
+                  ariaLabel="Dönem"
+                  value={view}
+                  onChange={setView}
+                  items={[{ id: 'scope', label: 'Bu hafta' }, { id: 'cumulative', label: `Hafta ${gameweek} itibarıyla` }]}
+                />
               </div>
             )}
           </div>

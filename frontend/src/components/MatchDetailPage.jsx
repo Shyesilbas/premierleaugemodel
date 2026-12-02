@@ -3,7 +3,7 @@ import MatchEventsTab from './match-detail/MatchEventsTab';
 import MatchDetailSkeleton from './match-detail/MatchDetailSkeleton';
 import TabBar from './common/TabBar';
 import InlineError from './common/InlineError';
-import MatchPageOddsTab from './match-detail/MatchPageOddsTab';
+import MatchOddsTab from './match-detail/MatchOddsTab';
 import PlayerMatchPanel from './match-detail/PlayerMatchPanel';
 import MatchPredictionTab from './match-detail/MatchPredictionTab';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -257,16 +257,6 @@ export default function MatchDetailPage({ match, onBack, currentGameweek, select
     return pos;
   };
 
-  const getPositionBadgeClass = (pos) => {
-    if (!pos) return 'bg-background-tertiary text-text-primary border-border';
-    const p = String(pos).toUpperCase();
-    if (['G', 'GK', 'GOALKEEPER'].includes(p)) return 'bg-background-tertiary text-status-warning border-status-warning';
-    if (['D', 'DEF', 'DEFENDER', 'CB', 'LB', 'RB', 'LWB', 'RWB'].includes(p)) return 'bg-background-tertiary text-status-info border-status-info';
-    if (['M', 'MID', 'MIDFIELDER', 'CM', 'DM', 'AM', 'LM', 'RM'].includes(p)) return 'bg-background-tertiary text-text-primary border-border';
-    if (['F', 'FWD', 'FORWARD', 'ST', 'CF', 'RW', 'LW', 'ATT'].includes(p)) return 'bg-background-tertiary text-status-error border-status-error';
-    return 'bg-background-tertiary text-text-primary border-border';
-  };
-
   const calcBarWidths = (item) => {
     let h = item.rawHome !== undefined ? Number(item.rawHome) : Number(item.home);
     let a = item.rawAway !== undefined ? Number(item.rawAway) : Number(item.away);
@@ -359,7 +349,7 @@ export default function MatchDetailPage({ match, onBack, currentGameweek, select
   ].filter(Boolean);
 
   return (
-    <div className="w-full space-y-4 pb-16 animate-fadeIn motion-reduce:animate-none">
+    <div className="w-full animate-fade-in space-y-6 pb-16">
 
       <MatchScoreboard
         match={resolvedMatch}
@@ -382,8 +372,8 @@ export default function MatchDetailPage({ match, onBack, currentGameweek, select
       <TabBar tabs={tabs} active={resolvedTab} onChange={setActiveTab} label="Maç detay sekmeleri" idPrefix="match-tab" />
 
       {!isCompleted && hasModel && !isPredictable && (
-        <p className="flex items-center gap-2 text-xs text-text-secondary">
-          <AlertCircle className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+        <p className="flex items-center gap-2 text-sm text-text-tertiary">
+          <AlertCircle className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
           <span>Model tahminleri {resolvedMatch.gameweek}. haftada etkinleşir.</span>
         </p>
       )}
@@ -392,7 +382,7 @@ export default function MatchDetailPage({ match, onBack, currentGameweek, select
         {loading ? (
           <MatchDetailSkeleton />
         ) : loadError && resolvedTab !== 'prediction' && resolvedTab !== 'odds' ? (
-          <InlineError message="Maç detayları yüklenemedi." onRetry={() => setRefreshKey(key => key + 1)} />
+          <InlineError title="Maç detayları yüklenemedi" message="Sunucudan maç verisi alınamadı." onRetry={() => setRefreshKey(key => key + 1)} />
         ) : resolvedTab === 'timeline' ? (
           <MatchTimelineTab timeline={timeline} homeTeam={homeTeam} awayTeam={awayTeam} homeTeamId={resolvedMatch?.home_id} />
         ) : resolvedTab === 'lineups' ? (
@@ -409,7 +399,6 @@ export default function MatchDetailPage({ match, onBack, currentGameweek, select
             handlePlayerClick={handlePlayerClick}
             groupPlayersByPosition={groupPlayersByPosition}
             formatPosition={formatPosition}
-            getPositionBadgeClass={getPositionBadgeClass}
           />
         ) : resolvedTab === 'stats' ? (
           <MatchStatsTab teamStats={teamStats} homeTeam={homeTeam} awayTeam={awayTeam} calcBarWidths={calcBarWidths} />
@@ -425,7 +414,7 @@ export default function MatchDetailPage({ match, onBack, currentGameweek, select
             awayTeam={awayTeam}
           />
         ) : resolvedTab === 'odds' ? (
-          <MatchPageOddsTab
+          <MatchOddsTab
             loadingOdds={loadingOdds}
             oddsData={oddsData}
             selectedBookmaker={selectedBookmaker}

@@ -1,7 +1,8 @@
 import React, { forwardRef } from 'react';
 
+// Cards sit on the page canvas and separate by tone and shadow, so the edge stays light.
 export const Card = forwardRef(function Card(
-  { hoverable = false, padding = 'md', className = '', children, ...props },
+  { as: Component = 'div', hoverable = false, padding = 'md', className = '', children, ...props },
   ref,
 ) {
   const paddingStyles = {
@@ -12,16 +13,18 @@ export const Card = forwardRef(function Card(
   }[padding];
 
   const hoverStyles = hoverable
-    ? 'hover:border-card-border-hover transition-colors duration-150 cursor-pointer'
+    ? 'transition duration-150 hover:border-border hover:shadow-md cursor-pointer'
     : '';
 
   return (
-    <div
+    <Component
       ref={ref}
-      className={`rounded border border-border bg-background-primary ${paddingStyles} ${hoverStyles} ${className}`.trim()}
+      className={`rounded border border-border-light bg-background-primary shadow-sm ${paddingStyles} ${hoverStyles} ${className}`.trim()}
       {...props}
     >
       {children}
-    </div>
+    </Component>
   );
 });
+
+export default Card;

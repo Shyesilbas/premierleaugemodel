@@ -11,6 +11,8 @@ import { Badge } from './common/Badge';
 import { Button } from './common/Button';
 import { Card } from './common/Card';
 import EmptyState from './common/EmptyState';
+import { PageHeader } from './common/PageHeader';
+import { Tabs } from './common/Tabs';
 import InlineError from './common/InlineError';
 import { Select } from './common/Select';
 import Skeleton from './common/Skeleton';
@@ -126,7 +128,7 @@ function PlayerCompareCard({
     for (const p of profiles) {
       if (String(p.id) === String(excludeId)) continue;
       if (terms.length > 0) {
-        const haystack = foldText(`${p.name} ${p.teamName || ''}`);
+        const haystack = foldText(`${p.name}  ${p.teamName || ''}`);
         if (!terms.every((t) => haystack.includes(t))) continue;
       }
       matches.push(p);
@@ -241,7 +243,7 @@ function PlayerCompareCard({
         <button
           type="button"
           onClick={() => (open ? setOpen(false) : openPicker())}
-          className="inline-flex items-center gap-1.5 rounded border border-border bg-background-tertiary hover:bg-background-secondary px-2.5 py-1 text-xs font-medium text-text-primary transition-colors cursor-pointer shrink-0"
+          className="inline-flex h-8 items-center gap-1.5 rounded border border-border bg-background-primary px-2.5 text-xs font-medium text-text-primary transition-colors hover:bg-background-tertiary cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
         >
           <Search className="w-3.5 h-3.5 text-text-secondary" strokeWidth={1.5} aria-hidden="true" />
           <span>Değiştir</span>
@@ -249,7 +251,7 @@ function PlayerCompareCard({
       </div>
 
       {open && (
-        <div className="absolute left-0 right-0 top-full mt-1.5 z-30 rounded border border-border bg-background-primary shadow-md overflow-hidden">
+        <div className="absolute left-0 right-0 top-full mt-1.5 z-header rounded border border-border-light bg-background-primary shadow-md overflow-hidden">
           <div className="flex items-center gap-2 border-b border-border px-3 py-2">
             <Search className="w-4 h-4 text-text-muted shrink-0" strokeWidth={1.5} aria-hidden="true" />
             <input
@@ -347,24 +349,24 @@ function CompareRow({ metric, s1, s2, lead }) {
 
   const valClass = (side, val) => {
     if (val == null) return 'text-text-muted';
-    if (lead === side) return 'font-semibold text-accent';
+    if (lead === side) return 'font-semibold text-accent-teal-800';
     if (metric.informational) return 'font-medium text-text-primary';
     return 'font-medium text-text-secondary';
   };
 
   return (
-    <div className="grid grid-cols-compare-row items-center gap-2 sm:gap-3 px-3.5 py-2.5 transition-colors hover:bg-background-tertiary/50">
+    <div className="grid grid-cols-compare-row items-center gap-2 sm:gap-3 px-3.5 py-2.5 transition-colors hover:bg-background-secondary">
       <div className="flex items-center justify-end gap-2.5 min-w-0">
         {showBars && v1 != null && (
           <div className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-background-tertiary sm:flex sm:justify-end md:w-28 lg:w-36">
             <div
-              className={`h-full rounded-full ${lead === 1 ? 'bg-accent' : 'bg-border'}`}
+              className={`h-full rounded-full ${lead === 1 ? 'bg-accent-teal' : 'bg-border'}`}
               style={{ width: `${v1 > 0 ? Math.max(6, Math.min(100, Math.round((v1 / max) * 100))) : 0}%` }}
             />
           </div>
         )}
         <div className="text-right tabular-nums">
-          <span className={`text-sm ${valClass(1, v1)}`}>{v1 == null ? '—' : metric.format(v1)}</span>
+          <span className={`text-sm ${valClass(1, v1)}`}>{v1 == null ? '-' : metric.format(v1)}</span>
         </div>
       </div>
 
@@ -372,7 +374,7 @@ function CompareRow({ metric, s1, s2, lead }) {
         className="text-center"
         title={!metric.higherIsBetter && !metric.informational ? 'Düşük değer daha olumludur' : undefined}
       >
-        <span className="inline-block rounded-sm bg-background-tertiary px-2 py-0.5 text-xs font-medium text-text-secondary">
+        <span className="inline-block text-xs font-medium text-text-tertiary">
           <span className={metric.mobileLabel ? 'hidden sm:inline' : undefined}>{metric.label}</span>
           {metric.mobileLabel && <span className="sm:hidden">{metric.mobileLabel}</span>}
         </span>
@@ -380,12 +382,12 @@ function CompareRow({ metric, s1, s2, lead }) {
 
       <div className="flex items-center justify-start gap-2.5 min-w-0">
         <div className="text-left tabular-nums">
-          <span className={`text-sm ${valClass(2, v2)}`}>{v2 == null ? '—' : metric.format(v2)}</span>
+          <span className={`text-sm ${valClass(2, v2)}`}>{v2 == null ? '-' : metric.format(v2)}</span>
         </div>
         {showBars && v2 != null && (
           <div className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-background-tertiary sm:flex md:w-28 lg:w-36">
             <div
-              className={`h-full rounded-full ${lead === 2 ? 'bg-accent' : 'bg-border'}`}
+              className={`h-full rounded-full ${lead === 2 ? 'bg-accent-teal' : 'bg-border'}`}
               style={{ width: `${v2 > 0 ? Math.max(6, Math.min(100, Math.round((v2 / max) * 100))) : 0}%` }}
             />
           </div>
@@ -539,46 +541,45 @@ export default function PlayerCompareTab({
 
   if (!data?.profiles?.length) {
     return (
-      <EmptyState icon={UserRound}>
-        {activeCompetition.name} için henüz oyuncu karşılaştırma verisi bulunmuyor.
-      </EmptyState>
+      <EmptyState
+        icon={UserRound}
+        title="Karşılaştırma verisi yok"
+        description={`${activeCompetition.name} için henüz oyuncu karşılaştırma verisi bulunmuyor.`}
+      />
     );
   }
 
   return (
-    <div className="space-y-5 animate-fadeIn">
+    <div className="space-y-5 animate-fade-in">
       {/* Header & Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-semibold text-text-primary tracking-tight">Oyuncu Karşılaştırma</h2>
-          <p className="text-xs text-text-secondary">
-            {activeCompetition.name} · İstatistik, verimlilik ve sezon liderliği kıyaslaması
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2.5 self-start sm:self-auto">
-          <div className="w-40">
-            <Select
-              aria-label="Sezon seçin"
-              value={activeSeason}
-              onChange={(e) => setSelectedSeason?.(e.target.value)}
-              options={seasonsList.map((s) => ({
-                value: s,
-                label: s === 'all' ? 'Tüm sezonlar' : formatSeasonLabel(s),
-              }))}
-            />
-          </div>
-          <Button
-            variant="secondary"
-            size="md"
-            leftIcon={<ArrowLeftRight className="w-4 h-4" strokeWidth={1.5} />}
-            onClick={handleSwap}
-            title="Oyuncuların yerini değiştir"
-          >
-            Değiştir
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Oyuncu karşılaştırma"
+        subtitle={`${activeCompetition.name} · İstatistik, verimlilik ve sezon liderliği kıyaslaması`}
+        actions={
+          <>
+            <div className="w-40">
+              <Select
+                aria-label="Sezon seçin"
+                value={activeSeason}
+                onChange={(e) => setSelectedSeason?.(e.target.value)}
+                options={seasonsList.map((s) => ({
+                  value: s,
+                  label: s === 'all' ? 'Tüm sezonlar' : formatSeasonLabel(s),
+                }))}
+              />
+            </div>
+            <Button
+              variant="secondary"
+              size="md"
+              leftIcon={<ArrowLeftRight className="w-4 h-4" strokeWidth={1.5} />}
+              onClick={handleSwap}
+              title="Oyuncuların yerini değiştir"
+            >
+              Değiştir
+            </Button>
+          </>
+        }
+      />
 
       {/* Dual Player Selector Cards */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -611,31 +612,18 @@ export default function PlayerCompareTab({
 
       {/* Category Filter + Lead Score Counter */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div role="tablist" aria-label="İstatistik kategorileri" className="inline-flex flex-wrap gap-1 p-1 rounded border border-border bg-background-primary">
-          {CATEGORIES.map((cat) => {
-            const active = category === cat.id;
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setCategory(cat.id)}
-                className={`px-3 py-1.5 rounded-sm text-xs font-medium transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-accent text-white'
-                    : 'text-text-secondary hover:text-text-primary hover:bg-background-tertiary'
-                }`}
-              >
-                {cat.label}
-              </button>
-            );
-          })}
-        </div>
+        <Tabs
+          variant="segmented"
+          items={CATEGORIES.map((cat) => ({ id: cat.id, label: cat.label }))}
+          activeKey={category}
+          onChange={setCategory}
+          ariaLabel="İstatistik kategorileri"
+          className="min-w-0"
+        />
 
-        <div className="inline-flex items-center gap-3 self-start sm:self-auto rounded border border-border bg-background-primary px-3.5 py-2 text-xs tabular-nums">
+        <div className="inline-flex shrink-0 items-center gap-3 self-start sm:self-auto text-sm tabular-nums" aria-label="Önde olunan metrik sayısı">
           <span className="font-medium text-text-secondary truncate max-w-28">{player1?.name}</span>
-          <span className="rounded-sm bg-background-tertiary px-2 py-0.5 font-semibold text-text-primary">
+          <span className="text-base font-semibold text-text-primary">
             {leads1} - {leads2}
           </span>
           <span className="font-medium text-text-secondary truncate max-w-28">{player2?.name}</span>

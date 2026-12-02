@@ -46,7 +46,7 @@ export default function PlayerAvatar({
 
   return (
     <div
-      className={`relative flex items-center justify-center shrink-0 overflow-hidden bg-background-tertiary border border-border select-none ${shapeClass} ${sizeClass} ${className}`}
+      className={`relative flex items-center justify-center shrink-0 overflow-hidden bg-background-tertiary border border-border select-none ${shapeClass}  ${sizeClass}  ${className}`}
     >
       {hasPhoto ? (
         <img
@@ -61,7 +61,7 @@ export default function PlayerAvatar({
           {fallback === 'shirt' && resolvedShirt ? (
             <span className="leading-none">#{resolvedShirt}</span>
           ) : initials ? (
-            <span className="leading-none font-sans font-semibold text-text-primary tracking-tight">{initials}</span>
+            <span className="leading-none font-sans font-semibold text-text-primary ">{initials}</span>
           ) : resolvedShirt ? (
             <span className="leading-none">#{resolvedShirt}</span>
           ) : (

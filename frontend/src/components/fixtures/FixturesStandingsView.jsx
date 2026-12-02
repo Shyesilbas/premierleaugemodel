@@ -1,4 +1,7 @@
-import { Trophy } from 'lucide-react';
+import { Card } from '../common/Card';
+import Skeleton from '../common/Skeleton';
+import { SegmentedControl } from '../common/Tabs';
+import TeamForm from '../TeamForm';
 import { handleTeamBadgeError } from '../../utils/imageFallbacks';
 import { useCompetition } from '../../context/competitionState';
 
@@ -9,7 +12,7 @@ const ZONE_BAR = {
   playoff: 'bg-status-info',
   europa_league: 'bg-status-warning',
   relegation: 'bg-status-error',
-  eliminated: 'bg-border-focus',
+  eliminated: 'bg-text-muted',
 };
 
 // Group stage: green stripe for the teams going through, yellow for the Europa League route; no stripe when out.
@@ -20,9 +23,9 @@ const GROUP_ZONE_BAR = {
 
 const LEGENDS = {
   league: [
-    { dot: 'bg-status-success', label: 'Son 16 Turu - Doğrudan Katılım (1-8)' },
-    { dot: 'bg-status-info', label: 'Play-off Eleme Turu (9-24)' },
-    { dot: 'bg-border-focus', label: 'Elendi (25-36)' },
+    { dot: 'bg-status-success', label: 'Son 16 turu, doğrudan (1-8)' },
+    { dot: 'bg-status-info', label: 'Play-off turu (9-24)' },
+    { dot: 'bg-text-muted', label: 'Elendi (25-36)' },
   ],
   groups_champions_league: [
     { dot: 'bg-status-success', label: 'Üst tur: Son 16 (1-2)' },
@@ -35,7 +38,7 @@ const LEGENDS = {
   premier_league: [
     { dot: 'bg-status-info', label: 'Şampiyonlar Ligi (1-4)' },
     { dot: 'bg-status-warning', label: 'Avrupa Ligi (5)' },
-    { dot: 'bg-status-error', label: 'Küme Düşme Hattı (18-20)' },
+    { dot: 'bg-status-error', label: 'Küme düşme (18-20)' },
   ],
 };
 
@@ -44,7 +47,7 @@ function StandingsTable({ rows, standingsType, showZones, grouped = false, onSel
     <div className="overflow-x-auto">
       <table className="w-full text-xs text-left border-collapse">
         <thead>
-          <tr className="border-b border-border-light text-text-muted font-medium">
+          <tr className="border-b border-border-light bg-background-secondary text-xs font-medium text-text-tertiary">
             <th className="py-2.5 px-3 text-center w-10">#</th>
             <th className="py-2.5 px-3">Takım</th>
             <th className="py-2.5 px-2 text-center w-10">O</th>
@@ -68,21 +71,17 @@ function StandingsTable({ rows, standingsType, showZones, grouped = false, onSel
             return (
               <tr key={t.id} title={showZones ? t.zone_label || undefined : undefined} className="hover:bg-background-tertiary transition-colors">
                 <td className="relative py-2.5 px-3 text-center font-medium text-text-secondary">
-                  {zoneBar && <span aria-hidden="true" className={`absolute inset-y-0 left-0 ${grouped ? 'w-1' : 'w-0.5'} ${zoneBar}`} />}
-                  <span className={`inline-flex items-center justify-center w-5 h-5 rounded-sm text-xs font-medium ${
-                    rank === 1 ? 'bg-background-tertiary text-text-primary border border-border' : 'text-text-muted'
-                  }`}>
-                    {rank}
-                  </span>
+                  {zoneBar && <span aria-hidden="true" className={`absolute inset-y-0 left-0 ${grouped ? 'w-1' : 'w-0.5'}  ${zoneBar}`} />}
+                  <span className={rank === 1 ? 'font-semibold text-text-primary' : 'text-text-tertiary'}>{rank}</span>
                 </td>
 
-                <td className="py-2.5 px-3 font-sans">
+                <td className="py-2.5 px-3">
                   <div className="flex items-center gap-2.5">
                     <img src={t.badge} alt={t.name} className="w-5 h-5 object-contain shrink-0" onError={handleTeamBadgeError} />
                     <button
                       type="button"
                       onClick={() => onSelectTeam?.(t.id)}
-                      className="font-medium text-text-primary truncate text-left hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                      className="truncate rounded-sm text-left font-medium text-text-primary transition-colors hover:text-text-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
                       aria-label={`${t.name} takım profiline git`}
                     >
                       {t.name}
@@ -98,29 +97,15 @@ function StandingsTable({ rows, standingsType, showZones, grouped = false, onSel
                 <td className="py-2.5 px-2 text-center text-text-muted hidden md:table-cell">{stats.gf}</td>
                 <td className="py-2.5 px-2 text-center text-text-muted hidden md:table-cell">{stats.ga}</td>
                 <td className={`py-2.5 px-2 text-center font-medium ${
-                  stats.gd > 0 ? 'text-status-success' : stats.gd < 0 ? 'text-status-error' : 'text-text-secondary'
+                  stats.gd > 0 ? 'text-status-success-text' : stats.gd < 0 ? 'text-status-error-text' : 'text-text-secondary'
                 }`}>
                   {gdFormatted}
                 </td>
                 <td className="py-2.5 px-3 text-center">
-                  <span className="inline-block px-2 py-0.5 rounded-sm bg-primary text-white font-semibold text-xs">{stats.points}</span>
+                  <span className="font-semibold text-text-primary">{stats.points}</span>
                 </td>
                 <td className="py-2.5 px-3 text-center hidden sm:table-cell">
-                  <div className="flex items-center justify-center gap-1 font-sans">
-                    {(t.form || []).map((res, fIdx) => {
-                      const bg = res === 'W' ? 'bg-status-success text-white' : res === 'D' ? 'bg-text-muted text-white' : 'bg-status-error text-white';
-                      const label = res === 'W' ? 'G' : res === 'D' ? 'B' : 'M';
-                      return (
-                        <span
-                          key={fIdx}
-                          className={`w-4 h-4 rounded-full flex items-center justify-center text-xs font-semibold ${bg}`}
-                          title={res === 'W' ? 'Galibiyet' : res === 'D' ? 'Beraberlik' : 'Mağlubiyet'}
-                        >
-                          {label}
-                        </span>
-                      );
-                    })}
-                  </div>
+                  <TeamForm results={t.form || []} className="justify-center" />
                 </td>
               </tr>
             );
@@ -136,28 +121,26 @@ export function GroupStandingsPanel({ group, rows, loading, onSelectTeam }) {
   const { competitionKey } = useCompetition();
   const legend = LEGENDS[`groups_${competitionKey}`] || [];
   return (
-    <section aria-label={`Grup ${group} puan durumu`} className="bg-background-primary border border-border rounded p-4 sm:p-5 space-y-3">
-      <h3 className="text-sm font-semibold text-text-primary">Grup {group} puan durumu</h3>
+    <Card as="section" aria-label={`Grup ${group} puan durumu`} className="space-y-3">
+      <h2 className="text-lg font-semibold text-text-primary">Grup {group} puan durumu</h2>
       {loading ? (
-        <div className="space-y-2">
-          <div className="h-8 bg-background-tertiary animate-pulse rounded" />
-          <div className="h-8 bg-background-tertiary animate-pulse rounded" />
-          <div className="h-8 bg-background-tertiary animate-pulse rounded" />
+        <div className="space-y-2" aria-busy="true">
+          {Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-9 w-full" />)}
         </div>
       ) : rows.length === 0 ? (
-        <p className="py-6 text-center text-sm text-text-secondary">Bu grup için puan durumu verisi bulunamadı.</p>
+        <p className="py-6 text-center text-sm text-text-tertiary">Bu grup için puan durumu verisi bulunamadı.</p>
       ) : (
         <StandingsTable rows={rows} standingsType="all" showZones grouped onSelectTeam={onSelectTeam} />
       )}
-      <div className="pt-3 border-t border-border-light flex flex-wrap items-center gap-4 text-xs text-text-secondary font-medium">
+      <div className="flex flex-wrap items-center gap-4 border-t border-border-light pt-3 text-sm text-text-tertiary">
         {legend.map(item => (
           <div key={item.label} className="flex items-center gap-1.5">
-            <span className={`w-2.5 h-2.5 rounded-sm ${item.dot}`} />
+            <span className={`h-1.5 w-1.5 rounded-full ${item.dot}`} aria-hidden="true" />
             <span>{item.label}</span>
           </div>
         ))}
       </div>
-    </section>
+    </Card>
   );
 }
 
@@ -173,64 +156,50 @@ export default function FixturesStandingsView({ displayedStandings, groups = [],
     : [{ title: null, rows: displayedStandings }];
 
   return (
-    <div className="bg-background-primary border border-border rounded p-4 sm:p-5 space-y-4">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-border-light">
-        <div className="flex items-center gap-2">
-          <Trophy className="w-5 h-5 text-text-primary" />
-          <div>
-            <h3 className="text-sm font-semibold text-text-primary">{activeCompetition?.name || 'Lig'} Puan Durumu</h3>
-            <p className="text-xs text-text-secondary">{subtitle}</p>
-          </div>
+    <Card className="space-y-4">
+      <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
+        <div>
+          <h2 className="text-lg font-semibold text-text-primary">{activeCompetition?.name || 'Lig'} puan durumu</h2>
+          <p className="text-sm text-text-tertiary">{subtitle}</p>
         </div>
-
-        <div className="flex items-center bg-background-tertiary p-0.5 rounded border border-border gap-1 self-stretch sm:self-auto justify-center">
-          {[['all', 'Genel'], ['home', 'İç Saha'], ['away', 'Deplasman']].map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setStandingsType(id)}
-              className={`px-3 py-1.5 rounded-sm text-xs font-medium transition-colors ${
-                standingsType === id ? 'bg-primary text-white' : 'text-text-secondary hover:text-text-primary'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          ariaLabel="Puan durumu kapsamı"
+          value={standingsType}
+          onChange={setStandingsType}
+          items={[{ id: 'all', label: 'Genel' }, { id: 'home', label: 'İç saha' }, { id: 'away', label: 'Deplasman' }]}
+        />
       </div>
 
       {loadingStandings ? (
-        <div className="py-12 space-y-2">
-          <div className="h-8 bg-background-tertiary animate-pulse rounded" />
-          <div className="h-8 bg-background-tertiary animate-pulse rounded" />
-          <div className="h-8 bg-background-tertiary animate-pulse rounded" />
+        <div className="space-y-2" aria-busy="true">
+          {Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-9 w-full" />)}
         </div>
       ) : displayedStandings.length === 0 ? (
-        <div className="py-12 text-center text-text-secondary text-sm">Puan durumu verisi bulunamadı.</div>
+        <p className="py-12 text-center text-sm text-text-tertiary">Puan durumu verisi bulunamadı.</p>
       ) : (
         <div className={isGrouped ? 'grid grid-cols-1 xl:grid-cols-2 gap-5' : ''}>
           {sections.map(section => (
             <section key={section.title || 'table'} aria-label={section.title || undefined} className="space-y-2">
-              {section.title && <h4 className="text-xs font-semibold text-text-primary px-1">{section.title}</h4>}
+              {section.title && <h3 className="px-1 text-sm font-semibold text-text-primary">{section.title}</h3>}
               <StandingsTable rows={section.rows} standingsType={standingsType} showZones={standingsType === 'all'} grouped={isGrouped} onSelectTeam={onSelectTeam} />
             </section>
           ))}
         </div>
       )}
 
-      <div className="pt-3 border-t border-border-light flex flex-wrap items-center justify-between gap-3 text-xs text-text-secondary font-medium">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-light pt-3 text-sm text-text-tertiary">
         <div className="flex flex-wrap items-center gap-4">
           {legend.map(item => (
             <div key={item.label} className="flex items-center gap-1.5">
-              <span className={`w-2.5 h-2.5 rounded-sm ${item.dot}`} />
+              <span className={`h-1.5 w-1.5 rounded-full ${item.dot}`} aria-hidden="true" />
               <span>{item.label}</span>
             </div>
           ))}
         </div>
-        <div className="tabular-nums text-xs text-text-muted">
-          O: Oynanan • G: Galibiyet • B: Beraberlik • M: Mağlubiyet • AV: Averaj • P: Puan
-        </div>
+        <p className="text-xs text-text-tertiary">
+          O: oynanan · G: galibiyet · B: beraberlik · M: mağlubiyet · AV: averaj · P: puan
+        </p>
       </div>
-    </div>
+    </Card>
   );
 }

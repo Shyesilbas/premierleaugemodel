@@ -44,7 +44,7 @@ export default function MarketValueHistoryModal({ isOpen, onClose, profile, sele
   });
 
   const linePath = points.length > 1
-    ? points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')
+    ? points.map((p, i) => `${i === 0 ? 'M' : 'L'}  ${p.x.toFixed(1)}  ${p.y.toFixed(1)}`).join('  ')
     : '';
 
   return (
@@ -54,12 +54,10 @@ export default function MarketValueHistoryModal({ isOpen, onClose, profile, sele
       ariaLabelledBy="team-mv-modal-title"
       maxWidthClass="max-w-3xl"
     >
-        <div className="border-b border-border p-5 sm:p-6">
+        <div className="border-b border-border-light p-5 sm:p-6">
           <div className="flex items-start justify-between gap-4">
             <div className="flex items-center gap-4 min-w-0">
-              <div className="w-14 h-14 rounded border border-border bg-background-secondary p-2 shrink-0">
-                <img src={teamBadge} alt="" className="w-full h-full object-contain" />
-              </div>
+              <img src={teamBadge} alt="" className="h-12 w-12 shrink-0 object-contain" />
               <div className="min-w-0">
                 <span className="text-xs text-text-secondary flex items-center gap-1">
                   <Coins className="w-3.5 h-3.5 text-text-tertiary" strokeWidth={1.5} aria-hidden="true" />
@@ -76,7 +74,7 @@ export default function MarketValueHistoryModal({ isOpen, onClose, profile, sele
               onClick={onClose}
               title="Kapat"
               aria-label="Kapat"
-              className="rounded border border-border bg-background-primary hover:bg-background-tertiary p-2 text-text-secondary hover:text-text-primary transition-colors duration-150 ease-out cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+              className="rounded p-2 text-text-secondary hover:bg-background-tertiary hover:text-text-primary transition-colors duration-150 ease-out cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
             >
               <X className="w-4 h-4" strokeWidth={1.5} />
             </button>
@@ -88,27 +86,27 @@ export default function MarketValueHistoryModal({ isOpen, onClose, profile, sele
             <KpiCard
               label={`Güncel değer (${formatSeasonLabel(mv.season, '/')})`}
               value={mv.formatted}
-              meta={`Oyuncu başı ort. ${mv.avg_formatted || '—'}`}
+              meta={`Oyuncu başı ort. ${mv.avg_formatted || '-'}`}
             />
             <KpiCard
               label="5 yıllık büyüme"
-              value={totalChangePct !== null ? `${growthPositive ? '+' : ''}${totalChangePct}%` : '—'}
+              value={totalChangePct !== null ? `${growthPositive ? '+' : ''}${totalChangePct}%` : '-'}
               icon={totalChangePct === null ? null : growthPositive ? TrendingUp : TrendingDown}
-              meta={totalChangeDiff !== null ? `${Number(totalChangeDiff) >= 0 ? '+' : ''}€${totalChangeDiff}M` : '—'}
+              meta={totalChangeDiff !== null ? `${Number(totalChangeDiff) >= 0 ? '+' : ''}€${totalChangeDiff}M` : '-'}
             />
             <KpiCard
               label="Kadro genişliği"
-              value={mv.squad_size ? `${mv.squad_size} oyuncu` : '—'}
+              value={mv.squad_size ? `${mv.squad_size} oyuncu` : '-'}
               meta="Kayıtlı kadro"
             />
             <KpiCard
               label={`İlk sezon${firstSeason?.season_label ? ` (${firstSeason.season_label})` : ''}`}
-              value={firstSeason?.formatted || '—'}
+              value={firstSeason?.formatted || '-'}
               meta="Karşılaştırma başlangıcı"
             />
           </div>
 
-          <div className="bg-background-primary rounded border border-border p-4 sm:p-5 flex flex-col gap-3">
+          <div className="bg-background-primary rounded border border-border-light p-4 sm:p-5 flex flex-col gap-3 shadow-sm">
             <div className="flex items-center justify-between gap-3 text-xs">
               <span className="font-medium text-text-primary">Sezonluk kadro değeri (€ milyon)</span>
               <span className="text-text-tertiary">Transfermarkt</span>
@@ -116,7 +114,7 @@ export default function MarketValueHistoryModal({ isOpen, onClose, profile, sele
 
             <div className="relative w-full overflow-x-auto">
               <svg
-                viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
+                viewBox={`0 0 ${SVG_WIDTH}  ${SVG_HEIGHT}`}
                 className="w-full h-auto min-w-96 select-none"
                 role="img"
                 aria-label="Sezonlara göre kadro piyasa değeri grafiği"
@@ -142,7 +140,7 @@ export default function MarketValueHistoryModal({ isOpen, onClose, profile, sele
                   <path
                     d={linePath}
                     fill="none"
-                    className="stroke-primary"
+                    className="stroke-accent-teal"
                     strokeWidth="2"
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -157,7 +155,7 @@ export default function MarketValueHistoryModal({ isOpen, onClose, profile, sele
                         cx={p.x}
                         cy={p.y}
                         r={emphasised ? 5 : 3.5}
-                        className={`stroke-primary ${emphasised ? 'fill-primary' : 'fill-background-primary'}`}
+                        className={`stroke-accent-teal ${emphasised ? 'fill-accent-teal' : 'fill-background-primary'}`}
                         strokeWidth="1.5"
                       />
                       <text
@@ -192,7 +190,7 @@ export default function MarketValueHistoryModal({ isOpen, onClose, profile, sele
             <div tabIndex={0} role="region" aria-label="Sezon bazlı piyasa değeri tablosu" className="overflow-x-auto rounded border border-border">
               <table className="w-full text-left text-sm border-collapse">
                 <thead>
-                  <tr className="bg-background-tertiary border-b border-border text-text-secondary">
+                  <tr className="bg-background-secondary border-b border-border-light text-text-secondary">
                     <th scope="col" className="py-2 px-3 font-medium">Sezon</th>
                     <th scope="col" className="py-2 px-3 font-medium text-right border-l border-border">Kadro değeri</th>
                     <th scope="col" className="py-2 px-3 font-medium text-right border-l border-border">Oyuncu başı ort.</th>
@@ -209,10 +207,10 @@ export default function MarketValueHistoryModal({ isOpen, onClose, profile, sele
                     const isSelected = row.season === selectedSeason;
                     const diffTone = diffPct === null || Number(diffPct) === 0
                       ? 'text-text-muted'
-                      : Number(diffPct) > 0 ? 'text-status-success' : 'text-status-error';
+                      : Number(diffPct) > 0 ? 'text-status-success-text' : 'text-status-error-text';
 
                     return (
-                      <tr key={row.season} className={isSelected ? 'bg-background-tertiary' : ''}>
+                      <tr key={row.season} className={isSelected ? 'bg-accent-teal-50' : ''}>
                         <td className="py-2.5 px-3 whitespace-nowrap text-text-primary">
                           <span className={isSelected ? 'font-semibold' : 'font-medium'}>{row.season_label}</span>
                           {isSelected && <span className="ml-2 text-xs text-text-secondary">Seçili sezon</span>}
@@ -221,7 +219,7 @@ export default function MarketValueHistoryModal({ isOpen, onClose, profile, sele
                         <td className="py-2.5 px-3 text-right text-text-secondary tabular-nums border-l border-border-light">{row.avg_formatted}</td>
                         <td className="py-2.5 px-3 text-right text-text-secondary tabular-nums border-l border-border-light">{row.squad_size}</td>
                         <td className={`py-2.5 px-3 text-right font-medium tabular-nums border-l border-border-light ${diffTone}`}>
-                          {diffPct === null ? '—' : `${Number(diffPct) > 0 ? '+' : ''}${diffPct}%`}
+                          {diffPct === null ? '-' : `${Number(diffPct) > 0 ? '+' : ''}${diffPct}%`}
                         </td>
                       </tr>
                     );

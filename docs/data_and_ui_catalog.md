@@ -754,7 +754,7 @@ Uygulama `data/football.db` (SQLite, tüm turnuvalar için ortak) ve turnuva baz
 
 ### 5.4 Ön Yüz Bileşenleri (Frontend UI Mapping)
 * **Fikstür ve Maçlar:** `FixturesTab.jsx`, `FixturesGameweeksView.jsx`, `FixturesStandingsView.jsx`, `FixtureMatchRow.jsx`, `FixtureMatchCard.jsx`.
-* **Maç Detayı:** `MatchDetailPage.jsx`, `MatchScoreboard.jsx`, `MatchTimelineTab.jsx`, `MatchStatsTab.jsx`, `MatchLineupsTab.jsx`, `PitchLineup.jsx`, `MatchPredictionTab.jsx`, `MatchPageOddsTab.jsx`, `PlayerMatchPanel.jsx`.
+* **Maç Detayı:** `MatchDetailPage.jsx`, `MatchScoreboard.jsx`, `MatchTimelineTab.jsx`, `MatchStatsTab.jsx`, `MatchLineupsTab.jsx`, `PitchLineup.jsx`, `MatchPredictionTab.jsx`, `MatchOddsTab.jsx`, `PlayerMatchPanel.jsx`.
 * **Takım Profilleri:** `TeamProfilesTab.jsx`, `TeamProfileHero.jsx`, `TeamGameProfileSection.jsx`, `TeamSquadSection.jsx`, `TeamFixturesSection.jsx`, `TeamTransfersSection.jsx`, `TeamManagerHistorySection.jsx`, `TeamManagerPerformanceModal.jsx`, `TeamMarketValueDialogs.jsx`.
 * **Oyuncu Profilleri:** `PlayerProfilesTab.jsx`, `PlayerSearchPanel.jsx`, `PlayerProfileHeader.jsx`, `PlayerMatchHistory.jsx`, `PlayerMarketValueHistoryModal.jsx`.
 * **Hakem Profilleri:** `RefereesTab.jsx`.

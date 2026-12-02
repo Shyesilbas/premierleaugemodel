@@ -40,7 +40,8 @@ export default function TeamProfileHero({ profile, currentMeta, selectedTeamId, 
   // No profile for this team and season (e.g. the club did not play in it): keep the season picker reachable.
   if (!profile) {
     return (
-      <div className="flex flex-wrap items-end justify-between gap-3 bg-background-primary border border-border rounded p-4">
+      <div className="flex flex-wrap items-end justify-between gap-3 bg-background-primary border border-border-light rounded p-4 shadow-sm">
+        <h1 className="visually-hidden">{currentMeta?.name || 'Takım profili'}</h1>
         <p className="text-sm text-text-secondary">
           {currentMeta?.name ? `${currentMeta.name} için bu sezonda veri yok.` : 'Bu sezon için takım verisi yok.'}
         </p>
@@ -52,9 +53,9 @@ export default function TeamProfileHero({ profile, currentMeta, selectedTeamId, 
   const marketValue = profile.market_value;
 
   return (
-    <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 pb-6 border-b border-border">
+    <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
       <div className="flex items-center gap-4 sm:gap-5 min-w-0">
-        <div className="w-16 h-16 sm:w-20 sm:h-20 rounded border border-border bg-background-primary p-2 shrink-0 flex items-center justify-center">
+        <div className="w-16 h-16 sm:w-20 sm:h-20 shrink-0 flex items-center justify-center">
           <img
             src={currentMeta.badge}
             alt=""
@@ -65,7 +66,7 @@ export default function TeamProfileHero({ profile, currentMeta, selectedTeamId, 
 
         <div className="min-w-0 flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <h2 className="text-2xl font-semibold text-text-primary truncate">{currentMeta.name}</h2>
+            <h1 className="text-2xl font-semibold text-text-primary truncate">{currentMeta.name}</h1>
             <span className="text-sm text-text-secondary tabular-nums">{currentMeta.abbr}</span>
 
             <div className="relative" ref={teamSelectorRef}>
@@ -81,7 +82,7 @@ export default function TeamProfileHero({ profile, currentMeta, selectedTeamId, 
               </button>
 
               {isTeamSelectorOpen && (
-                <div className="absolute left-0 top-full mt-2 w-72 sm:w-80 bg-background-primary border border-border rounded shadow-md p-3 z-50">
+                <div className="absolute left-0 top-full mt-2 w-72 sm:w-80 bg-background-primary border border-border-light rounded shadow-md p-3 z-dropdown">
                   <div className="flex items-center justify-between pb-2 mb-2 border-b border-border-light">
                     <span className="text-sm font-semibold text-text-primary">{activeCompetition?.name || 'Turnuva'} kulüpleri</span>
                     <button
@@ -123,7 +124,7 @@ export default function TeamProfileHero({ profile, currentMeta, selectedTeamId, 
                           }}
                           className={`w-full h-9 flex items-center justify-between gap-2 px-2.5 rounded text-sm text-left transition-colors duration-150 ease-out cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus ${
                             isSelected
-                              ? 'bg-primary text-white font-medium'
+                              ? 'bg-accent-teal-50 text-accent-teal-800 font-medium'
                               : 'text-text-secondary hover:bg-background-tertiary hover:text-text-primary'
                           }`}
                         >
@@ -137,7 +138,7 @@ export default function TeamProfileHero({ profile, currentMeta, selectedTeamId, 
                             <span className="truncate">{club.name}</span>
                           </span>
                           {standing && (
-                            <span className={`text-xs tabular-nums shrink-0 ${isSelected ? 'text-white/70' : 'text-text-tertiary'}`}>
+                            <span className={`text-xs tabular-nums shrink-0 ${isSelected ? 'text-accent-teal-800' : 'text-text-tertiary'}`}>
                               {standing.rank}. sıra · {standing.points} puan
                             </span>
                           )}
@@ -194,7 +195,7 @@ export default function TeamProfileHero({ profile, currentMeta, selectedTeamId, 
             type="button"
             onClick={() => setShowMarketValueModal?.(true)}
             title="5 yıllık kadro değeri grafiğini aç"
-            className="flex-1 lg:flex-none text-left rounded border border-border bg-background-primary px-4 py-2 transition-colors duration-150 ease-out hover:border-card-border-hover cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+            className="flex-1 lg:flex-none text-left rounded border border-border-light bg-background-primary px-4 py-2 transition duration-150 ease-out hover:border-border hover:shadow-md cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus shadow-sm"
           >
             <span className="flex items-center justify-between gap-3 text-xs text-text-secondary">
               Kadro değeri

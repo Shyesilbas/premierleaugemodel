@@ -22,10 +22,10 @@ export default function AuditChartsSection({ rollingAccuracy = [], calibrationBa
   const toY = (pct) => padY + innerH - (Math.max(0, Math.min(100, pct)) / 100) * innerH;
 
   const modelPolyline = hasRolling
-    ? rollingAccuracy.map((p, i) => `${toX(i, rollingAccuracy.length).toFixed(1)},${toY(p.rolling_acc).toFixed(1)}`).join(' ')
+    ? rollingAccuracy.map((p, i) => `${toX(i, rollingAccuracy.length).toFixed(1)},${toY(p.rolling_acc).toFixed(1)}`).join('  ')
     : '';
   const homePolyline = hasRolling
-    ? rollingAccuracy.map((p, i) => `${toX(i, rollingAccuracy.length).toFixed(1)},${toY(p.home_baseline_acc).toFixed(1)}`).join(' ')
+    ? rollingAccuracy.map((p, i) => `${toX(i, rollingAccuracy.length).toFixed(1)},${toY(p.home_baseline_acc).toFixed(1)}`).join('  ')
     : '';
 
   const maxBandCount = Math.max(1, ...calibrationBands.map((b) => b.count || 0));
@@ -57,12 +57,12 @@ export default function AuditChartsSection({ rollingAccuracy = [], calibrationBa
         </div>
 
         {!hasRolling ? (
-          <EmptyState icon={LineChart}>Kayan grafik için en az 6 tamamlanmış maç gereklidir.</EmptyState>
+          <EmptyState icon={LineChart} title="Yeterli maç yok" description="Kayan grafik için en az 6 tamamlanmış maç gereklidir." />
         ) : (
           <>
-            <div className="rounded border border-border-light bg-background-secondary p-2">
+            <div>
               <svg
-                viewBox={`0 0 ${chartW} ${chartH}`}
+                viewBox={`0 0 ${chartW}  ${chartH}`}
                 className="h-44 w-full overflow-visible"
                 role="img"
                 aria-label="Kayan 1X2 doğruluk grafiği"
@@ -87,7 +87,7 @@ export default function AuditChartsSection({ rollingAccuracy = [], calibrationBa
                 />
                 <polyline
                   fill="none"
-                  className="stroke-primary"
+                  className="stroke-accent-teal"
                   strokeWidth="2"
                   strokeLinejoin="round"
                   strokeLinecap="round"
@@ -104,7 +104,7 @@ export default function AuditChartsSection({ rollingAccuracy = [], calibrationBa
                           cx={cx}
                           cy={cy}
                           r={4}
-                          className="fill-primary stroke-background-primary"
+                          className="fill-accent-teal stroke-background-primary"
                           strokeWidth="1.5"
                         />
                       )}
@@ -142,12 +142,12 @@ export default function AuditChartsSection({ rollingAccuracy = [], calibrationBa
         </div>
 
         {calibrationBands.length === 0 ? (
-          <EmptyState icon={ScatterChart}>Kalibrasyon bantları için tamamlanmış maç yok.</EmptyState>
+          <EmptyState icon={ScatterChart} title="Tamamlanmış maç yok" description="Kalibrasyon bantları için tamamlanmış maç yok." />
         ) : (
           <>
-            <div className="rounded border border-border-light bg-background-secondary p-2">
+            <div>
               <svg
-                viewBox={`0 0 ${chartW} ${chartH}`}
+                viewBox={`0 0 ${chartW}  ${chartH}`}
                 className="h-44 w-full overflow-visible"
                 role="img"
                 aria-label="Güven bandı kalibrasyon grafiği"
@@ -178,11 +178,11 @@ export default function AuditChartsSection({ rollingAccuracy = [], calibrationBa
                 />
                 <polyline
                   fill="none"
-                  className="stroke-primary"
+                  className="stroke-accent-teal"
                   strokeWidth="1.75"
                   points={calibrationBands
                     .map((b) => `${(padX + (b.avg_confidence / 100) * innerW).toFixed(1)},${toY(b.actual_accuracy).toFixed(1)}`)
-                    .join(' ')}
+                    .join('  ')}
                 />
                 {calibrationBands.map((b) => {
                   const cx = padX + (b.avg_confidence / 100) * innerW;
@@ -195,7 +195,7 @@ export default function AuditChartsSection({ rollingAccuracy = [], calibrationBa
                         cx={cx}
                         cy={cy}
                         r={r}
-                        className={`${gap <= 6 ? 'fill-status-success' : 'fill-primary'} stroke-background-primary`}
+                        className={`${gap <= 6 ? 'fill-status-success' : 'fill-accent-teal'} stroke-background-primary`}
                         strokeWidth="1.5"
                       />
                     </g>
@@ -207,7 +207,7 @@ export default function AuditChartsSection({ rollingAccuracy = [], calibrationBa
             <div className="overflow-x-auto rounded border border-border-light">
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
-                  <tr className="border-b border-border bg-background-tertiary text-text-secondary">
+                  <tr className="border-b border-border-light bg-background-secondary text-text-secondary">
                     <th scope="col" className="py-1.5 pl-3 pr-2 font-medium">Güven Bandı</th>
                     <th scope="col" className="py-1.5 px-2 font-medium text-right">Maç</th>
                     <th scope="col" className="py-1.5 px-2 font-medium text-right">Ort. Güven</th>
@@ -222,7 +222,7 @@ export default function AuditChartsSection({ rollingAccuracy = [], calibrationBa
                         <td className="py-1.5 pl-3 pr-2 font-medium text-text-primary">{b.label}</td>
                         <td className="py-1.5 px-2 text-right tabular-nums text-text-secondary">{b.count}</td>
                         <td className="py-1.5 px-2 text-right tabular-nums text-text-secondary">%{b.avg_confidence.toFixed(1)}</td>
-                        <td className={`py-1.5 pl-2 pr-3 text-right tabular-nums font-medium ${Math.abs(diff) <= 5 ? 'text-status-success' : 'text-text-primary'}`}>
+                        <td className={`py-1.5 pl-2 pr-3 text-right tabular-nums font-medium ${Math.abs(diff) <= 5 ? 'text-status-success-text' : 'text-text-primary'}`}>
                           %{b.actual_accuracy.toFixed(1)}
                         </td>
                       </tr>

@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, Users } from 'lucide-react';
 import EmptyState from '../common/EmptyState';
+import { SegmentedControl } from '../common/Tabs';
 import { SQUAD_POSITION_TABS, getPositionLabel } from './teamProfileUtils';
 
 const COLUMNS = [
@@ -14,23 +15,6 @@ const COLUMNS = [
   { field: 'yellow_cards', label: 'Sarı', align: 'right', title: 'Sarı karta göre sırala' },
   { field: 'red_cards', label: 'Kırmızı', align: 'right', title: 'Kırmızı karta göre sırala' },
 ];
-
-function FilterButton({ active, onClick, children }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`h-8 px-3 rounded text-sm font-medium inline-flex items-center gap-1.5 shrink-0 border transition-colors duration-150 ease-out cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus ${
-        active
-          ? 'bg-primary border-primary text-white'
-          : 'bg-background-primary border-border text-text-secondary hover:text-text-primary hover:border-card-border-hover'
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
 
 const count = (value) => value ?? 0;
 
@@ -52,7 +36,7 @@ export default function TeamSquadSection({
 
   return (
     <section aria-label="Kadro listesi" className="flex flex-col gap-4">
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 pb-4 border-b border-border">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3">
         <div className="flex flex-col gap-1 min-w-0">
           <h3 className="text-lg font-semibold text-text-primary">Kadro</h3>
           <p className="text-sm text-text-secondary tabular-nums">
@@ -61,23 +45,21 @@ export default function TeamSquadSection({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto" role="group" aria-label="Mevki filtresi">
-          {SQUAD_POSITION_TABS.map(tab => (
-            <FilterButton key={tab.id} active={selectedSquadTab === tab.id} onClick={() => setSelectedSquadTab(tab.id)}>
-              {tab.label}
-              <span className="tabular-nums opacity-70">{displayedSquadCounts[tab.id] || 0}</span>
-            </FilterButton>
-          ))}
-        </div>
+        <SegmentedControl
+          ariaLabel="Mevki filtresi"
+          value={selectedSquadTab}
+          onChange={setSelectedSquadTab}
+          items={SQUAD_POSITION_TABS.map(tab => ({ id: tab.id, label: tab.label, count: displayedSquadCounts[tab.id] || 0 }))}
+        />
       </div>
 
       {filteredSquad.length === 0 ? (
-        <EmptyState icon={Users}>Bu mevkide kayıtlı oyuncu bulunamadı.</EmptyState>
+        <EmptyState icon={Users} title="Oyuncu bulunamadı" description="Bu mevkide kayıtlı oyuncu bulunamadı." />
       ) : (
-        <div className="overflow-x-auto bg-background-primary border border-border rounded">
+        <div className="overflow-x-auto bg-background-primary border border-border-light rounded shadow-sm">
           <table className="w-full text-left text-sm border-collapse">
             <thead>
-              <tr className="bg-background-tertiary border-b border-border text-text-secondary">
+              <tr className="bg-background-secondary border-b border-border-light text-text-secondary">
                 {COLUMNS.map((col, index) => {
                   const active = squadSortField === col.field;
                   const Arrow = squadSortDirection === 'asc' ? ArrowUp : ArrowDown;
@@ -86,13 +68,13 @@ export default function TeamSquadSection({
                       key={col.field}
                       scope="col"
                       aria-sort={active ? (squadSortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
-                      className={`font-medium ${index > 0 ? 'border-l border-border' : ''} ${col.align === 'right' ? 'text-right' : ''} ${col.hideOnMobile ? 'hidden sm:table-cell' : ''}`}
+                      className={`font-medium ${index > 0 ? 'border-l border-border' : ''}  ${col.align === 'right' ? 'text-right' : ''}  ${col.hideOnMobile ? 'hidden sm:table-cell' : ''}`}
                     >
                       <button
                         type="button"
                         onClick={() => handleSquadSort(col.field)}
                         title={col.title}
-                        className={`w-full py-2 px-3 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors duration-150 ease-out hover:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-border-focus ${col.align === 'right' ? 'justify-end' : ''} ${active ? 'text-text-primary' : ''}`}
+                        className={`w-full py-2 px-3 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors duration-150 ease-out hover:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-border-focus ${col.align === 'right' ? 'justify-end' : ''}  ${active ? 'text-text-primary' : ''}`}
                       >
                         {col.label}
                         {active && <Arrow className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />}
@@ -141,7 +123,7 @@ export default function TeamSquadSection({
                   <td className={`py-2.5 px-3 text-right tabular-nums border-l border-border-light ${player.goals > 0 ? 'font-medium text-text-primary' : 'text-text-muted'}`}>{count(player.goals)}</td>
                   <td className={`py-2.5 px-3 text-right tabular-nums border-l border-border-light ${player.assists > 0 ? 'font-medium text-text-primary' : 'text-text-muted'}`}>{count(player.assists)}</td>
                   <td className={`py-2.5 px-3 text-right tabular-nums border-l border-border-light ${player.yellow_cards > 0 ? 'text-text-primary' : 'text-text-muted'}`}>{count(player.yellow_cards)}</td>
-                  <td className={`py-2.5 px-3 text-right tabular-nums border-l border-border-light ${player.red_cards > 0 ? 'font-medium text-status-error' : 'text-text-muted'}`}>{count(player.red_cards)}</td>
+                  <td className={`py-2.5 px-3 text-right tabular-nums border-l border-border-light ${player.red_cards > 0 ? 'font-medium text-status-error-text' : 'text-text-muted'}`}>{count(player.red_cards)}</td>
                 </tr>
               ))}
             </tbody>

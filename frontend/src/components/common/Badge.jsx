@@ -7,12 +7,12 @@ export function Badge({ variant = 'neutral', size = 'md', dot = false, className
   }[size];
 
   const variantStyles = {
-    neutral: 'border border-border bg-background-tertiary text-text-secondary',
-    success: 'border border-status-success/30 bg-status-success/10 text-status-success',
-    error: 'border border-status-error/30 bg-status-error/10 text-status-error',
-    warning: 'border border-status-warning/30 bg-status-warning/10 text-status-warning',
-    info: 'border border-status-info/30 bg-status-info/10 text-status-info',
-    primary: 'border border-accent/30 bg-accent-soft text-accent font-semibold',
+    neutral: 'border border-border bg-background-secondary text-text-secondary',
+    success: 'border border-status-success-border bg-status-success-bg text-status-success-text',
+    error: 'border border-status-error-border bg-status-error-bg text-status-error-text',
+    warning: 'border border-status-warning-border bg-status-warning-bg text-status-warning-text',
+    info: 'border border-status-info-border bg-status-info-bg text-status-info-text',
+    primary: 'border border-accent-teal bg-accent-teal-50 text-accent-teal-800',
   }[variant];
 
   const dotColors = {
@@ -21,7 +21,7 @@ export function Badge({ variant = 'neutral', size = 'md', dot = false, className
     error: 'bg-status-error',
     warning: 'bg-status-warning',
     info: 'bg-status-info',
-    primary: 'bg-accent',
+    primary: 'bg-accent-teal',
   }[variant];
 
   return (
@@ -34,3 +34,5 @@ export function Badge({ variant = 'neutral', size = 'md', dot = false, className
     </span>
   );
 }
+
+export default Badge;

@@ -5,6 +5,7 @@ import { formatSeasonLabel } from '../utils/dateFormatters';
 import Skeleton from './common/Skeleton';
 import InlineError from './common/InlineError';
 import EmptyState from './common/EmptyState';
+import { SegmentedControl } from './common/Tabs';
 
 const TRANSFER_TYPES = [
   { value: 'all', label: 'Tüm türler' },
@@ -26,28 +27,11 @@ function KpiCell({ label, value, meta, tone = 'default' }) {
   return (
     <div className="bg-background-primary p-3 sm:p-4 flex flex-col gap-1 min-w-0">
       <span className="text-xs text-text-secondary truncate">{label}</span>
-      <span className={`text-xl font-semibold tabular-nums ${tone === 'positive' ? 'text-status-success' : 'text-text-primary'}`}>
+      <span className={`text-xl font-semibold tabular-nums ${tone === 'positive' ? 'text-status-success-text' : 'text-text-primary'}`}>
         {value}
       </span>
       <span className="text-xs text-text-tertiary truncate">{meta}</span>
     </div>
-  );
-}
-
-function FilterButton({ active, onClick, children }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`h-8 px-3 rounded text-sm font-medium inline-flex items-center gap-1.5 shrink-0 border transition-colors duration-150 ease-out cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus ${
-        active
-          ? 'bg-primary border-primary text-white'
-          : 'bg-background-primary border-border text-text-secondary hover:text-text-primary hover:border-card-border-hover'
-      }`}
-    >
-      {children}
-    </button>
   );
 }
 
@@ -154,18 +138,17 @@ export default function TeamTransfersSection({ teamId, season = '2026_27', onSel
       )}
 
       <section aria-label="Transfer listesi" className="flex flex-col gap-3">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 pb-4 border-b border-border">
-          <div className="flex items-center gap-2 overflow-x-auto" role="group" aria-label="Yön filtresi">
-            <FilterButton active={directionFilter === 'all'} onClick={() => setDirectionFilter('all')}>
-              Tümü <span className="tabular-nums opacity-70">{allTransfers.length}</span>
-            </FilterButton>
-            <FilterButton active={directionFilter === 'in'} onClick={() => setDirectionFilter('in')}>
-              Gelenler <span className="tabular-nums opacity-70">{arrivalsCount}</span>
-            </FilterButton>
-            <FilterButton active={directionFilter === 'out'} onClick={() => setDirectionFilter('out')}>
-              Gidenler <span className="tabular-nums opacity-70">{departuresCount}</span>
-            </FilterButton>
-          </div>
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3">
+          <SegmentedControl
+            ariaLabel="Yön filtresi"
+            value={directionFilter}
+            onChange={setDirectionFilter}
+            items={[
+              { id: 'all', label: 'Tümü', count: allTransfers.length },
+              { id: 'in', label: 'Gelenler', count: arrivalsCount },
+              { id: 'out', label: 'Gidenler', count: departuresCount },
+            ]}
+          />
 
           <div className="flex items-end gap-2">
             <div className="flex flex-col gap-1">
@@ -203,12 +186,12 @@ export default function TeamTransfersSection({ teamId, season = '2026_27', onSel
         </div>
 
         {filteredTransfers.length === 0 ? (
-          <EmptyState icon={ArrowLeftRight}>Seçilen filtrelere uygun transfer kaydı yok.</EmptyState>
+          <EmptyState icon={ArrowLeftRight} title="Transfer kaydı yok" description="Seçilen filtrelere uygun transfer kaydı yok." />
         ) : (
-          <div className="overflow-x-auto bg-background-primary border border-border rounded">
+          <div className="overflow-x-auto bg-background-primary border border-border-light rounded shadow-sm">
             <table className="w-full text-left text-sm border-collapse">
               <thead>
-                <tr className="bg-background-tertiary border-b border-border text-text-secondary">
+                <tr className="bg-background-secondary border-b border-border-light text-text-secondary">
                   <th scope="col" className="py-2 px-3 font-medium">Tarih</th>
                   <th scope="col" className="py-2 px-3 font-medium border-l border-border">Oyuncu</th>
                   <th scope="col" className="py-2 px-3 font-medium border-l border-border">Yön ve kulüp</th>
@@ -249,7 +232,7 @@ export default function TeamTransfersSection({ teamId, season = '2026_27', onSel
                       <td className="py-3 px-3 whitespace-nowrap align-middle border-l border-border-light">
                         <span className="flex items-center gap-1.5">
                           <StatusDot tone={isArrival ? 'success' : 'muted'} />
-                          <span className={`text-sm ${isArrival ? 'text-status-success font-medium' : 'text-text-secondary'}`}>
+                          <span className={`text-sm ${isArrival ? 'text-status-success-text font-medium' : 'text-text-secondary'}`}>
                             {isArrival ? 'Gelen' : 'Giden'}
                           </span>
                           <span className="text-text-muted">·</span>

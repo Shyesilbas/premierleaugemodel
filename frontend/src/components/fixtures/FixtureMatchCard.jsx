@@ -35,9 +35,9 @@ export default function FixtureMatchCard({
         if (event.key === 'Enter' && event.target === event.currentTarget) onMatchClick(m);
       }}
       tabIndex={0}
-      className="bg-background-primary border border-border hover:border-card-border-hover rounded p-4 transition-colors duration-150 ease-out cursor-pointer flex flex-col gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+      className="bg-background-primary border border-border-light hover:border-border hover:shadow-md rounded p-4 transition duration-150 ease-out cursor-pointer flex flex-col gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus shadow-sm"
     >
-      <div className="flex items-center justify-between gap-3 text-xs text-text-secondary">
+      <div className="flex items-center justify-between gap-3 text-xs text-text-tertiary">
         <span className="truncate tabular-nums">{m.group ? `Grup ${m.group} · ` : ''}{m.time_label || m.kickoff_label}</span>
         <div className="flex items-center gap-2 shrink-0">
           {tag && <span className="truncate tabular-nums">{tag}</span>}
@@ -48,18 +48,18 @@ export default function FixtureMatchCard({
               onClick={(event) => { event.stopPropagation(); onRefreshMatch(m.match_id); }}
               title="Maç verisini yenile"
               aria-label="Maç verisini yenile"
-              className="inline-flex h-6 w-6 items-center justify-center rounded-sm border border-border bg-background-tertiary text-text-secondary hover:text-text-primary transition-colors cursor-pointer disabled:opacity-50"
+              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded text-text-tertiary transition-colors hover:bg-background-tertiary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus disabled:opacity-50"
             >
-              <RefreshCw className={`w-3 h-3 ${isRefreshing ? 'animate-spin' : ''}`} strokeWidth={1.5} aria-hidden="true" />
+              <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} strokeWidth={1.5} aria-hidden="true" />
             </button>
           )}
         </div>
       </div>
 
       {note && (note.leg || note.result) && (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs border-l-2 border-accent pl-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
           {note.leg && <span className="text-text-secondary">{note.leg}</span>}
-          {note.result && <span className="font-semibold text-accent">{note.result}</span>}
+          {note.result && <span className="font-medium text-text-primary">{note.result}</span>}
         </div>
       )}
 
@@ -104,7 +104,7 @@ export default function FixtureMatchCard({
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-2 pt-3 border-t border-border-light text-xs text-text-secondary">
+      <div className="flex items-center justify-between gap-2 border-t border-border-light pt-3 text-xs text-text-tertiary">
         <div aria-label={`${home.name} son 5 maç formu`}>
           <TeamForm results={homeForm} />
         </div>
