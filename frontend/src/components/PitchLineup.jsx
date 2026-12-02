@@ -73,7 +73,7 @@ function TeamHeader({ team, lineup, label, align = 'left' }) {
   const ratingLabel = lineup?.starters?.[0]?.is_match_rating ? 'Maç notu' : '11 formu';
   return (
     <div className={`flex items-center gap-3 min-w-0 ${isRight ? 'flex-row-reverse text-right' : ''}`}>
-      <img src={team?.badge} alt="" className="h-9 w-9 shrink-0 object-contain" />
+      <img src={team?.badge} alt="" className="h-7 w-7 shrink-0 object-contain" />
       <div className="min-w-0">
         <div className="truncate text-sm font-semibold text-text-primary">{team?.name}</div>
         <div className={`mt-0.5 flex items-center gap-1.5 text-xs text-text-tertiary ${isRight ? 'justify-end' : ''}`}>
@@ -122,7 +122,7 @@ export default function PitchLineup({
         key={player.id || player.shirt}
         onClick={(e) => onPlayerClick && onPlayerClick(player, side, e)}
         title={`${player.name} (#${player.shirt ?? '-'}) · Detaylar için tıklayın`}
-        className="group relative flex flex-col items-center w-16 sm:w-20 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+        className="group relative flex w-14 flex-col items-center rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-white sm:w-16"
       >
         <div className="relative transition-transform duration-200 group-hover:-translate-y-0.5">
           <PlayerAvatar
@@ -130,13 +130,13 @@ export default function PitchLineup({
             name={player.name}
             shirt={player.shirt}
             fallback="initials"
-            size="w-9 h-9 sm:w-12 sm:h-12 text-xs"
+            size="w-8 h-8 sm:w-9 sm:h-9 text-xs"
             className="!border-0 ring-2 ring-white/90 transition group-hover:ring-white"
           />
 
           {rating != null && (
             <span
-              className={`absolute -right-3 -top-1.5 min-w-6 rounded-sm px-1 text-center text-xs font-semibold leading-4 tabular-nums shadow-sm ${ratingClass(rating)}`}
+              className={`absolute -right-3 -top-1.5 rounded-sm px-0.5 text-center text-xs font-semibold leading-4 tabular-nums shadow-sm ${ratingClass(rating)}`}
               title={isMatchRating
                 ? `Maç Performans Notu: ${Number(rating).toFixed(1)}/10`
                 : `5 Maçlık Form Puanı: ${Number(rating).toFixed(1)}/10 · ${player.form_label || 'Normal'} · Kart Riski: ${player.cards_risk ?? '-'}/10`}
@@ -177,7 +177,7 @@ export default function PitchLineup({
           )}
         </div>
 
-        <span className="mt-2.5 max-w-full truncate text-xs font-semibold text-white">
+        <span className="mt-2 max-w-full truncate text-xs font-medium text-white">
           <span className="tabular-nums text-white/60 mr-0.5">{player.shirt}</span>{shortName}
         </span>
       </button>
@@ -186,9 +186,9 @@ export default function PitchLineup({
 
   // Rows are GK-first. Mobile: vertical pitch (home bottom); xl+: horizontal pitch (home left).
   const renderHalf = (rows, side) => (
-    <div className={`relative flex-1 flex ${side === 'home' ? 'flex-col-reverse xl:flex-row' : 'flex-col xl:flex-row-reverse'} py-3 xl:py-0 xl:px-3`}>
+    <div className={`relative flex-1 flex ${side === 'home' ? 'flex-col-reverse lg:flex-row' : 'flex-col lg:flex-row-reverse'} py-2 lg:py-0 lg:px-2`}>
       {rows.map((row, i) => (
-        <div key={`${side}-${i}`} className="flex-1 flex xl:flex-col items-center justify-around">
+        <div key={`${side}-${i}`} className="flex-1 flex lg:flex-col items-center justify-around">
           {row.map(p => renderPlayerNode(p, side))}
         </div>
       ))}
@@ -200,7 +200,7 @@ export default function PitchLineup({
     const hasStats = (playerStats?.[side] || []).length > 0;
     return (
       <div className="min-w-0">
-        <div className="flex items-center gap-2 border-b border-border-light bg-background-secondary px-4 py-2.5">
+        <div className="flex items-center gap-2 border-b border-border-light bg-background-secondary px-4 py-2">
           <img src={team?.badge} alt="" className="w-5 h-5 object-contain" />
           <span className="text-xs font-semibold text-text-primary truncate">{team?.name}</span>
           <span className="ml-auto text-xs tabular-nums text-text-tertiary">{subs.length} oyuncu</span>
@@ -219,10 +219,10 @@ export default function PitchLineup({
                     type="button"
                     onClick={(e) => onPlayerClick && onPlayerClick(sub, side, e)}
                     title={`${sub.name} maç performansını görüntüle`}
-                    className={`w-full flex items-center gap-3 px-4 py-2 text-left hover:bg-background-tertiary transition-colors group ${hasStats && !played ? 'opacity-50 hover:opacity-100' : ''}`}
+                    className={`w-full flex items-center gap-2.5 px-4 py-1.5 text-left hover:bg-background-tertiary transition-colors group ${hasStats && !played ? 'opacity-50 hover:opacity-100' : ''}`}
                   >
                     <span className="w-5 text-right text-xs tabular-nums text-text-tertiary">{sub.shirt ?? '-'}</span>
-                    <PlayerAvatar photoUrl={sub.photo_url} name={sub.name} shirt={sub.shirt} fallback="initials" size="w-8 h-8 text-xs" />
+                    <PlayerAvatar photoUrl={sub.photo_url} name={sub.name} shirt={sub.shirt} fallback="initials" size="w-6 h-6 text-xs" />
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-medium text-text-primary">{sub.name}</div>
                       <div className="flex items-center gap-1.5 text-xs text-text-tertiary">
@@ -257,28 +257,32 @@ export default function PitchLineup({
   return (
     <div className="space-y-5">
       <div className="overflow-hidden rounded border border-border-light bg-background-primary shadow-sm">
-        <div className="flex items-center justify-between gap-4 border-b border-border-light px-4 py-3 sm:px-5">
+        <div className="flex items-center justify-between gap-4 border-b border-border-light px-4 py-2.5">
           <TeamHeader team={homeTeam} lineup={homeLineup} label="Ev" />
           <TeamHeader team={awayTeam} lineup={awayLineup} label="Dep" align="right" />
         </div>
 
-        <div className="relative w-full aspect-pitch min-h-96 sm:min-h-0 xl:aspect-pitch-wide bg-pitch select-none">
-          <div className="absolute inset-0 flex flex-col xl:flex-row pointer-events-none">
+        <div className="bg-pitch">
+        <div className="mx-auto w-full max-w-sm lg:max-w-2xl">
+        <div className="relative w-full aspect-pitch lg:aspect-pitch-wide bg-pitch select-none">
+          <div className="absolute inset-0 flex flex-col lg:flex-row pointer-events-none">
             {[...Array(14)].map((_, i) => (
               <div key={i} className={`flex-1 ${i % 2 === 0 ? 'bg-white/5' : 'bg-black/5'}`} />
             ))}
           </div>
-          <svg className="absolute inset-0 w-full h-full pointer-events-none xl:hidden" viewBox="-2 -2 72 109" preserveAspectRatio="none" aria-hidden="true">
+          <svg className="absolute inset-0 w-full h-full pointer-events-none lg:hidden" viewBox="-2 -2 72 109" preserveAspectRatio="none" aria-hidden="true">
             <g transform="translate(68 0) rotate(90)"><PitchMarkings /></g>
           </svg>
-          <svg className="absolute inset-0 w-full h-full pointer-events-none hidden xl:block" viewBox="-2 -2 109 72" aria-hidden="true">
+          <svg className="absolute inset-0 w-full h-full pointer-events-none hidden lg:block" viewBox="-2 -2 109 72" preserveAspectRatio="none" aria-hidden="true">
             <PitchMarkings />
           </svg>
 
-          <div className="absolute inset-0 flex flex-col-reverse xl:flex-row px-1 sm:px-3 py-2 xl:py-3">
+          <div className="absolute inset-0 flex flex-col-reverse lg:flex-row px-1 py-1 lg:px-2 lg:py-2">
             {renderHalf(homeRows, 'home')}
             {renderHalf(awayRows, 'away')}
           </div>
+        </div>
+        </div>
         </div>
       </div>
 

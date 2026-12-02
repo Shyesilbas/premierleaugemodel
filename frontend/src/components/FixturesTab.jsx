@@ -11,16 +11,17 @@ import {
   RefreshCw,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
   List,
   LayoutGrid,
   ChevronDown,
-  GitBranch
+  GitBranch,
+  X,
+  CalendarX,
 } from 'lucide-react';
 import EmptyState from './common/EmptyState';
 import KnockoutBracket from './fixtures/KnockoutBracket';
-import { CalendarX } from 'lucide-react';
 import { Button } from './common/Button';
-import { Card } from './common/Card';
 import { Input } from './common/Input';
 import { Select } from './common/Select';
 import PageHeader from './common/PageHeader';
@@ -45,15 +46,6 @@ import { useCompetition } from '../context/competitionState';
 // The opening phase is a 36-team league (2024/25 on) or eight groups of four (until 2023/24).
 const isFirstPhase = stage => stage === 'league' || stage === 'group';
 
-function FilterRow({ label, children }) {
-  return (
-    <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
-      <span className="shrink-0 text-sm font-medium text-text-secondary sm:w-16">{label}</span>
-      <div className="min-w-0">{children}</div>
-    </div>
-  );
-}
-
 export default function FixturesTab({ selectedSeason, setSelectedSeason, onSelectMatch, onSelectTeam }) {
   const { competitionKey, isCup, activeCompetition } = useCompetition();
   const [fixturesResult, setFixturesResult] = useState({ key: '', data: null });
@@ -61,7 +53,6 @@ export default function FixturesTab({ selectedSeason, setSelectedSeason, onSelec
   const [gwSelection, setGwSelection] = useState({ key: '', value: null });
   const [groupSelection, setGroupSelection] = useState({ key: '', value: null });
   const [stageSelection, setStageSelection] = useState({ key: '', value: null });
-  const [isGameweekMenuOpen, setIsGameweekMenuOpen] = useState(false);
   const [staffResult, setStaffResult] = useState({ key: '', data: {} });
   const [syncStatus, setSyncStatus] = useState('idle');
   const [syncMessage, setSyncMessage] = useState('');
@@ -245,7 +236,8 @@ export default function FixturesTab({ selectedSeason, setSelectedSeason, onSelec
         const job = await getSeasonSyncStatus();
         if (cancelled) return;
         if (job.status === 'completed') {
-          setSyncStatus('completed');
+          // A run can finish while skipping part of the data (e.g. UEFA cups without a TheStatsAPI key): show it as a warning.
+          setSyncStatus(job.warnings?.length ? 'warning' : 'completed');
           setSyncMessage(job.message || 'Veriler güncellendi.');
           setSyncMatches(job.matches || []);
           clearAllCaches();
@@ -475,11 +467,6 @@ export default function FixturesTab({ selectedSeason, setSelectedSeason, onSelec
       .filter(gwObj => gwObj.days.length > 0);
   }, [data.gameweeks, selectedGameweek, selectedStage, activeGroup, search, hasStages]);
 
-  const activeGwObj = useMemo(() => {
-    if (!data.gameweeks || selectedGameweek === 'all') return null;
-    return data.gameweeks.find(g => String(g.gameweek) === String(selectedGameweek));
-  }, [data.gameweeks, selectedGameweek]);
-
   const matchesById = useMemo(() => {
     const byId = new Map();
     (data.gameweeks || []).forEach(gw => (gw.days || []).forEach(day => (day.matches || []).forEach(m => byId.set(Number(m.match_id), m))));
@@ -499,16 +486,64 @@ export default function FixturesTab({ selectedSeason, setSelectedSeason, onSelec
     { id: 'table', label: 'Puan tablosu', icon: Trophy },
     ...(isCup ? [{ id: 'bracket', label: 'Turnuva ağacı', icon: GitBranch }] : []),
   ];
+  // Cups step through the opening phase only; knockout rounds are picked by stage.
+  const maxWeek = hasStages ? leagueWeekCount : maxGw;
+  const weekOptions = hasStages
+    ? Array.from({ length: leagueWeekCount }, (_, i) => i + 1)
+    : (data.gameweeks || []).map(gwObj => Number(gwObj.gameweek));
   const stepGameweek = (delta) => {
-    const currentNum = selectedGameweek === 'all' ? currentGameweek : Number(selectedGameweek);
-    setSelectedGameweek(String(Math.min(maxGw, Math.max(1, currentNum + delta))));
+    const currentNum = selectedGameweek === 'all' ? Number(currentGameweek || 1) : Number(selectedGameweek);
+    setSelectedGameweek(String(Math.min(maxWeek, Math.max(1, currentNum + delta))));
   };
 
+  const showStatusLine = (batchStatus.status === 'running' && batchStatus.total > 0) || syncMessage;
+  const dismissStatus = () => {
+    setSyncMessage('');
+    setSyncMatches([]);
+  };
+  const weekSelect = (
+    <div className="flex items-center gap-0.5">
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => stepGameweek(-1)}
+        disabled={selectedGameweek !== 'all' && Number(selectedGameweek) <= 1}
+        aria-label="Önceki hafta"
+        leftIcon={<ChevronLeft size={16} strokeWidth={1.5} aria-hidden="true" />}
+      />
+      <Select
+        value={selectedGameweek}
+        onChange={(event) => setSelectedGameweek(event.target.value)}
+        aria-label="Hafta seç"
+        containerClassName="w-40"
+      >
+        <option value="all">Tüm haftalar</option>
+        {weekOptions.map(week => (
+          <option key={week} value={String(week)}>
+            Hafta {week}{Number(currentGameweek) === week ? ' (güncel)' : ''}
+          </option>
+        ))}
+      </Select>
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => stepGameweek(1)}
+        disabled={selectedGameweek !== 'all' && Number(selectedGameweek) >= maxWeek}
+        aria-label="Sonraki hafta"
+        leftIcon={<ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" />}
+      />
+      {String(selectedGameweek) !== String(currentGameweek) && currentGameweek && Number(currentGameweek) <= maxWeek && (
+        <Button variant="ghost" size="sm" onClick={() => setSelectedGameweek(String(currentGameweek))} title="Güncel haftaya dön">
+          Güncel hafta
+        </Button>
+      )}
+    </div>
+  );
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title="Fikstür"
-        subtitle={`${activeCompetition.name} · ${formatSeasonLabel(selectedSeason, '/')} sezonu maçları, sonuçlar ve puan durumu.`}
         actions={
           <>
             <Select
@@ -529,8 +564,8 @@ export default function FixturesTab({ selectedSeason, setSelectedSeason, onSelec
               >
                 <span className="tabular-nums">
                   {batchStatus.status === 'running'
-                    ? `${batchStatus.completed}/${batchStatus.total} yenileniyor`
-                    : `Eksik maç verisi (${pendingMatchIds.size})`}
+                    ? `${batchStatus.completed}/${batchStatus.total}`
+                    : `Eksik veri (${pendingMatchIds.size})`}
                 </span>
               </Button>
             )}
@@ -573,233 +608,118 @@ export default function FixturesTab({ selectedSeason, setSelectedSeason, onSelec
         }
       />
 
-      {(batchStatus.status === 'running' && batchStatus.total > 0) || syncMessage || (syncMatches.length > 0 && (syncStatus === 'completed' || syncStatus === 'failed')) ? (
-        <Card padding="sm" className="space-y-2">
-          {batchStatus.status === 'running' && batchStatus.total > 0 && (
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-sm text-text-secondary tabular-nums">
-                <span>{batchStatus.message || 'Maç verileri güncelleniyor'}</span>
-                <span>{batchStatus.completed} / {batchStatus.total}</span>
-              </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-background-tertiary">
-                <div
-                  className="h-full rounded-full bg-accent-teal transition-all duration-300"
-                  style={{ width: `${Math.min(100, Math.round((batchStatus.completed / batchStatus.total) * 100))}%` }}
-                />
-              </div>
-            </div>
-          )}
-          {syncMessage && (
-            <p className={`flex items-center gap-1.5 text-sm ${syncStatus === 'failed' ? 'text-status-error-text' : syncStatus === 'completed' ? 'text-status-success-text' : 'text-text-tertiary'}`}>
-              {syncStatus === 'completed' && <CheckCircle2 size={14} strokeWidth={1.5} aria-hidden="true" />}
-              {syncStatus === 'failed' && <AlertCircle size={14} strokeWidth={1.5} aria-hidden="true" />}
-              <span>{syncMessage}</span>
-            </p>
-          )}
-          {syncMatches.length > 0 && (syncStatus === 'completed' || syncStatus === 'failed') && (
-            <ul className="space-y-0.5 text-sm text-text-secondary">
-              {syncMatches.map(name => (
-                <li key={name} className="flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-text-muted" aria-hidden="true" />
-                  {name}
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      ) : null}
+      <div className="space-y-3">
+        <Tabs items={viewItems} activeKey={activeView} onChange={setActiveView} ariaLabel="Fikstür görünümü" />
 
-      {/* Toolbar: view switch, week stepper, search and display mode */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
-          <Tabs variant="segmented" items={viewItems} activeKey={activeView} onChange={setActiveView} ariaLabel="Görünüm" />
-
-          {!hasStages && activeView === 'fixtures' && (
-            <div className="flex items-center gap-1 rounded border border-border bg-background-primary p-0.5">
-              <button
-                type="button"
-                onClick={() => stepGameweek(-1)}
-                disabled={selectedGameweek !== 'all' && Number(selectedGameweek) <= 1}
-                className="cursor-pointer rounded-sm p-1.5 text-text-secondary transition-colors hover:bg-background-tertiary hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
-                aria-label="Önceki hafta"
-              >
-                <ChevronLeft size={16} strokeWidth={1.5} aria-hidden="true" />
-              </button>
-
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setIsGameweekMenuOpen(open => !open)}
-                  aria-expanded={isGameweekMenuOpen}
-                  className="flex cursor-pointer items-center gap-1.5 rounded-sm px-2 py-1 text-sm font-medium tabular-nums text-text-primary transition-colors hover:bg-background-tertiary"
-                >
-                  <span>{activeGwObj?.title || (selectedGameweek === 'all' ? 'Tüm haftalar' : `Hafta ${selectedGameweek}`)}</span>
-                  {String(selectedGameweek) === String(currentGameweek) && (
-                    <span className="h-1.5 w-1.5 rounded-full bg-status-success" aria-label="Güncel hafta" />
-                  )}
-                  <ChevronDown size={14} strokeWidth={1.5} className={`text-text-muted transition-transform ${isGameweekMenuOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
-                </button>
-
-                {isGameweekMenuOpen && (
-                  <>
-                    <div className="fixed inset-0 z-dropdown" onClick={() => setIsGameweekMenuOpen(false)} />
-                    <div className="absolute left-0 top-full z-dropdown mt-1.5 max-h-72 w-56 overflow-y-auto rounded border border-border bg-background-primary p-1 shadow-md">
-                      <button
-                        type="button"
-                        onClick={() => { setSelectedGameweek('all'); setIsGameweekMenuOpen(false); }}
-                        className={`w-full cursor-pointer rounded-sm px-2.5 py-1.5 text-left text-sm font-medium transition-colors ${
-                          selectedGameweek === 'all' ? 'bg-accent-teal-50 text-accent-teal-800' : 'text-text-secondary hover:bg-background-tertiary hover:text-text-primary'
-                        }`}
-                      >
-                        Tüm haftalar
-                      </button>
-                      {(data.gameweeks || []).map(gwObj => {
-                        const gw = gwObj.gameweek;
-                        const isSelected = String(selectedGameweek) === String(gw);
-                        const isCurrent = Number(gw) === Number(currentGameweek);
-                        return (
-                          <button
-                            key={gw}
-                            type="button"
-                            onClick={() => { setSelectedGameweek(String(gw)); setIsGameweekMenuOpen(false); }}
-                            className={`mt-0.5 flex w-full cursor-pointer items-center justify-between rounded-sm px-2.5 py-1.5 text-left text-sm font-medium tabular-nums transition-colors ${
-                              isSelected ? 'bg-accent-teal-50 text-accent-teal-800' : 'text-text-secondary hover:bg-background-tertiary hover:text-text-primary'
-                            }`}
-                          >
-                            <span>{gwObj.title || `Hafta ${gw}`}</span>
-                            {isCurrent && (
-                              <span className="flex items-center gap-1.5 text-xs text-text-tertiary">
-                                <span className="h-1.5 w-1.5 rounded-full bg-status-success" aria-hidden="true" />
-                                Güncel
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </>
+        {showStatusLine && (
+          <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            {batchStatus.status === 'running' && batchStatus.total > 0 ? (
+              <>
+                <RefreshCw size={14} strokeWidth={1.5} className="animate-spin text-accent-teal" aria-hidden="true" />
+                <span className="text-text-secondary">{batchStatus.message || 'Maç verileri güncelleniyor'}</span>
+                <span className="h-1.5 w-24 overflow-hidden rounded-full bg-background-tertiary" aria-hidden="true">
+                  <span
+                    className="block h-full rounded-full bg-accent-teal transition-all duration-300"
+                    style={{ width: `${Math.min(100, Math.round((batchStatus.completed / batchStatus.total) * 100))}%` }}
+                  />
+                </span>
+                <span className="tabular-nums text-text-tertiary">{batchStatus.completed}/{batchStatus.total}</span>
+              </>
+            ) : (
+              <>
+                {syncStatus === 'completed' && <CheckCircle2 size={14} strokeWidth={1.5} className="text-status-success-text" aria-hidden="true" />}
+                {syncStatus === 'failed' && <AlertCircle size={14} strokeWidth={1.5} className="text-status-error-text" aria-hidden="true" />}
+                {syncStatus === 'warning' && <AlertTriangle size={14} strokeWidth={1.5} className="text-status-warning-text" aria-hidden="true" />}
+                <span className={syncStatus === 'failed' ? 'text-status-error-text' : syncStatus === 'warning' ? 'text-status-warning-text' : syncStatus === 'completed' ? 'text-status-success-text' : 'text-text-tertiary'}>
+                  {syncMessage}
+                </span>
+                {syncMatches.length > 0 && (
+                  <span className="min-w-0 truncate text-text-tertiary" title={syncMatches.join(', ')}>
+                    {syncMatches.slice(0, 3).join(', ')}{syncMatches.length > 3 ? ` ve ${syncMatches.length - 3} maç daha` : ''}
+                  </span>
                 )}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => stepGameweek(1)}
-                disabled={selectedGameweek !== 'all' && Number(selectedGameweek) >= maxGw}
-                className="cursor-pointer rounded-sm p-1.5 text-text-secondary transition-colors hover:bg-background-tertiary hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
-                aria-label="Sonraki hafta"
-              >
-                <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" />
-              </button>
-            </div>
-          )}
-
-          {!hasStages && activeView === 'fixtures' && String(selectedGameweek) !== String(currentGameweek) && (
-            <Button variant="ghost" size="sm" onClick={() => setSelectedGameweek(String(currentGameweek))} title="Güncel haftaya dön">
-              <span className="tabular-nums">Hafta {currentGameweek}'e dön</span>
-            </Button>
-          )}
-
-          {activeView === 'table' && !isCup && (
-            <div className="flex flex-wrap items-center gap-3 text-sm text-text-tertiary">
-              <span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-status-info" aria-hidden="true" />UCL (1-4)</span>
-              <span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-status-warning" aria-hidden="true" />UEL (5)</span>
-              <span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-status-error" aria-hidden="true" />Düşme (18-20)</span>
-            </div>
-          )}
-        </div>
+                {!busySync && (
+                  <button
+                    type="button"
+                    onClick={dismissStatus}
+                    aria-label="Bildirimi kapat"
+                    className="cursor-pointer rounded-sm p-0.5 text-text-tertiary transition-colors hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+                  >
+                    <X size={14} strokeWidth={1.5} aria-hidden="true" />
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        )}
 
         {activeView === 'fixtures' && (
           <div className="flex flex-wrap items-center gap-2">
-            <div className="min-w-48 flex-1 sm:w-64 sm:flex-none">
-              <Input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Takım veya stadyum ara"
-                aria-label="Takım veya stadyum ara"
-                leftIcon={<Search size={14} strokeWidth={1.5} aria-hidden="true" />}
-              />
-            </div>
-            <SegmentedControl
-              ariaLabel="Görünüm yoğunluğu"
-              value={displayMode}
-              onChange={handleDisplayModeChange}
-              items={[
-                { id: 'list', label: <span className="hidden sm:inline">Liste</span>, icon: List, ariaLabel: 'Kompakt liste', title: 'Kompakt liste' },
-                { id: 'cards', label: <span className="hidden sm:inline">Kart</span>, icon: LayoutGrid, ariaLabel: 'Detaylı kartlar', title: 'Detaylı kartlar' },
-              ]}
-            />
-          </div>
-        )}
-      </div>
-
-      {/* Phase filters for UEFA competitions: stage, then week, then group (each only when it applies) */}
-      {hasStages && activeView === 'fixtures' && (
-        <Card padding="sm" className="space-y-3">
-          <FilterRow label="Aşama">
-            <SegmentedControl
-              ariaLabel="Aşama filtresi"
-              value={selectedStage}
-              onChange={(id) => {
-                setSelectedStage(id);
-                setSelectedGroup('all');
-                setSelectedGameweek(isFirstPhase(id) ? String(Math.min(currentGameweek || 1, leagueWeekCount)) : 'all');
-              }}
-              items={stageOptions.map(st => {
-                const unavailable = st.id !== 'all' && !availableStages.has(st.id);
-                return { id: st.id, label: st.label, disabled: unavailable, title: unavailable ? 'Bu tur henüz belli değil' : undefined };
-              })}
-            />
-          </FilterRow>
-
-          {isFirstPhase(selectedStage) && (
-            <FilterRow label="Hafta">
-              <div className="flex items-center gap-1">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setSelectedGameweek(String(Math.max(1, Number(selectedGameweek === 'all' ? currentGameweek : selectedGameweek) - 1)))}
-                  disabled={selectedGameweek !== 'all' && Number(selectedGameweek) <= 1}
-                  aria-label="Önceki hafta"
-                  leftIcon={<ChevronLeft size={16} strokeWidth={1.5} aria-hidden="true" />}
-                />
-                <Select
-                  value={selectedGameweek}
-                  onChange={(event) => setSelectedGameweek(event.target.value)}
-                  aria-label="Hafta seç"
-                  containerClassName="w-44"
-                >
-                  <option value="all">Tüm haftalar</option>
-                  {Array.from({ length: leagueWeekCount }, (_, i) => i + 1).map(week => (
-                    <option key={week} value={String(week)}>
-                      Hafta {week}{Number(currentGameweek) === week ? ' (güncel)' : ''}
+            {hasStages && (
+              <Select
+                value={selectedStage}
+                onChange={(event) => {
+                  const id = event.target.value;
+                  setSelectedStage(id);
+                  setSelectedGroup('all');
+                  setSelectedGameweek(isFirstPhase(id) ? String(Math.min(currentGameweek || 1, leagueWeekCount)) : 'all');
+                }}
+                aria-label="Aşama"
+                containerClassName="w-44"
+              >
+                {stageOptions.map(st => {
+                  const unavailable = st.id !== 'all' && !availableStages.has(st.id);
+                  return (
+                    <option key={st.id} value={st.id} disabled={unavailable}>
+                      {st.label}{unavailable ? ' (belli değil)' : ''}
                     </option>
-                  ))}
-                </Select>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setSelectedGameweek(String(Math.min(leagueWeekCount, Number(selectedGameweek === 'all' ? 0 : selectedGameweek) + 1)))}
-                  disabled={selectedGameweek !== 'all' && Number(selectedGameweek) >= leagueWeekCount}
-                  aria-label="Sonraki hafta"
-                  leftIcon={<ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" />}
-                />
-              </div>
-            </FilterRow>
-          )}
+                  );
+                })}
+              </Select>
+            )}
 
-          {selectedStage === 'group' && groupLetters.length > 0 && (
-            <FilterRow label="Grup">
+            {(!hasStages || isFirstPhase(selectedStage)) && weekSelect}
+
+            {selectedStage === 'group' && groupLetters.length > 0 && (
               <SegmentedControl
                 ariaLabel="Grup filtresi"
                 value={activeGroup}
                 onChange={setSelectedGroup}
                 items={groupLetters.map(letter => ({ id: letter, label: letter }))}
               />
-            </FilterRow>
-          )}
-        </Card>
-      )}
+            )}
+
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <Input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Takım veya stadyum ara"
+                aria-label="Takım veya stadyum ara"
+                containerClassName="w-full sm:w-56"
+                leftIcon={<Search size={14} strokeWidth={1.5} aria-hidden="true" />}
+              />
+              <SegmentedControl
+                ariaLabel="Görünüm yoğunluğu"
+                value={displayMode}
+                onChange={handleDisplayModeChange}
+                items={[
+                  { id: 'list', label: <span className="hidden sm:inline">Liste</span>, icon: List, ariaLabel: 'Kompakt liste', title: 'Kompakt liste' },
+                  { id: 'cards', label: <span className="hidden sm:inline">Kart</span>, icon: LayoutGrid, ariaLabel: 'Detaylı kartlar', title: 'Detaylı kartlar' },
+                ]}
+              />
+            </div>
+          </div>
+        )}
+
+        {activeView === 'table' && !isCup && (
+          <div className="flex flex-wrap items-center gap-3 text-sm text-text-tertiary">
+            <span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-status-info" aria-hidden="true" />UCL (1-4)</span>
+            <span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-status-warning" aria-hidden="true" />UEL (5)</span>
+            <span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-status-error" aria-hidden="true" />Düşme (18-20)</span>
+          </div>
+        )}
+      </div>
 
       {/* Conditional View: Puan Tablosu vs Fikstür */}
       {!loading && !data.total_matches ? (

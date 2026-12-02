@@ -748,7 +748,7 @@ Uygulama `data/football.db` (SQLite, tüm turnuvalar için ortak) ve turnuva baz
 | `/api/players/{player_id}/market-value-history` | GET | Oyuncunun tüm kariyeri boyunca Transfermarkt piyasa değeri değişim eğrisi. |
 | `/api/referees` | GET | Hakemler listesi, maç sayıları, kart ve faul ortalamaları, katılık etiketleri. |
 | `/api/referees/{name}` | GET | Hakemin detaylı profili, yönettiği maçlar ve en çok kart gösterdiği takımlar. |
-| `/api/model-audit` | GET | Modelin out-of-sample tahmin doğruluğu, hit oranları ve piyasa değer avantajı (Edge) denetimi. |
+| `/api/model-audit` | GET | Modelin out-of-sample tahmin doğruluğu, hit oranları ve piyasa değer avantajı (Edge) denetimi. `rolling_accuracy` noktaları maç başınadır: `rolling_acc`, `rolling_home_baseline`, `window_size` (en çok 20) ile pencereyi kapatan maçın `match_id`, `match_date`, `home_name`, `away_name`, `score`, `hit_1x2` alanlarını taşır. |
 
 ---
 
@@ -758,7 +758,7 @@ Uygulama `data/football.db` (SQLite, tüm turnuvalar için ortak) ve turnuva baz
 * **Takım Profilleri:** `TeamProfilesTab.jsx`, `TeamProfileHero.jsx`, `TeamGameProfileSection.jsx`, `TeamSquadSection.jsx`, `TeamFixturesSection.jsx`, `TeamTransfersSection.jsx`, `TeamManagerHistorySection.jsx`, `TeamManagerPerformanceModal.jsx`, `TeamMarketValueDialogs.jsx`.
 * **Oyuncu Profilleri:** `PlayerProfilesTab.jsx`, `PlayerSearchPanel.jsx`, `PlayerProfileHeader.jsx`, `PlayerMatchHistory.jsx`, `PlayerMarketValueHistoryModal.jsx`.
 * **Hakem Profilleri:** `RefereesTab.jsx`.
-* **Model Denetimi:** `ModelAuditTab.jsx`, `AuditMatchCard.jsx`.
+* **Model Denetimi:** `ModelAuditTab.jsx` (başlık, dört KPI, dört alt sekme: haftalık tahminler, sürüm ve baseline, kalibrasyon ve trend, öne çıkanlar), `AuditPredictionsTable.jsx` (haftalık maç tablosu; satır açılınca `AuditMarketDetail.jsx` pazar ayrıntısı), `AuditChartsSection.jsx` (hafta sonu noktalarıyla kayan 1X2 doğruluk ve güven kalibrasyonu; her nokta `ChartPoint` + `ChartTooltip` ile hafta, tarih, son maç, model ve ev sahibi tabanını gösterir).
 * **İstatistikler:** `StatsTab.jsx`, `stats/statsParts.jsx`, `stats/TeamOfScope.jsx`, `stats/GoalMinutes.jsx`.
 
 ---

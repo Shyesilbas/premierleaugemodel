@@ -280,6 +280,13 @@ def _compute_rolling_accuracy(played_matches: List[Dict[str, Any]], window: int 
                 "cumulative_acc": round(cum_hits / n * 100.0, 1),
                 "home_baseline_acc": round(cum_home / n * 100.0, 1),
                 "rolling_home_baseline": round(win_home / len(win_slice) * 100.0, 1),
+                "window_size": len(win_slice),
+                "match_id": int(m["match_id"]),
+                "match_date": m.get("match_date"),
+                "home_name": m.get("home_name"),
+                "away_name": m.get("away_name"),
+                "score": m.get("score"),
+                "hit_1x2": bool(m.get("hit_1x2")),
             })
     return series
 

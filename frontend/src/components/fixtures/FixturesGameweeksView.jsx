@@ -1,3 +1,4 @@
+import { formatDayLabel } from '../../utils/dateFormatters';
 import { SearchX } from 'lucide-react';
 import { Badge } from '../common/Badge';
 import EmptyState from '../common/EmptyState';
@@ -66,7 +67,7 @@ export default function FixturesGameweeksView({
                         <div key={dayIdx} className="space-y-2.5">
                           
                           {/* Day Subheader */}
-                          <h3 className="px-1 text-sm font-medium text-text-tertiary">{dayObj.day}</h3>
+                          <h3 className="px-1 text-sm font-medium text-text-tertiary">{formatDayLabel(dayObj.day)}</h3>
 
                           {/* Matches List or Grid for that Day */}
                           {displayMode === 'list' ? (

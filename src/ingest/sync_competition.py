@@ -11,9 +11,10 @@ What it does (the Premier League has its own pipeline, ``sync_season_data``):
 
 Reads:  TheStatsAPI, UEFA APIs, openfootball.
 Writes: ``data/competitions/<key>/raw/...`` and ``data/football.db``.
-Needs:  ``THESTATSAPI_API_KEY`` in the environment for everything except the UEFA fixtures. Takes a per-competition lock, prints one
-        ``SYNC_RESULT`` line (the matches that received new data) for the API, and exits with code 3 when another sync of the same
-        competition is running.
+Needs:  ``THESTATSAPI_API_KEY`` in the environment for everything except the UEFA fixtures (without it a UEFA cup run still
+        updates scores and the table, and its ``SYNC_RESULT`` carries a ``warnings`` entry saying player statistics were not
+        updated). Takes a per-competition lock, prints one ``SYNC_RESULT`` line (the matches that received new data, plus
+        ``warnings``) for the API, and exits with code 3 when another sync of the same competition is running.
 """
 
 from __future__ import annotations
@@ -59,27 +60,62 @@ def sync_statsapi_league(competition_key: str, season: str, api_key: str) -> Dic
     return {"matches": _match_names(competition_key, season, fetched["match_provider_ids"]), "failed_downloads": len(fetched["failures"])}
 
 
+NO_KEY_WARNING = (
+    "THESTATSAPI_API_KEY tanımlı değil: skorlar ve puan durumu UEFA'dan güncellendi, ancak maç istatistikleri, "
+    "kadrolar ve oyuncu istatistikleri güncellenmedi. Anahtarı ortam değişkeni olarak verip sunucuyu yeniden başlatın."
+)
+
+
+def played_matches_without_player_stats(conn: Any, comp_id: int, season: str) -> int:
+    """Played matches of the season that still have no stored TheStatsAPI player statistics."""
+    from src.ingest.import_thestatsapi_xg import PROVIDER
+
+    return conn.execute(
+        "SELECT COUNT(*) FROM matches m WHERE m.competition_id = ? AND m.season = ? AND m.home_score IS NOT NULL "
+        "AND NOT EXISTS (SELECT 1 FROM external_match_payloads p WHERE p.match_id = m.match_id AND p.provider = ? AND p.kind = 'player_stats')",
+        (comp_id, season, PROVIDER),
+    ).fetchone()[0]
+
+
 def sync_uefa_cup(competition_key: str, season: str, api_key: str) -> Dict[str, Any]:
+    """UEFA fixtures and table first; then, with a key, TheStatsAPI match details and refreshed club season totals.
+
+    Without a key the run still succeeds but says so in ``warnings``: the scores move on while player statistics stay
+    where they were, which otherwise looks like a sync that did not work.
+    """
     from src.competitions.registry import get_competition as comp_for
     from src.db.database import ensure_external_payload_tables, ensure_external_xg_table, get_db, init_db
     from src.ingest.sync_competition_data import sync_competition_season
-    from src.ingest.sync_thestatsapi_competition import PacedClient, sync_matches
+    from src.ingest.sync_thestatsapi_competition import PacedClient, provider_season, sync_competition_level, sync_matches
 
     init_db()
     rows = sync_competition_season(competition_key, season)
-    failures = 0
-    if api_key:
-        comp = comp_for(competition_key)
-        conn = get_db()
-        try:
-            ensure_external_xg_table(conn)
-            ensure_external_payload_tables(conn)
+    matches: List[str] = [f"{rows} maç güncellendi"] if rows else []
+    warnings: List[str] = []
+    comp = comp_for(competition_key)
+    conn = get_db()
+    try:
+        ensure_external_xg_table(conn)
+        ensure_external_payload_tables(conn)
+        if api_key:
             client = PacedClient(api_key, 0.65)
-            counts = sync_matches(client, conn, competition_key, comp.id, season, False, None)
+            stored: List[str] = []
+            counts = sync_matches(client, conn, competition_key, comp.id, season, False, None, stored_matches=stored)
             logger.info("TheStatsAPI details: %s", counts)
-        finally:
-            conn.close()
-    return {"matches": [f"{rows} maç güncellendi"] if rows else [], "failed_downloads": failures}
+            if stored:
+                # New results change every club's season totals; squads are only fetched for clubs not stored yet.
+                level = sync_competition_level(client, conn, competition_key, comp.id, season,
+                                               provider_season(client, competition_key, season)["id"], False, refresh_team_stats=True)
+                logger.info("TheStatsAPI competition data: %s", level)
+                matches += stored
+        else:
+            warnings.append(NO_KEY_WARNING)
+        missing = played_matches_without_player_stats(conn, comp.id, season)
+        if missing and api_key:
+            warnings.append(f"{missing} oynanmış maçın oyuncu istatistikleri sağlayıcıda henüz yok; birkaç saat sonra tekrar deneyin.")
+    finally:
+        conn.close()
+    return {"matches": matches, "failed_downloads": 0, "warnings": warnings}
 
 
 def main() -> None:

@@ -136,8 +136,10 @@ def _run_season_sync_job(job_id: str, season: str, kind: str = "matches", compet
                 update = dict(status="failed", matches=matches, output=output,
                               message=f"Kısmen tamamlandı: {failed} dosya indirilemedi, tekrar deneyin.")
             else:
-                update = dict(status="completed", matches=matches, output=output,
-                              message="Veri bulundu" if matches else "Veri bulunamadı")
+                warnings = result.get("warnings") or []
+                message = "Veri bulundu" if matches else "Veri bulunamadı"
+                update = dict(status="completed", matches=matches, output=output, warnings=warnings,
+                              message=f"{message}. {' '.join(warnings)}" if warnings else message)
         with _sync_job_lock:
             if _sync_job.get("id") == job_id:
                 _sync_job.update(update)
@@ -165,7 +167,7 @@ def start_season_sync(season: str = Query(DEFAULT_SEASON), kind: str = Query("ma
         if _sync_job.get("status") in {"queued", "running"}:
             return {**_sync_job, "already_running": True}
         job_id = str(uuid.uuid4())
-        _sync_job.update(id=job_id, status="running", season=season, kind=kind, competition=comp.key, message="Başlandı...", matches=[], output="")
+        _sync_job.update(id=job_id, status="running", season=season, kind=kind, competition=comp.key, message="Başlandı...", matches=[], warnings=[], output="")
     thread = threading.Thread(target=_run_season_sync_job, args=(job_id, season, kind, comp.key), daemon=True)
     thread.start()
     return {**_sync_job, "already_running": False}

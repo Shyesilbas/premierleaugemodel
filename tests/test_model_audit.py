@@ -26,6 +26,11 @@ def test_calibration_bands_and_rolling_accuracy():
     assert rolling[0]["index"] == 5
     assert rolling[0]["cumulative_acc"] == 60.0
     assert rolling[0]["home_baseline_acc"] == 60.0
+    assert rolling[0]["rolling_home_baseline"] == 66.7
+    assert rolling[0]["window_size"] == 3
+    assert rolling[0]["match_id"] == 5
+    assert rolling[0]["match_date"] == "2026-08-29"
+    assert rolling[0]["hit_1x2"] is True
 
 
 def test_benchmark_suite_handles_prior_elo_base_and_market():

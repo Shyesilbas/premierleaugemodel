@@ -213,12 +213,20 @@ def fetches_odds(season: str, include_odds: bool = False) -> bool:
     return include_odds or int(season.split("_")[0]) >= ODDS_FIRST_SEASON_START_YEAR
 
 
-def sync_matches(client: TheStatsApiClient, conn: sqlite3.Connection, comp_key: str, comp_id: int, season: str, refresh: bool, limit: Optional[int], include_odds: bool = False) -> Dict[str, int]:
+def provider_season(client: TheStatsApiClient, comp_key: str, season: str) -> Dict[str, Any]:
+    """The TheStatsAPI season record for a local season label such as 2026_27."""
     provider_comp = STATSAPI_COMPETITIONS[comp_key]
     seasons = client.get_json(f"/football/competitions/{provider_comp}/seasons").get("data", [])
     target = next((s for s in seasons if f"{s.get('start_year')}_{int(s.get('end_year') or 0) % 100:02d}" == season), None)
     if target is None:
         raise RuntimeError(f"Season {season} not offered by TheStatsAPI for {provider_comp}")
+    return target
+
+
+def sync_matches(client: TheStatsApiClient, conn: sqlite3.Connection, comp_key: str, comp_id: int, season: str, refresh: bool, limit: Optional[int], include_odds: bool = False, stored_matches: Optional[List[str]] = None) -> Dict[str, int]:
+    """Fetch the missing payloads of every finished, mapped match; names of matches that got new data go to ``stored_matches``."""
+    provider_comp = STATSAPI_COMPETITIONS[comp_key]
+    target = provider_season(client, comp_key, season)
 
     api_matches = [m for m in fetch_all_matches(client, provider_comp, target["id"]) if m.get("stage_name") != "qualifying"]
     local = [dict(r) for r in conn.execute("SELECT * FROM matches WHERE competition_id = ? AND season = ?", (comp_id, season))]
@@ -281,6 +289,9 @@ def sync_matches(client: TheStatsApiClient, conn: sqlite3.Connection, comp_key: 
             if remaining[row["match_id"]] == 0:
                 done += 1
                 print(f"[{done}/{len(wanted)}] {row['home_name']} v {row['away_name']} stored", flush=True)
+                if stored_matches is not None:
+                    score = f"{int(row['home_score'])} - {int(row['away_score'])}" if row.get("home_score") is not None and row.get("away_score") is not None else "-"
+                    stored_matches.append(f"{row['home_name']} {score} {row['away_name']}")
     except BaseException:
         pool.shutdown(wait=False, cancel_futures=True)  # do not keep spending requests after a failure
         raise
@@ -301,8 +312,12 @@ def _apply_stats(conn: sqlite3.Connection, match_id: int, api: Dict[str, Any], s
         )
 
 
-def sync_competition_level(client: TheStatsApiClient, conn: sqlite3.Connection, comp_key: str, comp_id: int, season: str, season_id: str, refresh: bool) -> Dict[str, int]:
-    """Season standings plus the squad of every club that appears in the local fixtures."""
+def sync_competition_level(client: TheStatsApiClient, conn: sqlite3.Connection, comp_key: str, comp_id: int, season: str, season_id: str, refresh: bool, refresh_team_stats: bool = False) -> Dict[str, int]:
+    """Season standings, managers, and the squad and season totals of every club in the provider's fixtures.
+
+    Stored squads and team totals are skipped unless ``refresh``; ``refresh_team_stats`` re-fetches only the season totals,
+    which change after every matchday (the sync button passes it once new match data has arrived).
+    """
     provider_comp = STATSAPI_COMPETITIONS[comp_key]
     counts = {"standings": 0, "squads": 0, "team_stats": 0, "managers": 0}
 
@@ -340,7 +355,7 @@ def sync_competition_level(client: TheStatsApiClient, conn: sqlite3.Connection, 
             counts["squads"] += 1
     have_stats = {r[0] for r in conn.execute("SELECT ref FROM external_competition_payloads WHERE competition_id = ? AND season = ? AND provider = ? AND kind = 'team_stats'", (comp_id, season, PROVIDER))}
     for team_id, name in teams.items():
-        if team_id in have_stats and not refresh:
+        if team_id in have_stats and not (refresh or refresh_team_stats):
             continue
         team_stats = _fetch(client, f"/football/teams/{team_id}/stats?season_id={season_id}")
         if team_stats is not None:
@@ -375,9 +390,7 @@ def main() -> None:
 
     print(sync_matches(client, conn, args.competition, comp.id, args.season, args.refresh, args.limit, args.include_odds), flush=True)
     if not args.skip_competition_data:
-        provider_comp = STATSAPI_COMPETITIONS[args.competition]
-        seasons = client.get_json(f"/football/competitions/{provider_comp}/seasons").get("data", [])
-        target = next(s for s in seasons if f"{s.get('start_year')}_{int(s.get('end_year') or 0) % 100:02d}" == args.season)
+        target = provider_season(client, args.competition, args.season)
         print(sync_competition_level(client, conn, args.competition, comp.id, args.season, target["id"], args.refresh), flush=True)
     conn.close()
 

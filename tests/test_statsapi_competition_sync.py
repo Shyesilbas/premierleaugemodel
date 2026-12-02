@@ -321,3 +321,91 @@ def test_odds_are_skipped_before_the_2024_25_season_unless_requested():
     assert fetches_odds("2024_25") and fetches_odds("2025_26") and fetches_odds("2026_27")
     assert not fetches_odds("2023_24") and not fetches_odds("2020_21")
     assert fetches_odds("2023_24", include_odds=True)
+
+
+def test_stored_match_names_are_reported_for_the_sync_message():
+    from unittest import mock
+
+    from src.ingest import sync_thestatsapi_competition as sync
+
+    api = {"id": "mt_1", "status": "finished", "home_team": {"name": "Arsenal"}, "away_team": {"name": "Inter"}, "utc_date": "2026-09-08T19:00:00Z"}
+    conn = _squad_db()
+    conn.execute("DELETE FROM external_match_payloads")
+    client = mock.Mock()
+    client.get_json.return_value = {"data": [{"id": "s1", "start_year": 2026, "end_year": 2027}]}
+    stored = []
+    with mock.patch.object(sync, "fetch_all_matches", return_value=[api]), \
+         mock.patch.object(sync, "_fetch", return_value={"data": []}), \
+         mock.patch.object(sync, "write_json"), \
+         mock.patch.object(sync, "MATCH_ENDPOINTS", {"player_stats": "/players"}):
+        counts = sync.sync_matches(client, conn, "champions_league", 2, "2026_27", False, None, stored_matches=stored)
+    assert counts["payloads"] == 1
+    assert stored == ["Arsenal 2 - 1 Inter"]
+    assert conn.execute("SELECT COUNT(*) FROM external_match_payloads WHERE kind = 'player_stats'").fetchone()[0] == 1
+
+
+def _uefa_sync_patches(conn):
+    from unittest import mock
+
+    from src.ingest import sync_competition_data
+
+    return [
+        mock.patch("src.db.database.init_db"),
+        mock.patch("src.db.database.get_db", return_value=conn),
+        mock.patch.object(sync_competition_data, "sync_competition_season", return_value=4),
+    ]
+
+
+def test_uefa_sync_without_a_key_says_player_stats_were_not_updated():
+    from contextlib import ExitStack
+    from unittest import mock
+
+    from src.ingest import sync_competition, sync_thestatsapi_competition as sync
+
+    conn = _squad_db()
+    conn.execute("INSERT INTO matches VALUES (2, 2, '2026_27', 4, '2026-11-04', 'Wed', 1, 'Lille', 1, 2, 'Roma', 1, 'COMPLETED')")
+    with ExitStack() as stack:
+        for patch in _uefa_sync_patches(conn):
+            stack.enter_context(patch)
+        fetch = stack.enter_context(mock.patch.object(sync, "sync_matches"))
+        result = sync_competition.sync_uefa_cup("champions_league", "2026_27", "")
+    fetch.assert_not_called()
+    assert result["matches"] == ["4 maç güncellendi"]
+    assert result["warnings"] == [sync_competition.NO_KEY_WARNING]
+
+
+def test_uefa_sync_refreshes_club_totals_after_new_match_data():
+    from contextlib import ExitStack
+    from unittest import mock
+
+    from src.ingest import sync_competition, sync_thestatsapi_competition as sync
+
+    conn = _squad_db()
+    conn.execute("INSERT INTO matches VALUES (2, 2, '2026_27', 4, '2026-11-04', 'Wed', 1, 'Lille', 1, 2, 'Roma', 1, 'COMPLETED')")
+
+    def fake_sync_matches(*args, stored_matches=None, **kwargs):
+        stored_matches.append("Lille 1 - 1 Roma")
+        return {"payloads": 6}
+
+    with ExitStack() as stack:
+        for patch in _uefa_sync_patches(conn):
+            stack.enter_context(patch)
+        stack.enter_context(mock.patch.object(sync, "PacedClient"))
+        stack.enter_context(mock.patch.object(sync, "sync_matches", side_effect=fake_sync_matches))
+        stack.enter_context(mock.patch.object(sync, "provider_season", return_value={"id": "s1"}))
+        level = stack.enter_context(mock.patch.object(sync, "sync_competition_level", return_value={}))
+        result = sync_competition.sync_uefa_cup("champions_league", "2026_27", "key")
+    assert level.call_args.kwargs["refresh_team_stats"] is True
+    assert result["matches"] == ["4 maç güncellendi", "Lille 1 - 1 Roma"]
+    # match 2 is played but the (mocked) fetch stored nothing for it, so the run says so instead of looking complete
+    assert result["warnings"] == ["1 oynanmış maçın oyuncu istatistikleri sağlayıcıda henüz yok; birkaç saat sonra tekrar deneyin."]
+
+
+def test_played_matches_without_player_stats_are_counted():
+    from src.ingest.sync_competition import played_matches_without_player_stats
+
+    conn = _squad_db()
+    assert played_matches_without_player_stats(conn, 2, "2026_27") == 0
+    conn.execute("INSERT INTO matches VALUES (2, 2, '2026_27', 4, '2026-11-04', 'Wed', 1, 'Lille', 1, 2, 'Roma', 1, 'COMPLETED')")
+    conn.execute("INSERT INTO matches VALUES (3, 2, '2026_27', 6, '2026-12-09', 'Wed', 1, 'Lille', NULL, 2, 'Roma', NULL, 'UPCOMING')")
+    assert played_matches_without_player_stats(conn, 2, "2026_27") == 1

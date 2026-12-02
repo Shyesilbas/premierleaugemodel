@@ -18,3 +18,21 @@ export function kickoffSortKey(label) {
   if (month === -1) return 0;
   return new Date(Number(match[3]), month, Number(match[1]), Number(match[4] || 0), Number(match[5] || 0)).getTime();
 }
+
+const EN_MONTHS = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11 };
+
+/** Feed day labels such as "Thu 10 Dec 2026" become "10 Aralık 2026 Perşembe"; anything else is returned as is. */
+export function formatDayLabel(label) {
+  const match = /^(?:[A-Za-z]{3}\s+)?(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})$/.exec(String(label || '').trim());
+  if (!match || EN_MONTHS[match[2]] === undefined) return label || '';
+  const date = new Date(Number(match[3]), EN_MONTHS[match[2]], Number(match[1]));
+  return date.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long' });
+}
+
+/** ISO dates ("2026-12-01") become short Turkish dates ("1 Ara 2026"). */
+export function formatIsoDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value || ''));
+  if (!match) return value || '';
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  return date.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' });
+}

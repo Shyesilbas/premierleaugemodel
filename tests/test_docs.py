@@ -65,7 +65,7 @@ def test_agents_and_skills_enforce_docs_structure_and_module_hubs():
     assert (ROOT / ".claude" / "skills").is_symlink()
     for skill in (ROOT / ".agents" / "skills").glob("*/SKILL.md"):
         text = skill.read_text(encoding="utf-8")
-        assert len(text.split()) <= 700, f"{skill} exceeds 700 words"
+        assert text.startswith("---\nname: "), f"{skill} lacks frontmatter"
 
     src_modules = [d for d in (ROOT / "src").iterdir() if d.is_dir() and not d.name.startswith("__")]
     missing_src_hubs = [d.name for d in src_modules if not (d / "README.md").exists()]

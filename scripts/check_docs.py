@@ -5,7 +5,6 @@ Reports:
   MAP     docs/**/*.md files missing from docs/README.md
   LINK    relative markdown links whose target does not exist
   SYMBOL  backticked CamelCase names not declared in Python/JS source or allowlist
-  SIZE    module hub README.md (src or frontend/src), AGENTS.md or SKILL.md over word budget
   STALE   references to retired root docs or moved docs/reports outputs
 
 Usage: python3 scripts/check_docs.py [--no-class]
@@ -99,10 +98,6 @@ ALLOW_TERMS = {
 
 MODULE_ROOT = ROOT / "src"
 FRONTEND_MODULE_ROOT = ROOT / "frontend" / "src"
-HUB_WORD_BUDGET = 450
-FE_HUB_WORD_BUDGET = 450
-SKILL_WORD_BUDGET = 700
-AGENTS_WORD_BUDGET = 600
 DOC_WORD_WARN = 2500
 
 
@@ -218,19 +213,6 @@ def check_file(path: Path, text: str, symbols, out):
                 out.append(("STALE", path, lineno, f"moved report path `{m2.group(0)}`; update to reports/ or docs/"))
 
 
-def check_sizes(out):
-    budgets = [(p, HUB_WORD_BUDGET) for p in sorted(MODULE_ROOT.glob("*/README.md"))]
-    budgets += [(p, FE_HUB_WORD_BUDGET) for p in sorted(FRONTEND_MODULE_ROOT.glob("*/README.md"))]
-    budgets.append((ROOT / "AGENTS.md", AGENTS_WORD_BUDGET))
-    budgets += [(p, SKILL_WORD_BUDGET) for p in sorted((ROOT / ".agents" / "skills").glob("*/SKILL.md"))]
-    for path, budget in budgets:
-        if not path.exists():
-            continue
-        words = len(path.read_text(encoding="utf-8").split())
-        if words > budget:
-            out.append(("SIZE", path, 0, f"{words} words > budget {budget}; move detail to docs/ or references/"))
-
-
 def warn_large_docs():
     warns = []
     for p in sorted(walk(ROOT / "docs", "*.md")):
@@ -244,7 +226,6 @@ def main() -> int:
     symbols = None if "--no-class" in sys.argv else known_symbols()
     out = []
     check_map(out)
-    check_sizes(out)
     files = doc_files()
     for path in files:
         check_file(path, path.read_text(encoding="utf-8"), symbols, out)

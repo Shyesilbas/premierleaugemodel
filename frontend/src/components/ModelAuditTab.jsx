@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronDown, ClipboardList, Info, RotateCw, SearchX } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ClipboardList, HelpCircle, RotateCw } from 'lucide-react';
 import { useCompetition } from '../context/competitionState';
 import { getModelAudit } from '../services/auditService';
 import { formatSeasonLabel } from '../utils/dateFormatters';
@@ -14,7 +14,8 @@ import Skeleton from './common/Skeleton';
 import AuditBacktestCalibration from './model-audit/AuditBacktestCalibration';
 import AuditBaselinesSection from './model-audit/AuditBaselinesSection';
 import AuditChartsSection from './model-audit/AuditChartsSection';
-import AuditMatchCard from './model-audit/AuditMatchCard';
+import AuditPredictionsTable from './model-audit/AuditPredictionsTable';
+import KpiCard from './common/KpiCard';
 import { SegmentedControl, Tabs } from './common/Tabs';
 
 const SEASON_OPTIONS = [
@@ -26,9 +27,10 @@ const SEASON_OPTIONS = [
 ];
 
 const SUB_TABS = [
-  { id: 'predictions', label: 'Haftalık Tahminler' },
-  { id: 'baselines', label: 'Sürüm ve Baseline' },
-  { id: 'calibration', label: 'Kalibrasyon ve Trend' },
+  { id: 'predictions', label: 'Haftalık tahminler' },
+  { id: 'baselines', label: 'Sürüm ve baseline' },
+  { id: 'calibration', label: 'Kalibrasyon ve trend' },
+  { id: 'highlights', label: 'Öne çıkanlar' },
 ];
 
 const pickCurrentGameweek = (gameweeks = []) => {
@@ -38,19 +40,6 @@ const pickCurrentGameweek = (gameweeks = []) => {
 };
 
 const fmt = (value, prefix = '') => (value === null || value === undefined ? '-' : `${prefix}${value}`);
-
-function KpiCard({ label, value, meta, badge }) {
-  return (
-    <Card padding="sm" className="flex flex-col justify-between gap-1.5 min-w-0">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-text-secondary truncate">{label}</span>
-        {badge}
-      </div>
-      <div className="text-2xl font-semibold text-text-primary tabular-nums">{value}</div>
-      {meta && <span className="text-xs text-text-tertiary tabular-nums">{meta}</span>}
-    </Card>
-  );
-}
 
 function AuditSkeleton() {
   return (
@@ -70,7 +59,7 @@ function AuditSkeleton() {
 }
 
 export default function ModelAuditTab({ selectedSeason = '2026_27', onSelectMatch }) {
-  const { competitionKey, hasRichData } = useCompetition();
+  const { competitionKey } = useCompetition();
   const [seasonOverride, setSeasonOverride] = useState({ prop: selectedSeason, value: selectedSeason });
   const [auditResult, setAuditResult] = useState(null);
   const [activeSubTab, setActiveSubTab] = useState('predictions');
@@ -127,7 +116,8 @@ export default function ModelAuditTab({ selectedSeason = '2026_27', onSelectMatc
   if (error) {
     return (
       <InlineError
-        message="Model takibi verisi yüklenemedi. Bağlantıyı kontrol edip tekrar deneyin."
+        title="Model takibi yüklenemedi"
+        message="Bağlantıyı kontrol edip tekrar deneyin."
         onRetry={() => triggerReload(false)}
       />
     );
@@ -160,218 +150,200 @@ export default function ModelAuditTab({ selectedSeason = '2026_27', onSelectMatc
     : matches.filter((m) => Number(m.gameweek) === Number(selectedGw));
 
   let filteredMatches = gwMatches;
-  if (marketFilter === 'prospective') {
-    filteredMatches = filteredMatches.filter((m) => m.evaluation_type === 'prospective');
-  } else if (marketFilter === 'backfill') {
-    filteredMatches = filteredMatches.filter((m) => m.evaluation_type === 'in_sample_backfill');
-  } else if (marketFilter === 'value_edge_5') {
-    filteredMatches = filteredMatches.filter((m) => m.is_value_bet || (m.edge_pct && m.edge_pct >= 5.0));
-  } else if (marketFilter === 'high_conf') {
-    filteredMatches = filteredMatches.filter((m) => m.confidence_tier === 'high');
-  } else if (marketFilter === '1x2_hits') {
-    filteredMatches = filteredMatches.filter((m) => m.hit_1x2 === true);
+  if (marketFilter === '1x2_hits') {
+    filteredMatches = gwMatches.filter((m) => m.hit_1x2 === true);
   } else if (marketFilter === '1x2_misses') {
-    filteredMatches = filteredMatches.filter((m) => m.hit_1x2 === false);
+    filteredMatches = gwMatches.filter((m) => m.hit_1x2 === false);
   } else if (marketFilter === 'upcoming') {
-    filteredMatches = filteredMatches.filter((m) => m.is_played === false);
+    filteredMatches = gwMatches.filter((m) => m.is_played === false);
   }
 
-  const playedInGw = gwMatches.filter((m) => m.is_played !== false).length;
-  const prospectiveInGw = gwMatches.filter((m) => m.evaluation_type === 'prospective').length;
-  const currentGwSummary = selectedGw === 'all'
-    ? null
-    : gameweeks.find((g) => Number(g.gameweek) === Number(selectedGw));
+  const gwHits = gwMatches.filter((m) => m.hit_1x2 === true).length;
+  const gwGraded = gwMatches.filter((m) => m.hit_1x2 === true || m.hit_1x2 === false).length;
+  const gwUpcoming = gwMatches.filter((m) => m.is_played === false).length;
 
   const homeDiffPp = overall.hit_rate_1x2_pct != null && overall.home_baseline_accuracy != null
     ? Number((overall.hit_rate_1x2_pct - overall.home_baseline_accuracy).toFixed(1))
     : null;
 
-  const filters = [
-    { id: 'all', label: 'Tümü', count: gwMatches.length },
-    ...(prospectiveInGw > 0 ? [{ id: 'prospective', label: 'Canlı kayıt', count: prospectiveInGw }] : []),
-    { id: 'high_conf', label: 'Net favoriler' },
-    ...(hasRichData ? [{ id: 'value_edge_5', label: 'Değerli oran' }] : []),
-    { id: 'upcoming', label: 'Oynanmamış', count: gwMatches.length - playedInGw },
-    { id: '1x2_hits', label: 'Tuttu' },
-    { id: '1x2_misses', label: 'Yanıldı' },
-    { id: 'backfill', label: 'Geriye dönük' },
-  ];
+  // Best and worst weeks: at least 3 graded matches, 5 each (show a few, not one).
+  const gradedWeeks = gameweeks.filter((g) => g.matches_count >= 3 && g.hit_rate_1x2_pct != null);
+  const bestWeeks = [...gradedWeeks].sort((a, b) => b.hit_rate_1x2_pct - a.hit_rate_1x2_pct || b.matches_count - a.matches_count).slice(0, 5);
+  const worstWeeks = [...gradedWeeks].sort((a, b) => a.hit_rate_1x2_pct - b.hit_rate_1x2_pct || b.matches_count - a.matches_count).slice(0, 5);
+
+  const gwIndex = gameweeks.findIndex((g) => String(g.gameweek) === String(selectedGw));
+  const setGw = (value) => {
+    setGwOverride({ key: requestKey, value: String(value) });
+    setMarketFilter('all');
+  };
+  const goToWeek = (gw) => {
+    setGw(gw);
+    setActiveSubTab('predictions');
+  };
 
   return (
-    <div className="space-y-6 pb-12">
-      {/* Header + Controls */}
-      <div className="space-y-2">
-        <PageHeader
-          title="Model takibi"
-          badge={
-            <Badge variant={isLive ? 'success' : 'neutral'} dot={isLive}>
-              {isLive ? 'Canlı izleme (kilitli sezon)' : 'Tarihsel denetim'}
-            </Badge>
-          }
-          subtitle="Maç öncesi dondurulan tahminlerin gerçek sonuçlar, saf Elo referansı ve kapanış oranlarıyla sızıntısız doğrulama günlüğü."
-          actions={
-            <>
-              <div className="w-44">
-                <Select
-                  id="audit-season"
-                  aria-label="Sezon"
-                  value={auditSeason}
-                  onChange={handleSeasonChange}
-                  options={SEASON_OPTIONS}
-                />
-              </div>
-              <Button
-                variant="secondary"
-                size="md"
-                isLoading={refreshing}
-                leftIcon={<RotateCw className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />}
-                onClick={() => triggerReload(true)}
-              >
-                {refreshing ? 'Hesaplanıyor' : 'Yenile'}
-              </Button>
-            </>
-          }
-        />
-        <button
-          type="button"
-          onClick={() => setShowGuide((prev) => !prev)}
-          aria-expanded={showGuide}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-sm text-sm font-medium text-text-link transition-colors hover:text-text-linkHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
-        >
-          <Info className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-          Bu sayfa nasıl çalışır?
-          <ChevronDown className={`h-4 w-4 transition-transform duration-150 ${showGuide ? 'rotate-180' : ''}`} strokeWidth={1.5} aria-hidden="true" />
-        </button>
-      </div>
+    <div className="space-y-5 pb-12">
+      <PageHeader
+        title="Model takibi"
+        badge={
+          <Badge variant={isLive ? 'success' : 'neutral'} dot={isLive}>
+            {isLive ? 'Canlı izleme' : 'Tarihsel denetim'}
+          </Badge>
+        }
+        subtitle={`${formatSeasonLabel(auditSeason, '/')} sezonu: maç öncesi dondurulan tahminler ve gerçekleşen sonuçlar.`}
+        actions={
+          <>
+            <Select
+              id="audit-season"
+              aria-label="Sezon"
+              containerClassName="w-44"
+              value={auditSeason}
+              onChange={handleSeasonChange}
+              options={SEASON_OPTIONS}
+            />
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-expanded={showGuide}
+              leftIcon={<HelpCircle className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />}
+              onClick={() => setShowGuide((prev) => !prev)}
+            >
+              Nasıl çalışır?
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              isLoading={refreshing}
+              leftIcon={<RotateCw className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />}
+              onClick={() => triggerReload(true)}
+              title="Denetimi sunucuda yeniden hesapla"
+            >
+              {refreshing ? 'Hesaplanıyor' : 'Yenile'}
+            </Button>
+          </>
+        }
+      />
 
-      {/* Expandable 3-column Methodology Guide */}
       {showGuide && (
         <Card padding="md" className="animate-fade-in">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3 text-xs leading-relaxed text-text-secondary">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <div>
-              <h3 className="font-semibold text-text-primary mb-1">1. Sızıntısız Canlı Kayıt</h3>
-              <p>
-                Maç başlamadan önce üretilen 1X2 ve gol olasılıkları tek yönlü günlüğe (1x2_forecast_log.jsonl) artifact SHA256 kimliğiyle yazılır; sonradan geriye dönük tahminlerden ayrı tutulur.
+              <h3 className="text-sm font-semibold text-text-primary">Sızıntısız canlı kayıt</h3>
+              <p className="mt-1 text-sm text-text-secondary">
+                Maç başlamadan önce üretilen 1X2 ve gol olasılıkları tek yönlü günlüğe artifact kimliğiyle yazılır; geriye dönük hesaplananlar ayrı gösterilir.
               </p>
             </div>
             <div>
-              <h3 className="font-semibold text-text-primary mb-1">2. Taban ve Piyasa Testi</h3>
-              <p>
-                Yalnızca isabet yüzdesi yanıltıcıdır. Aktif model; Taban Oran, Saf Elo Referansı ve Bet365/Pinnacle kapanış olasılıklarına karşı Log Loss, Brier ve RPS ile %95 bootstrap aralığında sınanır.
+              <h3 className="text-sm font-semibold text-text-primary">Taban ve piyasa testi</h3>
+              <p className="mt-1 text-sm text-text-secondary">
+                İsabet yüzdesi tek başına yanıltıcıdır. Model; ev sahibi tabanı, saf Elo ve kapanış oranlarına karşı Log Loss, Brier ve RPS ile sınanır.
               </p>
             </div>
             <div>
-              <h3 className="font-semibold text-text-primary mb-1">3. Kalibrasyon ve Walk-Forward</h3>
-              <p>
-                Güven bantlarının (%40-%70+) gerçekleşme uyumu hem canlı sezonda hem 2023-2026 dış test sezonlarında takip edilir; 2026/27 verisi hiçbir eğitim/ayar kararına sokulmaz.
+              <h3 className="text-sm font-semibold text-text-primary">Kalibrasyon</h3>
+              <p className="mt-1 text-sm text-text-secondary">
+                Güven bantlarının gerçekleşme uyumu canlı sezonda ve 2023-2026 dış test sezonlarında izlenir; 2026/27 hiçbir eğitim kararına girmez.
               </p>
             </div>
           </div>
         </Card>
       )}
 
-      {/* 4-Card Season KPI Strip */}
       <section aria-label="Model takip özeti" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCard
-          label="1X2 Doğruluğu"
+          label="1X2 doğruluğu"
           value={fmt(overall.hit_rate_1x2_pct, '%')}
-          meta={`${overall.hits_1x2 ?? 0}/${overall.total_audited_matches ?? 0} maç · 2.5 Üst %${overall.hit_rate_over_25_pct ?? 0}`}
+          tone={overall.hit_rate_1x2_pct == null ? 'default' : homeDiffPp != null && homeDiffPp < 0 ? 'negative' : 'positive'}
+          meta={`${overall.hits_1x2 ?? 0} / ${overall.total_audited_matches ?? 0} doğru · 2.5 üst %${overall.hit_rate_over_25_pct ?? '-'}`}
         />
-
         <KpiCard
-          label="Model Farkı vs Ev Sahibi"
+          label="Ev sahibi tabanına fark"
           value={homeDiffPp != null ? `${homeDiffPp > 0 ? '+' : ''}${homeDiffPp} yp` : '-'}
-          meta={`Ev sahibi kazanma: %${overall.home_baseline_accuracy ?? '-'} · Net fav: %${overall.high_confidence_hit_rate ?? '-'}`}
-          badge={homeDiffPp != null && (
-            <Badge variant={homeDiffPp >= 0 ? 'success' : 'error'} size="sm">
-              {homeDiffPp >= 0 ? 'Üzerinde' : 'Altında'}
-            </Badge>
-          )}
+          tone={homeDiffPp == null ? 'default' : homeDiffPp >= 0 ? 'positive' : 'negative'}
+          meta={`Ev sahibi kazanma %${overall.home_baseline_accuracy ?? '-'} · net favori %${overall.high_confidence_hit_rate ?? '-'}`}
+          title="Model doğruluğu eksi her maçta ev sahibini seçen tabanın doğruluğu (yüzde puan)"
         />
-
         <KpiCard
-          label="Kayıt Kapsamı"
-          value={`${overall.total_audited_matches ?? 0} maç`}
+          label="Kayıtlı maç"
+          value={`${overall.total_audited_matches ?? 0}`}
           meta={`${overall.prospective_matches_count ?? 0} canlı · ${overall.in_sample_backfill_matches_count ?? 0} geriye dönük · ${overall.upcoming_predicted_matches ?? 0} bekleyen`}
         />
-
         <KpiCard
-          label="Olasılık Kalitesi"
-          value={overall.log_loss != null ? Number(overall.log_loss).toFixed(4) : '-'}
-          meta={`Log Loss · Brier ${overall.brier ?? '-'} · RPS ${overall.rps ?? '-'}`}
+          label="Olasılık kalitesi (Brier)"
+          value={overall.brier != null ? Number(overall.brier).toFixed(3) : '-'}
+          meta={`Log loss ${overall.log_loss != null ? Number(overall.log_loss).toFixed(3) : '-'} · RPS ${overall.rps ?? '-'}`}
+          title="Düşük değer daha iyidir"
         />
       </section>
 
-      {/* 3 Sub-Tabs matching PaperTrading structure */}
-      <div className="flex flex-col gap-3 border-b border-border-light sm:flex-row sm:items-end sm:justify-between">
-        <Tabs
-          items={SUB_TABS.map((tab) => ({ id: tab.id, label: tab.label }))}
-          activeKey={activeSubTab}
-          onChange={setActiveSubTab}
-          ariaLabel="Model takip sekmeleri"
-          bordered={false}
-        />
+      <Tabs
+        items={SUB_TABS}
+        activeKey={activeSubTab}
+        onChange={setActiveSubTab}
+        ariaLabel="Model takip bölümleri"
+      />
 
-        {activeSubTab === 'predictions' && (
-          <div className="w-full pb-2 sm:w-56">
-            <Select
-              id="audit-gw"
-              aria-label="Hafta seç"
-              value={String(selectedGw)}
-              onChange={(e) => setGwOverride({ key: requestKey, value: e.target.value })}
-              options={[
-                { value: 'all', label: `Tüm sezon (${matches.length})` },
-                ...gameweeks.map((g) => ({
-                  value: String(g.gameweek),
-                  label: `Hafta ${g.gameweek}${g.hit_rate_1x2_pct != null ? ` · %${g.hit_rate_1x2_pct}` : ` · ${g.upcoming_count} bekliyor`}`,
-                })),
+      {activeSubTab === 'predictions' && (
+        <section className="space-y-3" aria-label="Haftalık tahminler">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-0.5">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label="Önceki hafta"
+                  disabled={selectedGw === 'all' || gwIndex <= 0}
+                  onClick={() => setGw(gameweeks[gwIndex - 1].gameweek)}
+                  leftIcon={<ChevronLeft size={16} strokeWidth={1.5} aria-hidden="true" />}
+                />
+                <Select
+                  id="audit-gw"
+                  aria-label="Hafta seç"
+                  containerClassName="w-44"
+                  value={String(selectedGw)}
+                  onChange={(e) => setGw(e.target.value)}
+                  options={[
+                    { value: 'all', label: `Tüm sezon (${matches.length})` },
+                    ...gameweeks.map((g) => ({ value: String(g.gameweek), label: `Hafta ${g.gameweek}` })),
+                  ]}
+                />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label="Sonraki hafta"
+                  disabled={selectedGw === 'all' || gwIndex === -1 || gwIndex >= gameweeks.length - 1}
+                  onClick={() => setGw(gameweeks[gwIndex + 1].gameweek)}
+                  leftIcon={<ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" />}
+                />
+              </div>
+              {gwGraded > 0 && (
+                <Badge variant={gwHits / gwGraded >= 0.5 ? 'success' : 'error'} className="tabular-nums">
+                  {gwHits}/{gwGraded} doğru · %{Math.round((gwHits / gwGraded) * 100)}
+                </Badge>
+              )}
+            </div>
+
+            <SegmentedControl
+              ariaLabel="Sonuç filtresi"
+              value={marketFilter}
+              onChange={setMarketFilter}
+              items={[
+                { id: 'all', label: 'Tümü', count: gwMatches.length },
+                { id: '1x2_hits', label: 'Tuttu', count: gwHits },
+                { id: '1x2_misses', label: 'Yanıldı', count: gwGraded - gwHits },
+                { id: 'upcoming', label: 'Bekleyen', count: gwUpcoming },
               ]}
             />
           </div>
-        )}
-      </div>
 
-      {/* Tab 1: Weekly Predictions & Scorecard List */}
-      {activeSubTab === 'predictions' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <SegmentedControl
-              ariaLabel="Maç filtresi"
-              value={marketFilter}
-              onChange={setMarketFilter}
-              items={filters.map((f) => ({ id: f.id, label: f.label, count: f.count }))}
-            />
-
-            {currentGwSummary && currentGwSummary.matches_count > 0 && (
-              <p className="text-xs text-text-secondary tabular-nums">
-                Hafta {currentGwSummary.gameweek}: 1X2 <strong className="text-text-primary">%{currentGwSummary.hit_rate_1x2_pct}</strong>
-                <span className="mx-1.5 text-text-muted">·</span>
-                2.5 Üst <strong className="text-text-primary">%{currentGwSummary.hit_rate_over_25_pct}</strong>
-                <span className="mx-1.5 text-text-muted">·</span>
-                Korner hatası <strong className="text-text-primary">±{currentGwSummary.corner_mae}</strong>
-              </p>
-            )}
-          </div>
-
-          <section aria-label="Maç denetimleri" className="flex flex-col gap-2">
-            {filteredMatches.length === 0 ? (
-              <EmptyState
-                icon={SearchX}
-                title="Eşleşen maç yok"
-                description="Seçilen filtrelere uygun maç yok."
-                actionLabel="Filtreyi temizle"
-                onAction={() => setMarketFilter('all')}
-              />
-            ) : (
-              filteredMatches.map((m) => (
-                <AuditMatchCard key={m.match_id} match={m} onSelectMatch={onSelectMatch} />
-              ))
-            )}
-          </section>
-        </div>
+          <AuditPredictionsTable
+            matches={filteredMatches}
+            onSelectMatch={onSelectMatch}
+            emptyText="Seçili filtreyle eşleşen maç yok."
+          />
+        </section>
       )}
 
-      {/* Tab 2: Versions & Baselines */}
       {activeSubTab === 'baselines' && (
         <AuditBaselinesSection
           benchmark={benchmark}
@@ -381,11 +353,51 @@ export default function ModelAuditTab({ selectedSeason = '2026_27', onSelectMatc
         />
       )}
 
-      {/* Tab 3: Calibration & Walk-Forward Trend */}
       {activeSubTab === 'calibration' && (
-        <div className="space-y-6">
+        <div className="space-y-4">
           <AuditChartsSection rollingAccuracy={rollingAccuracy} calibrationBands={calibrationBands} />
           <AuditBacktestCalibration backtestCalibration={backtestCalibration} />
+        </div>
+      )}
+
+      {activeSubTab === 'highlights' && (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {[
+            { key: 'best', title: 'En iyi haftalar', weeks: bestWeeks },
+            { key: 'worst', title: 'En kötü haftalar', weeks: worstWeeks },
+          ].map(({ key, title, weeks }) => (
+            <Card key={key} padding="none">
+              <h2 className="px-4 pb-2 pt-4 text-sm font-semibold text-text-primary">{title}</h2>
+              {weeks.length > 0 ? (
+                <ol className="divide-y divide-border-light">
+                  {weeks.map((g, idx) => (
+                    <li key={g.gameweek}>
+                      <button
+                        type="button"
+                        onClick={() => goToWeek(g.gameweek)}
+                        title="Haftanın tahminlerine git"
+                        className="flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left transition-colors duration-150 hover:bg-background-tertiary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-border-focus"
+                      >
+                        <span className="w-4 text-xs tabular-nums text-text-tertiary">{idx + 1}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-medium tabular-nums text-text-primary">Hafta {g.gameweek}</span>
+                          <span className="block text-xs tabular-nums text-text-tertiary">
+                            {Math.round((g.hit_rate_1x2_pct / 100) * g.matches_count)}/{g.matches_count} doğru · 2.5 üst %{g.hit_rate_over_25_pct ?? '-'}
+                          </span>
+                        </span>
+                        <span className={`text-base font-semibold tabular-nums ${key === 'best' ? 'text-status-success-text' : 'text-status-error-text'}`}>
+                          %{g.hit_rate_1x2_pct}
+                        </span>
+                        <ChevronRight size={16} strokeWidth={1.5} className="shrink-0 text-text-tertiary" aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="px-4 pb-4 text-sm text-text-tertiary">En az 3 maçı sonuçlanmış hafta yok.</p>
+              )}
+            </Card>
+          ))}
         </div>
       )}
     </div>

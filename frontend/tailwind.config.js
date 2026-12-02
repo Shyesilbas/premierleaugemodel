@@ -95,8 +95,8 @@ export default {
         tooltip: '1000',
       },
       aspectRatio: {
-        pitch: '3 / 4',
-        'pitch-wide': '4 / 3',
+        pitch: '68 / 105',
+        'pitch-wide': '105 / 68',
       },
       gridTemplateColumns: {
         versus: '1fr auto 1fr',

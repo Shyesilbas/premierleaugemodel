@@ -1,239 +1,259 @@
 import React, { useState } from 'react';
-import { LineChart, ScatterChart } from 'lucide-react';
 import { Card } from '../common/Card';
-import EmptyState from '../common/EmptyState';
+import { ChartPoint, ChartTooltip } from '../common/ChartTooltip';
+import { formatIsoDate } from '../../utils/dateFormatters';
 
-export default function AuditChartsSection({ rollingAccuracy = [], calibrationBands = [] }) {
-  const [hoverIdx, setHoverIdx] = useState(null);
+const pct = (v, digits = 0) => `%${Number(v).toFixed(digits)}`;
+const signed = v => `${v >= 0 ? '+' : ''}${v.toFixed(1)}`;
 
-  const chartW = 480;
-  const chartH = 180;
-  const padX = 36;
-  const padY = 20;
-  const innerW = chartW - padX * 2;
-  const innerH = chartH - padY * 2;
+/** Card with y ticks, a bordered plot, x ticks, legend and a one-line summary (nbaModelApp PaperCharts layout). */
+function ChartFrame({ title, description, summary, yTicks, xTicks, legend, children }) {
+  return (
+    <Card padding="md" className="space-y-3">
+      <div>
+        <h2 className="text-sm font-semibold text-text-primary">{title}</h2>
+        <p className="text-xs text-text-secondary">{description}</p>
+      </div>
+      <figure className="m-0" role="img" aria-label={`${title}. ${summary}`}>
+        <div className="flex gap-2">
+          <div className="flex h-44 w-8 flex-col justify-between text-right text-xs tabular-nums text-text-secondary" aria-hidden="true">
+            {yTicks.map(t => <span key={t}>{t}</span>)}
+          </div>
+          <div className="relative h-44 flex-1 border-b border-l border-border">{children}</div>
+        </div>
+        <div className="mt-1.5 flex justify-between pl-10 text-xs tabular-nums text-text-secondary" aria-hidden="true">
+          {xTicks.map(t => <span key={t}>{t}</span>)}
+        </div>
+      </figure>
+      {legend}
+      <p className="border-t border-border-light pt-2.5 text-xs tabular-nums text-text-secondary">{summary}</p>
+    </Card>
+  );
+}
 
-  const hasRolling = rollingAccuracy.length >= 2;
-  const activePoint = hasRolling
-    ? (hoverIdx != null && rollingAccuracy[hoverIdx] ? rollingAccuracy[hoverIdx] : rollingAccuracy[rollingAccuracy.length - 1])
-    : null;
+function Legend({ items }) {
+  return (
+    <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text-secondary">
+      {items.map(i => (
+        <li key={i.label} className="flex items-center gap-1.5">
+          <span className={`h-0.5 w-4 ${i.className}`} aria-hidden="true" />
+          {i.label}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
-  const toX = (i, len) => (len <= 1 ? padX + innerW / 2 : padX + (i / (len - 1)) * innerW);
-  const toY = (pct) => padY + innerH - (Math.max(0, Math.min(100, pct)) / 100) * innerH;
+function EmptyChart({ title, text }) {
+  return (
+    <Card padding="md" className="space-y-1">
+      <h2 className="text-sm font-semibold text-text-primary">{title}</h2>
+      <p className="text-xs text-text-secondary">{text}</p>
+    </Card>
+  );
+}
 
-  const modelPolyline = hasRolling
-    ? rollingAccuracy.map((p, i) => `${toX(i, rollingAccuracy.length).toFixed(1)},${toY(p.rolling_acc).toFixed(1)}`).join('  ')
-    : '';
-  const homePolyline = hasRolling
-    ? rollingAccuracy.map((p, i) => `${toX(i, rollingAccuracy.length).toFixed(1)},${toY(p.home_baseline_acc).toFixed(1)}`).join('  ')
-    : '';
+function TooltipRow({ dotClassName, label, value, strong = false }) {
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <dt className="flex items-center gap-1.5 text-text-secondary">
+        {dotClassName && <span className={`h-1.5 w-1.5 rounded-full ${dotClassName}`} aria-hidden="true" />}
+        {label}
+      </dt>
+      <dd className={strong ? 'font-semibold text-text-primary' : 'text-text-secondary'}>{value}</dd>
+    </div>
+  );
+}
 
-  const maxBandCount = Math.max(1, ...calibrationBands.map((b) => b.count || 0));
+const MIN_WINDOW = 10;
+
+function RollingAccuracyChart({ points: raw }) {
+  const [active, setActive] = useState(null);
+  const title = 'Kayan 1X2 doğruluk';
+  // Short early windows swing wildly; start once the window holds MIN_WINDOW matches.
+  // One point per gameweek (the window after its last match), so the line stays calm all season.
+  const eligible = raw.filter(p => (p.window_size ?? p.index) >= MIN_WINDOW);
+  const points = eligible.filter((p, i) => i === eligible.length - 1 || eligible[i + 1].gameweek !== p.gameweek);
+  if (points.length < 2) {
+    return <EmptyChart title={title} text={`Kayan grafik için en az iki haftada ${MIN_WINDOW} tamamlanmış maç gerekir.`} />;
+  }
+
+  const homeOf = p => p.rolling_home_baseline ?? p.home_baseline_acc;
+  const values = points.flatMap(p => [p.rolling_acc, homeOf(p)]);
+  const lo = Math.max(0, Math.floor((Math.min(...values) - 5) / 5) * 5);
+  const hi = Math.min(100, Math.max(Math.ceil((Math.max(...values) + 5) / 5) * 5, lo + 20));
+  const x = i => (i / (points.length - 1)) * 100;
+  const y = v => (1 - (v - lo) / (hi - lo)) * 100;
+  const line = key => points.map((p, i) => `${x(i).toFixed(2)},${y(key(p)).toFixed(2)}`).join(' ');
+  const last = points[points.length - 1];
+  const edge = last.rolling_acc - homeOf(last);
+  const windowSize = last.window_size ?? 20;
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      {/* Left: Rolling 1X2 Accuracy vs Home Baseline */}
-      <Card padding="md" className="space-y-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <LineChart className="h-4 w-4 text-text-secondary shrink-0" strokeWidth={1.5} aria-hidden="true" />
-            <div>
-              <h3 className="text-base font-semibold text-text-primary">Kayan 1X2 Doğruluk</h3>
-              <p className="text-xs text-text-secondary">
-                Son 20 maç kayan ortalama vs ev sahibi kazanma tabanı
-              </p>
-            </div>
-          </div>
-          {activePoint && (
-            <div className="text-right text-xs tabular-nums">
-              <span className="block font-semibold text-text-primary">
-                {activePoint.label} · Model %{activePoint.rolling_acc}
-              </span>
-              <span className="block text-text-tertiary">
-                Taban %{activePoint.home_baseline_acc}
-              </span>
-            </div>
-          )}
-        </div>
-
-        {!hasRolling ? (
-          <EmptyState icon={LineChart} title="Yeterli maç yok" description="Kayan grafik için en az 6 tamamlanmış maç gereklidir." />
-        ) : (
-          <>
-            <div>
-              <svg
-                viewBox={`0 0 ${chartW}  ${chartH}`}
-                className="h-44 w-full overflow-visible"
-                role="img"
-                aria-label="Kayan 1X2 doğruluk grafiği"
-              >
-                {[25, 50, 75].map((tick) => {
-                  const y = toY(tick);
-                  return (
-                    <g key={tick}>
-                      <line x1={padX} x2={chartW - padX} y1={y} y2={y} className="stroke-border" strokeWidth="1" />
-                      <text x={padX - 6} y={y + 3} textAnchor="end" className="fill-text-muted text-xs tabular-nums">
-                        {tick}%
-                      </text>
-                    </g>
-                  );
-                })}
-                <polyline
-                  fill="none"
-                  className="stroke-text-muted"
-                  strokeWidth="1.5"
-                  strokeDasharray="4 4"
-                  points={homePolyline}
-                />
-                <polyline
-                  fill="none"
-                  className="stroke-accent-teal"
-                  strokeWidth="2"
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
-                  points={modelPolyline}
-                />
-                {rollingAccuracy.map((p, idx) => {
-                  const cx = toX(idx, rollingAccuracy.length);
-                  const cy = toY(p.rolling_acc);
-                  const isActive = idx === (hoverIdx ?? rollingAccuracy.length - 1);
-                  return (
-                    <g key={p.index}>
-                      {isActive && (
-                        <circle
-                          cx={cx}
-                          cy={cy}
-                          r={4}
-                          className="fill-accent-teal stroke-background-primary"
-                          strokeWidth="1.5"
-                        />
-                      )}
-                      <circle
-                        cx={cx}
-                        cy={cy}
-                        r={10}
-                        fill="transparent"
-                        className="cursor-pointer"
-                        onMouseEnter={() => setHoverIdx(idx)}
-                      />
-                    </g>
-                  );
-                })}
-              </svg>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-text-secondary tabular-nums">
-              <span>İlk 5 maç sonrası başlayan kayan pencere (n={rollingAccuracy[rollingAccuracy.length - 1]?.index})</span>
-              <span>Genel kümülatif: %{rollingAccuracy[rollingAccuracy.length - 1]?.cumulative_acc}</span>
-            </div>
-          </>
-        )}
-      </Card>
-
-      {/* Right: Confidence Calibration Scatter + Bands Table */}
-      <Card padding="md" className="space-y-3">
-        <div className="flex items-center gap-2">
-          <ScatterChart className="h-4 w-4 text-text-secondary shrink-0" strokeWidth={1.5} aria-hidden="true" />
-          <div>
-            <h3 className="text-base font-semibold text-text-primary">Canlı Güven Kalibrasyonu</h3>
-            <p className="text-xs text-text-secondary">
-              Tahmin güven bandına göre gerçekleşen isabet yüzdesi (kesikli çizgi ideal y = x)
+    <ChartFrame
+      title={title}
+      description={`Son ${windowSize} maçın kayan ortalaması ve aynı penceredeki ev sahibi kazanma oranı.`}
+      summary={`Son nokta (${last.label}): model ${pct(last.rolling_acc, 1)}, ev sahibi tabanı ${pct(homeOf(last), 1)}, fark ${signed(edge)} puan. Sezon geneli ${pct(last.cumulative_acc, 1)}.`}
+      yTicks={[pct(hi), pct((hi + lo) / 2), pct(lo)]}
+      xTicks={[points[0].label, last.label]}
+      legend={<Legend items={[{ label: 'Model', className: 'bg-accent-teal' }, { label: 'Ev sahibi tabanı', className: 'bg-text-muted' }]} />}
+    >
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible" aria-hidden="true">
+        <line x1="0" x2="100" y1="50" y2="50" className="stroke-border-light" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+        <polyline points={line(homeOf)} fill="none" className="stroke-text-muted" strokeWidth="2" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
+        <polyline points={line(p => p.rolling_acc)} fill="none" className="stroke-accent-teal" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+      </svg>
+      {points.map((p, i) => (
+        <ChartPoint
+          key={p.match_id ?? p.index}
+          xPct={x(i)}
+          yPct={100 - y(p.rolling_acc)}
+          active={active === i}
+          emphasized={i === points.length - 1}
+          label={`${p.label}${p.home_name ? `, ${p.home_name} ${p.score ?? ''} ${p.away_name}` : ''}: model ${pct(p.rolling_acc, 1)}, ev sahibi ${pct(homeOf(p), 1)}`}
+          onActivate={() => setActive(i)}
+          onDeactivate={() => setActive(null)}
+        />
+      ))}
+      {active != null && points[active] && (() => {
+        const p = points[active];
+        const diff = p.rolling_acc - homeOf(p);
+        return (
+          <ChartTooltip xPct={x(active)} yPct={100 - y(p.rolling_acc)}>
+            <p className="text-xs tabular-nums text-text-tertiary">
+              Hafta {p.gameweek} sonu{p.match_date ? ` · ${formatIsoDate(p.match_date)}` : ''}
             </p>
-          </div>
-        </div>
+            {p.home_name && (
+              <p className="mt-0.5 text-sm text-text-primary">
+                <span className="text-text-tertiary">Son maç: </span>
+                <span className={`font-medium ${p.hit_1x2 ? 'text-status-success-text' : 'text-status-error-text'}`}>
+                  {p.home_name} <span className="tabular-nums">{p.score}</span> {p.away_name}
+                </span>
+              </p>
+            )}
+            <dl className="mt-1.5 space-y-1 text-sm tabular-nums">
+              <TooltipRow dotClassName="bg-accent-teal" label="Model" value={pct(p.rolling_acc, 1)} strong />
+              <TooltipRow dotClassName="bg-text-muted" label="Ev sahibi tabanı" value={pct(homeOf(p), 1)} />
+            </dl>
+            <p className="mt-1.5 flex justify-between gap-4 border-t border-border-light pt-1.5 text-xs tabular-nums">
+              <span className={diff >= 0 ? 'font-medium text-status-success-text' : 'font-medium text-status-error-text'}>
+                {signed(diff)} puan
+              </span>
+              <span className="text-text-tertiary">
+                {Math.round(((p.window_size ?? windowSize) * p.rolling_acc) / 100)}/{p.window_size ?? windowSize} doğru
+              </span>
+            </p>
+          </ChartTooltip>
+        );
+      })()}
+    </ChartFrame>
+  );
+}
 
-        {calibrationBands.length === 0 ? (
-          <EmptyState icon={ScatterChart} title="Tamamlanmış maç yok" description="Kalibrasyon bantları için tamamlanmış maç yok." />
-        ) : (
-          <>
-            <div>
-              <svg
-                viewBox={`0 0 ${chartW}  ${chartH}`}
-                className="h-44 w-full overflow-visible"
-                role="img"
-                aria-label="Güven bandı kalibrasyon grafiği"
-              >
-                {[30, 50, 70, 90].map((tick) => {
-                  const y = toY(tick);
-                  const x = padX + (tick / 100) * innerW;
-                  return (
-                    <g key={tick}>
-                      <line x1={padX} x2={chartW - padX} y1={y} y2={y} className="stroke-border" strokeWidth="1" />
-                      <text x={padX - 6} y={y + 3} textAnchor="end" className="fill-text-muted text-xs">
-                        {tick}%
-                      </text>
-                      <text x={x} y={chartH - 3} textAnchor="middle" className="fill-text-muted text-xs">
-                        {tick}%
-                      </text>
-                    </g>
-                  );
-                })}
-                <line
-                  x1={padX + 0.25 * innerW}
-                  y1={toY(25)}
-                  x2={padX + 0.95 * innerW}
-                  y2={toY(95)}
-                  className="stroke-text-muted"
-                  strokeWidth="1"
-                  strokeDasharray="4 4"
-                />
-                <polyline
-                  fill="none"
-                  className="stroke-accent-teal"
-                  strokeWidth="1.75"
-                  points={calibrationBands
-                    .map((b) => `${(padX + (b.avg_confidence / 100) * innerW).toFixed(1)},${toY(b.actual_accuracy).toFixed(1)}`)
-                    .join('  ')}
-                />
-                {calibrationBands.map((b) => {
-                  const cx = padX + (b.avg_confidence / 100) * innerW;
-                  const cy = toY(b.actual_accuracy);
-                  const r = 4 + ((b.count || 0) / maxBandCount) * 4;
-                  const gap = Math.abs(b.actual_accuracy - b.avg_confidence);
-                  return (
-                    <g key={b.label}>
-                      <circle
-                        cx={cx}
-                        cy={cy}
-                        r={r}
-                        className={`${gap <= 6 ? 'fill-status-success' : 'fill-accent-teal'} stroke-background-primary`}
-                        strokeWidth="1.5"
-                      />
-                    </g>
-                  );
-                })}
-              </svg>
-            </div>
+function CalibrationChart({ bands }) {
+  const [active, setActive] = useState(null);
+  const title = 'Canlı güven kalibrasyonu';
+  const usable = bands.filter(b => (b.count || 0) > 0);
+  if (usable.length === 0) {
+    return <EmptyChart title={title} text="Kalibrasyon bantları için tamamlanmış maç yok." />;
+  }
 
-            <div className="overflow-x-auto rounded border border-border-light">
-              <table className="w-full border-collapse text-left text-xs">
-                <thead>
-                  <tr className="border-b border-border-light bg-background-secondary text-text-secondary">
-                    <th scope="col" className="py-1.5 pl-3 pr-2 font-medium">Güven Bandı</th>
-                    <th scope="col" className="py-1.5 px-2 font-medium text-right">Maç</th>
-                    <th scope="col" className="py-1.5 px-2 font-medium text-right">Ort. Güven</th>
-                    <th scope="col" className="py-1.5 pl-2 pr-3 font-medium text-right">Gerçek İsabet</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border-light">
-                  {calibrationBands.map((b) => {
-                    const diff = b.actual_accuracy - b.avg_confidence;
-                    return (
-                      <tr key={b.label}>
-                        <td className="py-1.5 pl-3 pr-2 font-medium text-text-primary">{b.label}</td>
-                        <td className="py-1.5 px-2 text-right tabular-nums text-text-secondary">{b.count}</td>
-                        <td className="py-1.5 px-2 text-right tabular-nums text-text-secondary">%{b.avg_confidence.toFixed(1)}</td>
-                        <td className={`py-1.5 pl-2 pr-3 text-right tabular-nums font-medium ${Math.abs(diff) <= 5 ? 'text-status-success-text' : 'text-text-primary'}`}>
-                          %{b.actual_accuracy.toFixed(1)}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
-      </Card>
+  const total = usable.reduce((n, b) => n + b.count, 0);
+  const gap = usable.reduce((n, b) => n + Math.abs(b.actual_accuracy - b.avg_confidence) * b.count, 0) / total;
+  const lo = 20;
+  const hi = 100;
+  const pos = v => ((Math.min(Math.max(v, lo), hi) - lo) / (hi - lo)) * 100;
+
+  return (
+    <ChartFrame
+      title={title}
+      description="Modelin verdiği güven ile gerçekleşen isabet; kesikli çizgi kusursuz kalibrasyon."
+      summary={`${usable.length} bant, ${total} maç. Ağırlıklı ortalama sapma ${gap.toFixed(1)} puan.`}
+      yTicks={[pct(hi), pct((hi + lo) / 2), pct(lo)]}
+      xTicks={[pct(lo), pct((hi + lo) / 2), pct(hi)]}
+    >
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible" aria-hidden="true">
+        <line x1="0" y1="100" x2="100" y2="0" className="stroke-text-muted" strokeWidth="1" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
+      </svg>
+      {usable.map((b, i) => (
+        <ChartPoint
+          key={b.label}
+          xPct={pos(b.avg_confidence)}
+          yPct={pos(b.actual_accuracy)}
+          active={active === i}
+          label={`${b.label}: model ${pct(b.avg_confidence, 1)}, isabet ${pct(b.actual_accuracy, 1)}, ${b.count} maç`}
+          onActivate={() => setActive(i)}
+          onDeactivate={() => setActive(null)}
+        />
+      ))}
+      {active != null && usable[active] && (() => {
+        const b = usable[active];
+        const diff = b.actual_accuracy - b.avg_confidence;
+        const calibrated = Math.abs(diff) <= 5;
+        return (
+          <ChartTooltip xPct={pos(b.avg_confidence)} yPct={pos(b.actual_accuracy)}>
+            <p className="text-xs tabular-nums text-text-tertiary">Güven aralığı {b.label}</p>
+            <dl className="mt-1.5 space-y-1 text-sm tabular-nums">
+              <TooltipRow label="Modelin verdiği" value={pct(b.avg_confidence, 1)} />
+              <TooltipRow label="Gerçekleşen" value={pct(b.actual_accuracy, 1)} strong />
+            </dl>
+            <p className="mt-1.5 flex justify-between gap-4 border-t border-border-light pt-1.5 text-xs tabular-nums">
+              <span className={calibrated ? 'font-medium text-status-success-text' : 'font-medium text-status-warning-text'}>
+                {calibrated ? 'Kalibre' : diff > 0 ? `${diff.toFixed(1)} puan temkinli` : `${Math.abs(diff).toFixed(1)} puan iddialı`}
+              </span>
+              <span className="text-text-tertiary">{b.count} maç</span>
+            </p>
+          </ChartTooltip>
+        );
+      })()}
+    </ChartFrame>
+  );
+}
+
+function CalibrationTable({ bands }) {
+  if (bands.length === 0) return null;
+  return (
+    <Card padding="none" className="overflow-hidden">
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead className="border-b border-border-light bg-background-secondary text-xs text-text-tertiary">
+            <tr>
+              <th scope="col" className="px-4 py-2.5 font-medium">Güven bandı</th>
+              <th scope="col" className="px-4 py-2.5 text-right font-medium">Maç</th>
+              <th scope="col" className="px-4 py-2.5 text-right font-medium">Ort. güven</th>
+              <th scope="col" className="px-4 py-2.5 text-right font-medium">Gerçek isabet</th>
+              <th scope="col" className="px-4 py-2.5 text-right font-medium">Fark</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border-light tabular-nums">
+            {bands.map(b => {
+              const diff = b.actual_accuracy - b.avg_confidence;
+              const tone = Math.abs(diff) <= 5 ? 'text-status-success-text' : diff > 0 ? 'text-text-secondary' : 'text-status-error-text';
+              return (
+                <tr key={b.label}>
+                  <td className="px-4 py-2 font-medium text-text-primary">{b.label}</td>
+                  <td className="px-4 py-2 text-right text-text-secondary">{b.count}</td>
+                  <td className="px-4 py-2 text-right text-text-secondary">{pct(b.avg_confidence, 1)}</td>
+                  <td className="px-4 py-2 text-right font-medium text-text-primary">{pct(b.actual_accuracy, 1)}</td>
+                  <td className={`px-4 py-2 text-right font-medium ${tone}`}>{signed(diff)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
+export default function AuditChartsSection({ rollingAccuracy = [], calibrationBands = [] }) {
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <RollingAccuracyChart points={rollingAccuracy} />
+        <CalibrationChart bands={calibrationBands} />
+      </div>
+      <CalibrationTable bands={calibrationBands} />
     </div>
   );
 }
