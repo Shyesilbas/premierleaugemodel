@@ -1,25 +1,29 @@
 name: Prematch Forecast Snapshot
 
 on:
+  schedule:
+    # Weekly Tuesday 05:00 UTC: sync new PL results, retrain models if matches played, keep cache warm
+    - cron: "0 5 * * 2"
   workflow_dispatch:
     inputs:
       mode:
-        description: "Run mode: prematch (lineups + snapshot) or sync_and_score (weekly results + score)"
+        description: "Run mode: prematch (lineups + snapshot), sync_and_score, or weekly_retrain"
         type: choice
         default: "prematch"
         options:
           - "prematch"
           - "sync_and_score"
+          - "weekly_retrain"
       horizon_hours:
-        description: "Lookahead window in hours for upcoming kickoffs (e.g. 1.25 for 30-75m before kickoff)"
+        description: "Lookahead window in hours for upcoming kickoffs (e.g. 0.95 for 20-55m before kickoff)"
         type: string
-        default: "1.25"
+        default: "0.95"
       only_confirmed_lineups:
         description: "Save snapshot only when both official starting XIs are confirmed"
         type: boolean
         default: true
       force_sync:
-        description: "Force incremental 2026_27 season sync before snapshotting"
+        description: "Force incremental 2026_27 sync (and retrain in weekly_retrain mode)"
         type: boolean
         default: false
 
@@ -37,17 +41,33 @@ jobs:
       PL_COMP_SEASON_ID: "841"
       PL_SEASON: "2026_27"
     steps:
+      - name: Resolve run mode
+        id: ctx
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            echo "run_mode=weekly_retrain" >> "$GITHUB_OUTPUT"
+            echo "horizon_hours=0.95" >> "$GITHUB_OUTPUT"
+            echo "only_confirmed=true" >> "$GITHUB_OUTPUT"
+            echo "force_sync=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_mode=${{ inputs.mode }}" >> "$GITHUB_OUTPUT"
+            echo "horizon_hours=${{ inputs.horizon_hours }}" >> "$GITHUB_OUTPUT"
+            echo "only_confirmed=${{ inputs.only_confirmed_lineups }}" >> "$GITHUB_OUTPUT"
+            echo "force_sync=${{ inputs.force_sync }}" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Fast PulseLive kickoff check (zero-dependency)
         id: check_kickoffs
-        if: ${{ inputs.mode == 'prematch' && !inputs.force_sync }}
+        if: ${{ steps.ctx.outputs.run_mode == 'prematch' && steps.ctx.outputs.force_sync != 'true' }}
         shell: python3 {0}
         env:
-          HORIZON_HOURS: ${{ inputs.horizon_hours }}
+          HORIZON_HOURS: ${{ steps.ctx.outputs.horizon_hours }}
         run: |
           import json, os, urllib.request
           from datetime import datetime, timedelta, timezone
 
-          horizon_h = float(os.environ.get("HORIZON_HOURS", "1.25"))
+          horizon_h = float(os.environ.get("HORIZON_HOURS", "0.95"))
           season_id = os.environ.get("PL_COMP_SEASON_ID", "841")
           url = f"https://footballapi.pulselive.com/football/fixtures?comps=1&compSeasons={season_id}&pageSize=500&sort=asc"
           req = urllib.request.Request(
@@ -85,13 +105,13 @@ jobs:
               fh.write(f"has_upcoming={has_upcoming}\n")
 
       - name: Checkout repository
-        if: ${{ inputs.mode == 'sync_and_score' || inputs.force_sync || steps.check_kickoffs.outputs.has_upcoming == 'true' }}
+        if: ${{ steps.ctx.outputs.run_mode != 'prematch' || steps.ctx.outputs.force_sync == 'true' || steps.check_kickoffs.outputs.has_upcoming == 'true' }}
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
       - name: Set up Python 3.12
-        if: ${{ inputs.mode == 'sync_and_score' || inputs.force_sync || steps.check_kickoffs.outputs.has_upcoming == 'true' }}
+        if: ${{ steps.ctx.outputs.run_mode != 'prematch' || steps.ctx.outputs.force_sync == 'true' || steps.check_kickoffs.outputs.has_upcoming == 'true' }}
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -99,11 +119,11 @@ jobs:
           cache-dependency-path: requirements.txt
 
       - name: Install Python dependencies
-        if: ${{ inputs.mode == 'sync_and_score' || inputs.force_sync || steps.check_kickoffs.outputs.has_upcoming == 'true' }}
+        if: ${{ steps.ctx.outputs.run_mode != 'prematch' || steps.ctx.outputs.force_sync == 'true' || steps.check_kickoffs.outputs.has_upcoming == 'true' }}
         run: pip install -r requirements.txt
 
       - name: Restore Premier League data cache
-        if: ${{ inputs.mode == 'sync_and_score' || inputs.force_sync || steps.check_kickoffs.outputs.has_upcoming == 'true' }}
+        if: ${{ steps.ctx.outputs.run_mode != 'prematch' || steps.ctx.outputs.force_sync == 'true' || steps.check_kickoffs.outputs.has_upcoming == 'true' }}
         id: data_cache
         uses: actions/cache/restore@v4
         with:
@@ -123,10 +143,17 @@ jobs:
             pl-data-lake-
 
       - name: Bootstrap or incrementally sync Premier League data
-        if: ${{ inputs.mode == 'sync_and_score' || inputs.force_sync || steps.check_kickoffs.outputs.has_upcoming == 'true' }}
+        id: sync
+        if: ${{ steps.ctx.outputs.run_mode != 'prematch' || steps.ctx.outputs.force_sync == 'true' || steps.check_kickoffs.outputs.has_upcoming == 'true' }}
         run: |
           FEATURES_FILE="data/competitions/premier_league/processed/features_matches_all.parquet"
           FIXTURES_FILE="data/competitions/premier_league/raw/fixtures_2026_27.json"
+
+          count_played() {
+            python3 -c "import os, pandas as pd; p='$FEATURES_FILE'; print(int(pd.read_parquet(p, columns=['is_played'])['is_played'].sum()) if os.path.exists(p) else 0)"
+          }
+
+          BEFORE_PLAYED=$(count_played)
 
           if [ ! -f "$FEATURES_FILE" ]; then
             echo "Cold cache: bootstrapping 5 PL seasons (2022_23 - 2026_27)..."
@@ -135,29 +162,41 @@ jobs:
             python3 -m src.ingest.sync_season_data --season-name 2024_25 --season-id 719 --no-rebuild
             python3 -m src.ingest.sync_season_data --season-name 2025_26 --season-id 777 --no-rebuild
             python3 -m src.ingest.sync_season_data --season-name 2026_27 --season-id 841
-          elif [ "${{ inputs.mode }}" = "sync_and_score" ] || [ "${{ inputs.force_sync }}" = "true" ] || [ -z "$(find "$FIXTURES_FILE" -mmin -720 2>/dev/null)" ]; then
+          elif [ "${{ steps.ctx.outputs.run_mode }}" != "prematch" ] || [ "${{ steps.ctx.outputs.force_sync }}" = "true" ] || [ -z "$(find "$FIXTURES_FILE" -mmin -720 2>/dev/null)" ]; then
             echo "Refreshing 2026_27 season data..."
             python3 -m src.ingest.sync_season_data --season-name 2026_27 --season-id 841
           else
             echo "Data cache is fresh (<12h); skipping full season sync."
           fi
 
+          AFTER_PLAYED=$(count_played)
+          echo "Played PL matches: before=$BEFORE_PLAYED after=$AFTER_PLAYED"
+          if [ "$AFTER_PLAYED" -gt "$BEFORE_PLAYED" ]; then
+            echo "new_matches=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "new_matches=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Fetch official pre-match starting XIs and log forecast snapshot
-        if: ${{ inputs.mode == 'prematch' && (inputs.force_sync || steps.check_kickoffs.outputs.has_upcoming == 'true') }}
+        if: ${{ steps.ctx.outputs.run_mode == 'prematch' && (steps.ctx.outputs.force_sync == 'true' || steps.check_kickoffs.outputs.has_upcoming == 'true') }}
         run: |
-          python3 -m src.ingest.sync_prematch_lineups --season 2026_27 --hours-ahead "${{ inputs.horizon_hours }}"
+          python3 -m src.ingest.sync_prematch_lineups --season 2026_27 --hours-ahead "${{ steps.ctx.outputs.horizon_hours }}"
           EXTRA_FLAGS=""
-          if [ "${{ inputs.only_confirmed_lineups }}" = "true" ]; then
+          if [ "${{ steps.ctx.outputs.only_confirmed }}" = "true" ]; then
             EXTRA_FLAGS="--only-confirmed-lineups"
           fi
-          python3 -m src.analytics.prospective_1x2_benchmark snapshot --horizon-hours "${{ inputs.horizon_hours }}" $EXTRA_FLAGS
+          python3 -m src.analytics.prospective_1x2_benchmark snapshot --horizon-hours "${{ steps.ctx.outputs.horizon_hours }}" $EXTRA_FLAGS
+
+      - name: Weekly model retrain when new matches completed
+        if: ${{ steps.ctx.outputs.run_mode == 'weekly_retrain' && (steps.sync.outputs.new_matches == 'true' || steps.ctx.outputs.force_sync == 'true') }}
+        run: python3 run_full_pipeline.py --skip rebuild
 
       - name: Score completed prospective forecasts
-        if: ${{ inputs.mode == 'sync_and_score' }}
+        if: ${{ steps.ctx.outputs.run_mode == 'sync_and_score' || steps.ctx.outputs.run_mode == 'weekly_retrain' }}
         run: python3 -m src.analytics.prospective_1x2_benchmark score
 
       - name: Save updated Premier League data cache
-        if: ${{ inputs.mode == 'sync_and_score' || inputs.force_sync || steps.check_kickoffs.outputs.has_upcoming == 'true' }}
+        if: ${{ steps.ctx.outputs.run_mode != 'prematch' || steps.ctx.outputs.force_sync == 'true' || steps.check_kickoffs.outputs.has_upcoming == 'true' }}
         uses: actions/cache/save@v4
         with:
           path: |
@@ -173,17 +212,26 @@ jobs:
             data/competitions/premier_league/processed/player_cards_by_season.json
           key: pl-data-lake-${{ github.run_id }}
 
-      - name: Commit and push updated forecast log
-        if: ${{ inputs.mode == 'prematch' && (inputs.force_sync || steps.check_kickoffs.outputs.has_upcoming == 'true') }}
+      - name: Commit and push updated forecasts or retrained models
+        if: ${{ steps.ctx.outputs.run_mode == 'weekly_retrain' || (steps.ctx.outputs.run_mode == 'prematch' && (steps.ctx.outputs.force_sync == 'true' || steps.check_kickoffs.outputs.has_upcoming == 'true')) }}
         run: |
-          LOG_FILE="data/competitions/premier_league/processed/1x2_forecast_log.jsonl"
-          if git diff --quiet "$LOG_FILE"; then
-            echo "No new pre-kickoff forecasts to commit."
-            exit 0
-          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "$LOG_FILE"
-          git commit -m "chore: log pre-match official-XI forecasts"
+
+          if [ "${{ steps.ctx.outputs.run_mode }}" = "weekly_retrain" ]; then
+            PATHS="models/production/premier_league/ reports/model_benchmarks.md reports/data_quality.md reports/team_tactical_data_audit.md reports/team_scenario_validation.md"
+            COMMIT_MSG="chore: weekly PL sync and model retrain"
+          else
+            PATHS="data/competitions/premier_league/processed/1x2_forecast_log.jsonl"
+            COMMIT_MSG="chore: log pre-match official-XI forecasts"
+          fi
+
+          if git diff --quiet -- $PATHS; then
+            echo "No tracked changes to commit."
+            exit 0
+          fi
+
+          git add -- $PATHS
+          git commit -m "$COMMIT_MSG"
           git pull --rebase origin "${GITHUB_REF_NAME}"
           git push origin "HEAD:${GITHUB_REF_NAME}"
