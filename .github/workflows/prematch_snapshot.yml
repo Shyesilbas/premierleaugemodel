@@ -130,14 +130,14 @@ jobs:
 
           if [ ! -f "$FEATURES_FILE" ]; then
             echo "Cold cache: bootstrapping 5 PL seasons (2022_23 - 2026_27)..."
-            python3 -m src.ingest.sync_season_data --season 2022_23 --season-id 489 --no-rebuild
-            python3 -m src.ingest.sync_season_data --season 2023_24 --season-id 578 --no-rebuild
-            python3 -m src.ingest.sync_season_data --season 2024_25 --season-id 719 --no-rebuild
-            python3 -m src.ingest.sync_season_data --season 2025_26 --season-id 777 --no-rebuild
-            python3 -m src.ingest.sync_season_data --season 2026_27 --season-id 841
+            python3 -m src.ingest.sync_season_data --season-name 2022_23 --season-id 489 --no-rebuild
+            python3 -m src.ingest.sync_season_data --season-name 2023_24 --season-id 578 --no-rebuild
+            python3 -m src.ingest.sync_season_data --season-name 2024_25 --season-id 719 --no-rebuild
+            python3 -m src.ingest.sync_season_data --season-name 2025_26 --season-id 777 --no-rebuild
+            python3 -m src.ingest.sync_season_data --season-name 2026_27 --season-id 841
           elif [ "${{ inputs.mode }}" = "sync_and_score" ] || [ "${{ inputs.force_sync }}" = "true" ] || [ -z "$(find "$FIXTURES_FILE" -mmin -720 2>/dev/null)" ]; then
             echo "Refreshing 2026_27 season data..."
-            python3 -m src.ingest.sync_season_data --season 2026_27 --season-id 841
+            python3 -m src.ingest.sync_season_data --season-name 2026_27 --season-id 841
           else
             echo "Data cache is fresh (<12h); skipping full season sync."
           fi
