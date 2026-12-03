@@ -754,11 +754,11 @@ Uygulama `data/football.db` (SQLite, tüm turnuvalar için ortak) ve turnuva baz
 
 ### 5.4 Ön Yüz Bileşenleri (Frontend UI Mapping)
 * **Fikstür ve Maçlar:** `FixturesTab.jsx`, `FixturesGameweeksView.jsx`, `FixturesStandingsView.jsx`, `FixtureMatchRow.jsx`, `FixtureMatchCard.jsx`.
-* **Maç Detayı:** `MatchDetailPage.jsx`, `MatchScoreboard.jsx`, `MatchTimelineTab.jsx`, `MatchStatsTab.jsx`, `MatchLineupsTab.jsx`, `PitchLineup.jsx`, `MatchPredictionTab.jsx`, `PlayerMatchPanel.jsx`. Ön yüz bahis oranı, piyasa karşılaştırması veya adil oran göstermez.
+* **Maç Detayı:** `MatchDetailPage.jsx`, `MatchScoreboard.jsx`, `MatchTimelineTab.jsx`, `MatchStatsTab.jsx`, `MatchLineupsTab.jsx`, `PitchLineup.jsx`, `MatchPredictionTab.jsx`, `PlayerMatchPanel.jsx`. Ön yüz bahis oranı veya piyasa karşılaştırması göstermez; model yüzdelerinin yanında yalnızca modelin kendi oran karşılığı (`100 / p`) yazar.
 * **Takım Profilleri:** `TeamProfilesTab.jsx`, `TeamProfileHero.jsx`, `TeamGameProfileSection.jsx`, `TeamSquadSection.jsx`, `TeamFixturesSection.jsx`, `TeamTransfersSection.jsx`, `TeamManagerHistorySection.jsx`, `TeamManagerPerformanceModal.jsx`, `TeamMarketValueDialogs.jsx`.
 * **Oyuncu Profilleri:** `PlayerProfilesTab.jsx`, `PlayerSearchPanel.jsx`, `PlayerProfileHeader.jsx`, `PlayerMatchHistory.jsx`, `PlayerMarketValueHistoryModal.jsx`.
 * **Hakem Profilleri:** `RefereesTab.jsx`.
-* **Model Denetimi:** `ModelAuditTab.jsx` (başlık, dört KPI, dört alt sekme: haftalık tahminler, sürüm ve baseline, kalibrasyon ve trend, öne çıkanlar), `AuditPredictionsTable.jsx` (haftalık maç tablosu; satır açılınca `AuditMatchDetail.jsx` tahmin ayrıntısı: model, gerçekleşen ve durum; piyasa sütunu yok), `AuditChartsSection.jsx` (hafta sonu noktalarıyla kayan 1X2 doğruluk ve güven kalibrasyonu; her nokta `ChartPoint` + `ChartTooltip` ile hafta, tarih, son maç, model ve ev sahibi tabanını gösterir).
+* **Model Denetimi:** `ModelAuditTab.jsx` (başlık, dört KPI, dört alt sekme: haftalık tahminler, sürüm ve baseline, kalibrasyon ve trend, öne çıkanlar), `AuditPredictionsTable.jsx` (haftalık maç tablosu; satır açılınca `AuditMatchDetail.jsx` yalnızca satırda olmayanları gösterir: 1X2, 2.5 alt/üst ve KG seçimlerinin oran karşılığı; beklenen gol, korner ve kart, oynanınca gerçekleşen değer ve sapmayla. Yüzdeler ve durumlar tekrar edilmez, piyasa sütunu yoktur; oynanmamış maçta skor ve 1X2 durumu `-` görünür), `AuditChartsSection.jsx` (hafta sonu noktalarıyla kayan 1X2 doğruluk ve güven kalibrasyonu; her nokta `ChartPoint` + `ChartTooltip` ile hafta, tarih, son maç, model ve ev sahibi tabanını gösterir).
 * **İstatistikler:** `StatsTab.jsx`, `stats/statsParts.jsx`, `stats/TeamOfScope.jsx`, `stats/GoalMinutes.jsx`.
 
 ---

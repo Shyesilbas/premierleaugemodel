@@ -93,7 +93,7 @@ function AuditRow({ match: m, onSelectMatch }) {
               <p className="mt-1 text-xs text-text-tertiary">Sonuç {OUTCOME_LABEL[m.actual_result] || '-'}</p>
             </>
           ) : (
-            <span className="text-xs text-text-tertiary">Bekliyor</span>
+            <span className="text-sm text-text-tertiary">-</span>
           )}
         </td>
         <td className="px-4 py-3"><PickCell pick={overPick} prob={overProb} hit={m.hit_over_25} /></td>

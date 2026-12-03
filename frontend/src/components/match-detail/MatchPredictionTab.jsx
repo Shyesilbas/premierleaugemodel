@@ -3,6 +3,7 @@ import { Badge } from '../common/Badge';
 import { Card } from '../common/Card';
 import InlineError from '../common/InlineError';
 import Skeleton from '../common/Skeleton';
+import { probabilityToOdds } from '../../utils/matchModel';
 
 const pct = (value) => (value != null && value !== '' ? `%${value}` : '-');
 const num = (value) => (value != null && value !== '' ? value : '-');
@@ -171,19 +172,19 @@ export default function MatchPredictionTab({
             <Stat
               label={homeTeam.short || homeTeam.name}
               value={pct(outcome.home_win_pct)}
-              meta="1"
+              meta={`1 · oran ${probabilityToOdds(outcome.home_win_pct)}`}
               highlight={Number(outcome.home_win_pct) === maxOutcome && maxOutcome > 0}
             />
             <Stat
               label="Beraberlik"
               value={pct(outcome.draw_pct)}
-              meta="X"
+              meta={`X · oran ${probabilityToOdds(outcome.draw_pct)}`}
               highlight={Number(outcome.draw_pct) === maxOutcome && maxOutcome > 0}
             />
             <Stat
               label={awayTeam.short || awayTeam.name}
               value={pct(outcome.away_win_pct)}
-              meta="2"
+              meta={`2 · oran ${probabilityToOdds(outcome.away_win_pct)}`}
               highlight={Number(outcome.away_win_pct) === maxOutcome && maxOutcome > 0}
             />
           </div>
@@ -213,14 +214,14 @@ export default function MatchPredictionTab({
           </div>
 
           <div className="grid grid-cols-2 divide-border-light border-t border-border-light pt-4 sm:grid-cols-4 sm:divide-x">
-            <Stat size="md" label="1.5 üst" value={pct(goals['over_1.5']?.pct)} />
-            <Stat size="md" label="2.5 üst" value={pct(outcome.over_2_5_goals_pct)} />
-            <Stat size="md" label="3.5 üst" value={pct(goals['over_3.5']?.pct)} />
+            <Stat size="md" label="1.5 üst" value={pct(goals['over_1.5']?.pct)} meta={`oran ${probabilityToOdds(goals['over_1.5']?.pct)}`} />
+            <Stat size="md" label="2.5 üst" value={pct(outcome.over_2_5_goals_pct)} meta={`oran ${probabilityToOdds(outcome.over_2_5_goals_pct)}`} />
+            <Stat size="md" label="3.5 üst" value={pct(goals['over_3.5']?.pct)} meta={`oran ${probabilityToOdds(goals['over_3.5']?.pct)}`} />
             <Stat
               size="md"
               label="KG var"
               value={pct(goals.btts_pct)}
-              meta={bttsGated ? 'Eşik kapalı' : null}
+              meta={bttsGated ? 'Eşik kapalı' : `oran ${probabilityToOdds(goals.btts_pct)}`}
             />
           </div>
 
@@ -246,6 +247,7 @@ export default function MatchPredictionTab({
                             <span className="tabular-nums">{lineStr} üst</span>
                             <span className="flex items-center gap-2 tabular-nums">
                               <span className="text-text-primary">%{lineData.over_pct}</span>
+                              <span className="text-xs text-text-tertiary">oran {probabilityToOdds(lineData.over_pct)}</span>
                               <span className="text-xs text-text-tertiary">alt %{lineData.under_pct}</span>
                             </span>
                           </li>

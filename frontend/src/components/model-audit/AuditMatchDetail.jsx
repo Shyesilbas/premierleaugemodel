@@ -1,23 +1,21 @@
+import { probabilityToOdds } from '../../utils/matchModel';
+
 const signed = (value) => (value > 0 ? `+${value}` : `${value}`);
+const hasValue = (value) => value !== null && value !== undefined && value !== '';
 
 function StatusDot({ tone }) {
   const tones = {
     success: 'bg-status-success',
-    warning: 'bg-status-warning',
     error: 'bg-status-error',
     muted: 'bg-text-muted',
   };
   return <span aria-hidden="true" className={`inline-block w-1.5 h-1.5 rounded-full shrink-0 ${tones[tone]}`} />;
 }
 
+/** Hit or miss as dot plus text; unplayed matches show a muted dash instead of a status. */
 export function HitStatus({ hit }) {
   if (hit === null || hit === undefined) {
-    return (
-      <span className="inline-flex items-center gap-1.5 text-sm text-text-secondary whitespace-nowrap">
-        <StatusDot tone="muted" />
-        Bekleniyor
-      </span>
-    );
+    return <span className="text-sm text-text-tertiary">-</span>;
   }
   return (
     <span className={`inline-flex items-center gap-1.5 text-sm font-medium whitespace-nowrap ${hit ? 'text-status-success-text' : 'text-status-error-text'}`}>
@@ -27,140 +25,85 @@ export function HitStatus({ hit }) {
   );
 }
 
-function DeviationStatus({ error, tolerance }) {
-  if (error === null || error === undefined) return null;
-  const close = Math.abs(error) <= tolerance;
+function Item({ label, children }) {
   return (
-    <span className={`inline-flex items-center gap-1.5 text-sm whitespace-nowrap tabular-nums ${close ? 'text-status-success-text' : 'text-text-secondary'}`}>
-      <StatusDot tone={close ? 'success' : 'muted'} />
-      {signed(error)} sapma
-    </span>
-  );
-}
-
-/** Three-way 1X2 cells; `highlight` marks the selected outcome. */
-function ThreeWay({ items, highlight }) {
-  return (
-    <div className="grid grid-cols-3 gap-1 text-center min-w-40">
-      {items.map(({ key, label, value, sub }) => {
-        const active = highlight === key;
-        return (
-          <div
-            key={key}
-            className={`rounded-sm border px-1 py-1 ${active ? 'border-accent-teal bg-accent-teal-50' : 'border-border-light'}`}
-          >
-            <span className="block text-xs text-text-tertiary">{label}</span>
-            <span className={`block text-sm tabular-nums ${active ? 'font-semibold text-text-primary' : 'text-text-secondary'}`}>{value}</span>
-            {sub && <span className="block text-xs text-text-tertiary tabular-nums">{sub}</span>}
-          </div>
-        );
-      })}
+    <div className="min-w-0">
+      <dt className="text-xs text-text-tertiary">{label}</dt>
+      <dd className="mt-0.5 text-sm tabular-nums text-text-secondary">{children}</dd>
     </div>
   );
 }
 
-function ValueLine({ primary, secondary, meta }) {
+/** Expected value, then the actual value and its deviation once the match is played. */
+function ExpectedVsActual({ expected, actual, error, tolerance, played }) {
+  if (!hasValue(expected)) return '-';
+  const showActual = played && hasValue(actual);
+  const close = hasValue(error) && Math.abs(error) <= tolerance;
   return (
-    <div className="flex flex-col">
-      <span className="text-sm text-text-primary tabular-nums whitespace-nowrap">
-        <span className="font-medium">{primary}</span>
-        {secondary && <span className="ml-1 text-text-tertiary">{secondary}</span>}
-      </span>
-      {meta && <span className="text-xs text-text-tertiary tabular-nums whitespace-nowrap">{meta}</span>}
-    </div>
+    <>
+      <span className="font-medium text-text-primary">{expected}</span>
+      {showActual && (
+        <>
+          <span className="text-text-tertiary"> · gerçek </span>
+          <span className="font-medium text-text-primary">{actual}</span>
+          {hasValue(error) && (
+            <span className={close ? 'text-status-success-text' : 'text-text-tertiary'}> ({signed(error)})</span>
+          )}
+        </>
+      )}
+    </>
   );
 }
 
-/** Prediction-by-prediction breakdown of one audited match: model, outcome and hit status. */
+/**
+ * Expanded audit row: only what the row itself does not show. Decimal odds equivalents of the model
+ * probabilities, and expected goals, corners and cards (with actual values once played).
+ */
 export default function AuditMatchDetail({ match: m }) {
-  const modelOverPick = m.prob_over_25 >= 50.0 ? '2.5 üst' : '2.5 alt';
-  const modelOverProb = m.prob_over_25 >= 50.0 ? m.prob_over_25 : (100 - m.prob_over_25).toFixed(1);
   const played = m.is_played !== false;
-  const actualTotalGoals = m.home_score + m.away_score;
-  const actualOverResult = actualTotalGoals > 2.5 ? 'üst' : 'alt';
+  const overIsPick = m.prob_over_25 >= 50;
+  const overLabel = overIsPick ? '2.5 üst' : '2.5 alt';
+  const overProb = overIsPick ? m.prob_over_25 : 100 - m.prob_over_25;
   const bttsThreshold = m.btts_threshold || 56.6;
-  const modelBttsPick = m.prob_btts >= bttsThreshold ? 'KG var' : 'KG yok';
-  const modelBttsProb = m.prob_btts >= bttsThreshold ? m.prob_btts : (100 - m.prob_btts).toFixed(1);
-  const actualBttsResult = m.home_score > 0 && m.away_score > 0 ? 'KG var' : 'KG yok';
-  const actualWinnerLabel = m.actual_result === 'home' ? m.home_name : m.actual_result === 'away' ? m.away_name : 'Beraberlik';
+  const bttsIsYes = m.prob_btts >= bttsThreshold;
+  const bttsLabel = bttsIsYes ? 'KG var' : 'KG yok';
+  const bttsProb = bttsIsYes ? m.prob_btts : 100 - m.prob_btts;
+  const totalGoals = played && hasValue(m.home_score) && hasValue(m.away_score) ? m.home_score + m.away_score : null;
 
-  const rows = [
-    {
-      key: '1x2',
-      title: 'Maç sonucu',
-      sub: `Öngörü: ${m.favorite_label}`,
-      model: (
-        <ThreeWay
-          highlight={m.predicted_winner}
-          items={[
-            { key: 'home', label: '1', value: `%${m.prob_home}` },
-            { key: 'draw', label: 'X', value: `%${m.prob_draw}` },
-            { key: 'away', label: '2', value: `%${m.prob_away}` },
-          ]}
-        />
-      ),
-      actual: played ? <ValueLine primary={actualWinnerLabel} secondary={m.score} /> : <ValueLine primary="-" />,
-      status: <HitStatus hit={m.hit_1x2} />,
-    },
-    {
-      key: 'ou25',
-      title: '2.5 alt / üst',
-      sub: `Beklenen gol: ${m.expected_goals}`,
-      model: <ValueLine primary={modelOverPick} secondary={`%${modelOverProb}`} />,
-      actual: played ? <ValueLine primary={`${actualTotalGoals} gol`} secondary={actualOverResult} /> : <ValueLine primary="-" />,
-      status: <HitStatus hit={m.hit_over_25} />,
-    },
-    {
-      key: 'btts',
-      title: 'Karşılıklı gol',
-      sub: 'İki takım da atar mı',
-      model: <ValueLine primary={modelBttsPick} secondary={`%${modelBttsProb}`} />,
-      actual: played ? <ValueLine primary={actualBttsResult} /> : <ValueLine primary="-" />,
-      status: <HitStatus hit={m.hit_btts} />,
-    },
-    {
-      key: 'corners',
-      title: 'Toplam korner',
-      sub: 'Model beklentisi',
-      model: <ValueLine primary={`${m.expected_corners} korner`} />,
-      actual: <ValueLine primary={`${m.actual_corners ?? '-'} korner`} />,
-      status: <DeviationStatus error={m.corner_error} tolerance={2} />,
-    },
-    {
-      key: 'cards',
-      title: 'Toplam kart',
-      sub: 'Disiplin',
-      model: <ValueLine primary={`${m.expected_cards} kart`} />,
-      actual: <ValueLine primary={`${m.actual_cards ?? '-'} kart`} />,
-      status: <DeviationStatus error={m.card_error} tolerance={1} />,
-    },
+  const outcomes = [
+    { key: 'home', label: '1', prob: m.prob_home },
+    { key: 'draw', label: 'X', prob: m.prob_draw },
+    { key: 'away', label: '2', prob: m.prob_away },
   ];
 
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm">
-        <thead>
-          <tr className="border-b border-border-light text-xs text-text-tertiary">
-            <th scope="col" className="py-2 pr-3 font-medium">Tahmin</th>
-            <th scope="col" className="px-3 py-2 font-medium">Model</th>
-            <th scope="col" className="px-3 py-2 font-medium">{played ? 'Gerçekleşen' : 'Sonuç'}</th>
-            <th scope="col" className="py-2 pl-3 text-right font-medium">Durum</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border-light">
-          {rows.map(row => (
-            <tr key={row.key}>
-              <th scope="row" className="py-2 pr-3 align-middle font-normal">
-                <span className="block whitespace-nowrap font-medium text-text-primary">{row.title}</span>
-                <span className="block whitespace-nowrap text-xs tabular-nums text-text-tertiary">{row.sub}</span>
-              </th>
-              <td className="px-3 py-2 align-middle">{row.model}</td>
-              <td className="px-3 py-2 align-middle">{row.actual}</td>
-              <td className="py-2 pl-3 text-right align-middle">{row.status}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-5">
+      <Item label="1X2 oran karşılığı">
+        {outcomes.map(({ key, label, prob }, idx) => (
+          <span key={key}>
+            {idx > 0 && <span className="text-text-tertiary"> · </span>}
+            <span className="text-text-tertiary">{label} </span>
+            <span className={key === m.predicted_winner ? 'font-medium text-accent-teal' : 'text-text-primary'}>
+              {probabilityToOdds(prob)}
+            </span>
+          </span>
+        ))}
+      </Item>
+      <Item label="Gol tahmini oranı">
+        <span className="text-text-tertiary">{overLabel} </span>
+        <span className="text-text-primary">{probabilityToOdds(overProb)}</span>
+        <span className="text-text-tertiary"> · {bttsLabel} </span>
+        <span className="text-text-primary">{probabilityToOdds(bttsProb)}</span>
+      </Item>
+      <Item label="Beklenen gol">
+        <ExpectedVsActual expected={m.expected_goals} actual={totalGoals} played={played} />
+      </Item>
+      <Item label="Beklenen korner">
+        <ExpectedVsActual expected={m.expected_corners} actual={m.actual_corners} error={m.corner_error} tolerance={2} played={played} />
+      </Item>
+      <Item label="Beklenen kart">
+        <ExpectedVsActual expected={m.expected_cards} actual={m.actual_cards} error={m.card_error} tolerance={1} played={played} />
+      </Item>
+    </dl>
   );
 }
