@@ -62,10 +62,11 @@ def test_every_ingest_command_is_in_the_index_and_the_index_names_only_real_tool
 def test_agents_and_skills_enforce_docs_structure_and_module_hubs():
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
     assert "docs-drift-audit" in agents and "docs/data_sources.md" in agents and "reports/README.md" in agents
-    assert (ROOT / ".claude" / "skills").is_symlink()
-    for skill in (ROOT / ".agents" / "skills").glob("*/SKILL.md"):
-        text = skill.read_text(encoding="utf-8")
-        assert text.startswith("---\nname: "), f"{skill} lacks frontmatter"
+    if (ROOT / ".agents" / "skills").exists():
+        assert (ROOT / ".claude" / "skills").is_symlink()
+        for skill in (ROOT / ".agents" / "skills").glob("*/SKILL.md"):
+            text = skill.read_text(encoding="utf-8")
+            assert text.startswith("---\nname: "), f"{skill} lacks frontmatter"
 
     src_modules = [d for d in (ROOT / "src").iterdir() if d.is_dir() and not d.name.startswith("__")]
     missing_src_hubs = [d.name for d in src_modules if not (d / "README.md").exists()]

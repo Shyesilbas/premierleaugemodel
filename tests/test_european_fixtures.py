@@ -2,6 +2,7 @@
 
 import sqlite3
 
+import pytest
 from fastapi.testclient import TestClient
 
 from src.api.european_fixtures import _kickoff_millis, european_matches, round_label, uefa_club_ids
@@ -58,6 +59,7 @@ def test_round_labels_cover_both_formats():
     assert round_label({"stage": "final", "leg": None, "gameweek": 13}) == "Final"
 
 
+@pytest.mark.needs_data
 def test_premier_league_profile_lists_european_matches_in_kickoff_order():
     client = TestClient(app)
     profile = client.get("/api/teams/profile?team_id=1&season=2025_26").json()  # Arsenal
@@ -74,6 +76,7 @@ def test_premier_league_profile_lists_european_matches_in_kickoff_order():
     assert {m["competition"]["abbr"] for m in domestic_only["matches"]} == {"PL"}
 
 
+@pytest.mark.needs_data
 def test_every_premier_league_club_has_a_bundled_badge_entry():
     """A club missing from teams.js loses its logo everywhere (this happened to Liverpool once)."""
     import re
@@ -146,6 +149,7 @@ def test_player_european_log_matches_by_name_inside_the_players_club():
     assert player_european_log(_people_db(), "Declan Rice", {"2025_26": {"Chelsea"}})["matches"] == []  # a different club's games are not his
 
 
+@pytest.mark.needs_data
 def test_league_referee_detail_keeps_european_games_out_of_the_league_numbers():
     client = TestClient(app)
     detail = client.get("/api/referees/Michael Oliver?season=2025_26").json()

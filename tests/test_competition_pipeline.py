@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 from src.api.server import app
 from src.db.database import get_db
 from src.processing.process_competition_data import process_competition_season
+
+pytestmark = pytest.mark.needs_data
 
 
 def _match_counts():

@@ -219,7 +219,10 @@ def test_sqlite_connections_are_explicitly_closed_on_success_and_error():
         with mock.patch.object(stats_route, "get_db", side_effect=lambda: _make_tracked(db_path, raise_on_exec=True)):
             assert stats_route._audit_rows("2026_27") == []
 
-        with mock.patch.object(fixtures_route, "get_db", side_effect=lambda: _make_tracked(db_path, raise_on_exec=False)):
+        with (
+            mock.patch.object(database, "DB_PATH", db_path),
+            mock.patch.object(fixtures_route, "get_db", side_effect=lambda: _make_tracked(db_path, raise_on_exec=False)),
+        ):
             assert client.get("/api/referees", params={"competition": "champions_league", "season": "2026_27"}).status_code == 200
             assert client.get("/api/standings", params={"competition": "champions_league", "season": "2026_27"}).status_code == 200
             assert client.get("/api/match/999/recent-form").status_code == 404
@@ -363,6 +366,7 @@ def test_players_compare_data_serves_premier_league_and_competition_profiles():
 
 def test_pending_matches_lists_overdue_uncompleted_fixtures():
     from src.api import match_refresh
+    from src.api.routes import meta as meta_route
 
     with tempfile.TemporaryDirectory() as tmp:
         db_path = _init_temp_db(tmp)
@@ -386,6 +390,7 @@ def test_pending_matches_lists_overdue_uncompleted_fixtures():
 
         opener = lambda: database.get_db(db_path)
         with (
+            mock.patch.object(meta_route, "SEASONS", ["2026_27"]),
             mock.patch.object(match_refresh, "get_db", side_effect=opener),
             mock.patch.object(match_refresh, "RAW_DIR", Path(tmp)),
             mock.patch.object(match_refresh, "MATCHES_RAW_DIR", Path(tmp)),
