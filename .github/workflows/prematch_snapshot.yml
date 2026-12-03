@@ -40,6 +40,9 @@ jobs:
     env:
       PL_COMP_SEASON_ID: "841"
       PL_SEASON: "2026_27"
+      ARROW_IO_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
     steps:
       - name: Resolve run mode
         id: ctx
@@ -150,7 +153,7 @@ jobs:
           FIXTURES_FILE="data/competitions/premier_league/raw/fixtures_2026_27.json"
 
           count_played() {
-            python3 -c "import os, pandas as pd; p='$FEATURES_FILE'; print(int(pd.read_parquet(p, columns=['is_played'])['is_played'].sum()) if os.path.exists(p) else 0)"
+            python3 -c "import os, sqlite3; db='data/football.db'; conn=sqlite3.connect(db) if os.path.exists(db) else None; print(conn.execute(\"SELECT COUNT(*) FROM matches WHERE competition_id=39 AND status='COMPLETED'\").fetchone()[0] if conn else 0)"
           }
 
           BEFORE_PLAYED=$(count_played)
