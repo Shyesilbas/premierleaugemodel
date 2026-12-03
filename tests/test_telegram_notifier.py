@@ -108,6 +108,75 @@ def test_format_prematch_messages_includes_official_starting_xis_and_formations(
     assert "<b>Fulham (4-3-3):</b> Fulham Player 1, Fulham Player 2" in msgs[0]
 
 
+def test_format_prematch_messages_includes_referee_and_team_shot_averages(tmp_path):
+    import sqlite3
+
+    import pandas as pd
+
+    db_path = tmp_path / "football.db"
+    conn = sqlite3.connect(db_path)
+    conn.execute(
+        "CREATE TABLE matches (match_id INT, competition_id INT, status TEXT, referee_name TEXT, "
+        "total_fouls REAL, total_cards REAL, total_yellow_cards REAL, total_red_cards REAL)"
+    )
+    conn.executemany(
+        "INSERT INTO matches VALUES (?, 39, 'COMPLETED', ?, ?, ?, ?, ?)",
+        [
+            (1, "Michael Oliver", 22.0, 4.0, 4.0, 0.0),
+            (2, "Michael Oliver", 20.0, 5.0, 4.0, 1.0),
+        ],
+    )
+    conn.commit()
+    conn.close()
+
+    summary_path = tmp_path / "matches_summary_all.parquet"
+    pd.DataFrame([
+        {
+            "season": "2026_27",
+            "home_id": 21,
+            "away_id": 99,
+            "home_score": 2.0,
+            "home_total_scoring_att": 16.0,
+            "away_total_scoring_att": 8.0,
+            "home_ontarget_scoring_att": 6.0,
+            "away_ontarget_scoring_att": 2.0,
+        },
+        {
+            "season": "2026_27",
+            "home_id": 88,
+            "away_id": 34,
+            "home_score": 1.0,
+            "home_total_scoring_att": 10.0,
+            "away_total_scoring_att": 12.0,
+            "home_ontarget_scoring_att": 3.0,
+            "away_ontarget_scoring_att": 4.0,
+        },
+    ]).to_parquet(summary_path, index=False)
+
+    details = {
+        "matchOfficials": [{"role": "MAIN", "name": {"display": "Michael Oliver"}}],
+    }
+    (tmp_path / "129052_details.json").write_text(json.dumps(details), encoding="utf-8")
+
+    sample = {
+        "match_id": 129052,
+        "season": "2026_27",
+        "home_id": 21,
+        "away_id": 34,
+        "home_name": "Tottenham Hotspur",
+        "away_name": "Fulham",
+        "kickoff_utc": "2026-12-03T20:00:00+00:00",
+        "probabilities": [0.49, 0.26, 0.25],
+        "lineup_confirmed": True,
+    }
+    msgs = telegram_notifier.format_prematch_messages(
+        [sample], matches_raw_dir=tmp_path, db_path=db_path, summary_path=summary_path
+    )
+    assert len(msgs) == 1
+    assert "Sut Ort. (2026/27): Tottenham Hotspur 16.0 (6.0 isabet) | Fulham 12.0 (4.0 isabet)" in msgs[0]
+    assert "Hakem: <b>Michael Oliver</b> (2 PL maci | Ort. 21.0 faul | 4.50 kart)" in msgs[0]
+
+
 def test_format_weekly_message_summarizes_latest_group(tmp_path):
     scorecard = tmp_path / "scorecard.json"
     scorecard.write_text(

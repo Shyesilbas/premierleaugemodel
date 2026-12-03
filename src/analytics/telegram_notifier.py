@@ -12,13 +12,15 @@ import argparse
 import html
 import json
 import os
+import sqlite3
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import requests
 
-from src.config import MATCHES_RAW_DIR, PROCESSED_DIR, REPORTS_DIR
+from src.config import DB_PATH, MATCHES_RAW_DIR, MATCHES_SUMMARY_PATH, PROCESSED_DIR, REPORTS_DIR
 
 FORECAST_LOG = PROCESSED_DIR / "1x2_forecast_log.jsonl"
 SCORECARD_PATH = REPORTS_DIR / "prospective_1x2_scorecard.json"
@@ -97,14 +99,27 @@ def _extract_player_name(player: Dict[str, Any]) -> str:
     return str(player.get("playerName") or "").strip()
 
 
-def _load_official_lineups(
-    match_id: Any,
-    home_id: Any,
-    away_id: Any,
-    *,
-    matches_raw_dir: Path = MATCHES_RAW_DIR,
-) -> Dict[str, Dict[str, Any]]:
-    """Read official starting XI names and formations from cached PulseLive match details JSON."""
+def _extract_main_referee(officials: Any) -> Optional[str]:
+    if not isinstance(officials, list):
+        return None
+    for entry in officials:
+        if not isinstance(entry, dict):
+            continue
+        role = str(entry.get("role") or "").upper()
+        typ = str(entry.get("type") or "").lower()
+        if role == "MAIN" or typ == "referee":
+            nested = entry.get("matchOfficial") if isinstance(entry.get("matchOfficial"), dict) else entry
+            name = nested.get("name")
+            if isinstance(name, dict):
+                display = str(name.get("display") or "").strip()
+                if display:
+                    return display
+            elif isinstance(name, str) and name.strip():
+                return name.strip()
+    return None
+
+
+def _load_match_details_json(match_id: Any, matches_raw_dir: Path = MATCHES_RAW_DIR) -> Dict[str, Any]:
     if not match_id:
         return {}
     try:
@@ -114,14 +129,143 @@ def _load_official_lineups(
     if not details_path.exists():
         return {}
     try:
-        details = json.loads(details_path.read_text(encoding="utf-8"))
+        data = json.loads(details_path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
     except (OSError, json.JSONDecodeError):
         return {}
 
-    teams_info = details.get("teams") or []
+
+def _load_referee_stats(
+    match_id: Any,
+    *,
+    details: Optional[Dict[str, Any]] = None,
+    db_path: Path = DB_PATH,
+) -> Optional[Dict[str, Any]]:
+    """Resolve main referee and compute PL career foul/card averages from SQLite."""
+    ref_name = _extract_main_referee((details or {}).get("matchOfficials"))
+    if not db_path.exists():
+        return {"name": ref_name, "matches": 0} if ref_name else None
+
+    try:
+        with closing(sqlite3.connect(db_path)) as conn:
+            if not ref_name and match_id:
+                row = conn.execute(
+                    "SELECT referee_name FROM matches WHERE match_id = ? LIMIT 1",
+                    (int(match_id),),
+                ).fetchone()
+                if row and row[0] and str(row[0]).strip().lower() not in {"", "unknown", "none"}:
+                    ref_name = str(row[0]).strip()
+            if not ref_name:
+                return None
+
+            stats = conn.execute(
+                """
+                SELECT COUNT(*), AVG(total_fouls), AVG(total_cards), AVG(total_yellow_cards), AVG(total_red_cards)
+                FROM matches
+                WHERE competition_id = 39
+                  AND status = 'COMPLETED'
+                  AND LOWER(TRIM(COALESCE(referee_name, ''))) = LOWER(TRIM(?))
+                """,
+                (ref_name,),
+            ).fetchone()
+            n_matches = int(stats[0] or 0) if stats else 0
+            return {
+                "name": ref_name,
+                "matches": n_matches,
+                "avg_fouls": float(stats[1]) if stats and stats[1] is not None else None,
+                "avg_cards": float(stats[2]) if stats and stats[2] is not None else None,
+                "avg_yellow": float(stats[3]) if stats and stats[3] is not None else None,
+                "avg_red": float(stats[4]) if stats and stats[4] is not None else None,
+            }
+    except (sqlite3.Error, TypeError, ValueError):
+        return {"name": ref_name, "matches": 0} if ref_name else None
+
+
+def _load_team_shot_averages(
+    home_id: Any,
+    away_id: Any,
+    season: Any,
+    *,
+    summary_path: Path = MATCHES_SUMMARY_PATH,
+) -> Dict[str, Tuple[float, Optional[float]]]:
+    """Compute per-match total shots and shots-on-target averages for home and away teams."""
+    if not summary_path.exists() or home_id is None or away_id is None:
+        return {}
+    try:
+        import pyarrow.parquet as pq
+
+        wanted = [
+            "season",
+            "home_id",
+            "away_id",
+            "home_score",
+            "home_total_scoring_att",
+            "away_total_scoring_att",
+            "home_ontarget_scoring_att",
+            "away_ontarget_scoring_att",
+        ]
+        schema_names = set(pq.read_schema(summary_path).names)
+        cols = [c for c in wanted if c in schema_names]
+        if not {"home_id", "away_id", "home_total_scoring_att", "away_total_scoring_att"}.issubset(cols):
+            return {}
+        df = pq.read_table(summary_path, columns=cols, use_threads=False).to_pandas()
+    except Exception:
+        return {}
+
+    if "home_score" in df.columns:
+        df = df[df["home_score"].notna()]
+    if df.empty:
+        return {}
+
+    season_str = str(season or "").strip()
+    season_df = df[df["season"].astype(str) == season_str] if (season_str and "season" in df.columns) else df
+
+    out: Dict[str, Tuple[float, Optional[float]]] = {}
+    has_sot = {"home_ontarget_scoring_att", "away_ontarget_scoring_att"}.issubset(df.columns)
+
+    for side, raw_tid in (("home", home_id), ("away", away_id)):
+        try:
+            tid = int(raw_tid)
+        except (TypeError, ValueError):
+            continue
+        for scope in (season_df, df):
+            h_rows = scope[scope["home_id"] == tid]
+            a_rows = scope[scope["away_id"] == tid]
+            shots_vals = list(h_rows["home_total_scoring_att"].dropna().astype(float)) + list(
+                a_rows["away_total_scoring_att"].dropna().astype(float)
+            )
+            if not shots_vals:
+                continue
+            avg_shots = sum(shots_vals) / len(shots_vals)
+            avg_sot = None
+            if has_sot:
+                sot_vals = list(h_rows["home_ontarget_scoring_att"].dropna().astype(float)) + list(
+                    a_rows["away_ontarget_scoring_att"].dropna().astype(float)
+                )
+                if sot_vals:
+                    avg_sot = sum(sot_vals) / len(sot_vals)
+            out[side] = (avg_shots, avg_sot)
+            break
+    return out
+
+
+def _load_official_lineups(
+    match_id: Any,
+    home_id: Any,
+    away_id: Any,
+    *,
+    matches_raw_dir: Path = MATCHES_RAW_DIR,
+    details: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Dict[str, Any]]:
+    """Read official starting XI names and formations from cached PulseLive match details JSON."""
+    payload = details if details is not None else _load_match_details_json(match_id, matches_raw_dir)
+    if not payload:
+        return {}
+
+    teams_info = payload.get("teams") or []
     by_team_id: Dict[int, Dict[str, Any]] = {}
     ordered_entries: List[Dict[str, Any]] = []
-    for idx, tl in enumerate(details.get("teamLists") or []):
+    for idx, tl in enumerate(payload.get("teamLists") or []):
         if not isinstance(tl, dict):
             continue
         raw_lineup = tl.get("lineup") or []
@@ -157,7 +301,13 @@ def _load_official_lineups(
     return out
 
 
-def _format_single_match_block(row: Dict[str, Any], *, matches_raw_dir: Path = MATCHES_RAW_DIR) -> str:
+def _format_single_match_block(
+    row: Dict[str, Any],
+    *,
+    matches_raw_dir: Path = MATCHES_RAW_DIR,
+    db_path: Path = DB_PATH,
+    summary_path: Path = MATCHES_SUMMARY_PATH,
+) -> str:
     home = html.escape(str(row.get("home_name") or "Ev"))
     away = html.escape(str(row.get("away_name") or "Dep"))
     ko_label = _format_tsi(row.get("kickoff_utc"))
@@ -188,11 +338,41 @@ def _format_single_match_block(row: Dict[str, Any], *, matches_raw_dir: Path = M
     if goal_parts:
         lines.append(f"- Goller: {' | '.join(goal_parts)}")
 
+    shots = _load_team_shot_averages(row.get("home_id"), row.get("away_id"), row.get("season"), summary_path=summary_path)
+    if shots:
+        shot_parts: List[str] = []
+        for side, team_label in (("home", home), ("away", away)):
+            if side in shots:
+                avg_s, avg_sot = shots[side]
+                if avg_sot is not None:
+                    shot_parts.append(f"{team_label} {avg_s:.1f} ({avg_sot:.1f} isabet)")
+                else:
+                    shot_parts.append(f"{team_label} {avg_s:.1f}")
+        if shot_parts:
+            season_tag = str(row.get("season") or "").replace("_", "/")
+            prefix = f"Sut Ort. ({season_tag})" if season_tag else "Sut Ort."
+            lines.append(f"- {prefix}: {' | '.join(shot_parts)}")
+
+    details = _load_match_details_json(row.get("match_id"), matches_raw_dir)
+    ref = _load_referee_stats(row.get("match_id"), details=details, db_path=db_path)
+    if ref and ref.get("name"):
+        ref_name = html.escape(str(ref["name"]))
+        ref_parts: List[str] = []
+        if ref.get("matches"):
+            ref_parts.append(f"{ref['matches']} PL maci")
+        if ref.get("avg_fouls") is not None:
+            ref_parts.append(f"Ort. {ref['avg_fouls']:.1f} faul")
+        if ref.get("avg_cards") is not None:
+            ref_parts.append(f"{ref['avg_cards']:.2f} kart")
+        detail_str = f" ({' | '.join(ref_parts)})" if ref_parts else ""
+        lines.append(f"- Hakem: <b>{ref_name}</b>{detail_str}")
+
     lineups = _load_official_lineups(
         row.get("match_id"),
         row.get("home_id"),
         row.get("away_id"),
         matches_raw_dir=matches_raw_dir,
+        details=details,
     )
     for side, team_label in (("home", home), ("away", away)):
         entry = lineups.get(side)
@@ -210,12 +390,17 @@ def format_prematch_messages(
     *,
     max_chars: int = TELEGRAM_MAX_CHARS,
     matches_raw_dir: Path = MATCHES_RAW_DIR,
+    db_path: Path = DB_PATH,
+    summary_path: Path = MATCHES_SUMMARY_PATH,
 ) -> List[str]:
     """Format one or more Telegram HTML messages from newly logged pre-match forecasts."""
     if not rows:
         return []
     header = f"<b>Premier League Mac Oncesi Tahminleri ({len(rows)} mac)</b>"
-    blocks = [_format_single_match_block(r, matches_raw_dir=matches_raw_dir) for r in rows]
+    blocks = [
+        _format_single_match_block(r, matches_raw_dir=matches_raw_dir, db_path=db_path, summary_path=summary_path)
+        for r in rows
+    ]
 
     messages: List[str] = []
     current = header
