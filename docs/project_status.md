@@ -56,7 +56,7 @@ Artifact tarihleri: Tüm Premier League modelleri **3 Aralık 2026**'da `1.649` 
 - **Tek lig + Avrupa kupaları sadeleştirmesi:** Yalnızca `premier_league` (39) ve UEFA kupaları (`champions_league` 2, `europa_league` 3) aktif bırakıldı; çoklu ulusal lig iskeleti (`provider: thestatsapi`) genel amaçlı biçimde korundu.
 - **Tam PL pipeline ve rapor senkronu:** `run_full_pipeline.py` ve `prospective_1x2_benchmark score` güncel veritabanıyla (`1.608` oynanmış PL maçı, `2026_27: 88`) yeniden çalıştırıldı; taç modeli `poisson_10`'dan `ridge_100`'e geçti, korner/kart/kurtarış dürüst `training_mean` baz çizgisinde kaldı ve el ile bakımı yapılan tüm model dokümanları yeni `.joblib` çıktılarıyla hizalandı.
 - **Dokümantasyon ve doğrulama hattı:** `AGENTS.md`, modül hub `README.md` dosyaları, `.agents/skills/*` ve `scripts/verify.sh` birleşik kontrol zinciri (`check_no_emoji`, `check_docs`, `check_api_endpoints`, backend testleri, frontend `lint:design`, `oxlint`, `vite build`) kuruldu; frontend yerel `<dialog>` ve semantik karanlık/aydınlık mod token'larına geçirildi.
-- **Testler:** 262/265 geçiyor (ek yerel `thestatsapi` lig modeli olmadığından 3 `test_league_serving` testi atlanıyor).
+- **Testler:** 266/269 geçiyor (ek yerel `thestatsapi` lig modeli olmadığından 3 `test_league_serving` testi atlanıyor).
 
 ### Önceki Kilometre Taşları (24–26 Ekim 2026)
 

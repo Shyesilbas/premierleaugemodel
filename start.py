@@ -93,14 +93,88 @@ def terminate_process_group(proc: subprocess.Popen, *, grace_seconds: float = 3.
         pass
 
 
+def sync_git_repo(
+    repo_dir: Path = PROJECT_DIR,
+    *,
+    timeout_seconds: float = 10.0,
+    run=subprocess.run,
+    which=shutil.which,
+) -> tuple[str, str]:
+    """Safely fast-forward pull latest remote commits (forecasts/models) when working tree is clean."""
+    if not which("git") or not (repo_dir / ".git").exists():
+        return ("skipped", "Git deposu bulunamadı; git pull atlandı.")
+
+    try:
+        branch_res = run(
+            ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+            cwd=str(repo_dir),
+            capture_output=True,
+            text=True,
+            timeout=5.0,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return ("warning", "Git dal bilgisi okunamadı; mevcut yerel dosyalarla devam ediliyor.")
+
+    branch = (branch_res.stdout or "").strip()
+    if branch_res.returncode != 0 or not branch or branch == "HEAD":
+        return ("skipped", "Detached HEAD durumunda; git pull atlandı.")
+
+    try:
+        status_res = run(
+            ["git", "status", "--porcelain", "--untracked-files=no"],
+            cwd=str(repo_dir),
+            capture_output=True,
+            text=True,
+            timeout=5.0,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return ("warning", "Git çalışma alanı kontrol edilemedi; mevcut yerel dosyalarla devam ediliyor.")
+
+    if status_res.returncode != 0 or (status_res.stdout or "").strip():
+        return ("skipped", "Kaydedilmemiş yerel değişiklik var; git pull atlandı.")
+
+    try:
+        pull_res = run(
+            ["git", "pull", "--ff-only"],
+            cwd=str(repo_dir),
+            capture_output=True,
+            text=True,
+            timeout=timeout_seconds,
+        )
+    except subprocess.TimeoutExpired:
+        return ("warning", "Git senkronizasyonu zaman aşımına uğradı; mevcut yerel dosyalarla devam ediliyor.")
+    except OSError as exc:
+        return ("warning", f"Git senkronizasyonu atlandı ({exc}); mevcut yerel dosyalarla devam ediliyor.")
+
+    stdout = (pull_res.stdout or "").strip()
+    stderr = (pull_res.stderr or "").strip()
+    if pull_res.returncode != 0:
+        detail = (stderr.splitlines()[-1] if stderr else stdout.splitlines()[-1] if stdout else f"kod {pull_res.returncode}")
+        return ("warning", f"Git senkronizasyonu atlandı ({detail}); mevcut yerel dosyalarla devam ediliyor.")
+
+    if "Already up to date." in stdout or "Already up-to-date." in stdout:
+        return ("up_to_date", "Repo güncel (bulutla senkron).")
+    return ("updated", "Buluttaki yeni tahmin/model güncellemeleri çekildi.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--force", action="store_true", help="kill whatever listens on ports 8000 and 5173")
+    parser.add_argument("--no-sync", action="store_true", help="skip startup git pull and background pending-match refresh")
     args = parser.parse_args()
 
     print("=" * 55)
     print("   PREMIER LEAGUE MODEL & DASHBOARD LAUNCHER")
     print("=" * 55)
+
+    skip_sync = args.no_sync or os.environ.get("PLM_SKIP_STARTUP_SYNC", "").strip().lower() in {"1", "true", "yes"}
+    if skip_sync:
+        print("[BİLGİ] Başlangıç senkronizasyonu devre dışı (--no-sync).")
+    else:
+        print("[0/2] Bulut güncellemeleri kontrol ediliyor (git pull --ff-only)...")
+        sync_status, sync_msg = sync_git_repo()
+        tag = {"updated": "OK", "up_to_date": "OK", "skipped": "BİLGİ", "warning": "UYARI"}[sync_status]
+        print(f"[{tag}] {sync_msg}")
 
     if not shutil.which("npm"):
         sys.exit("[HATA] npm bulunamadı. Lütfen Node.js kurulu olduğundan emin olun.")
@@ -113,6 +187,10 @@ def main():
         print("[BİLGİ] frontend/node_modules eksik, yükleniyor...")
         subprocess.run(["npm", "install"], cwd=str(FRONTEND_DIR), check=True)
 
+    backend_env = os.environ.copy()
+    if skip_sync:
+        backend_env["PLM_AUTO_REFRESH_ON_STARTUP"] = "0"
+
     # 1. Start backend server in its own process group so reloader + worker can be stopped together
     print("[1/2] Model Backend API başlatılıyor (FastAPI / Port: 8000)...")
     backend_proc = subprocess.Popen(
@@ -122,6 +200,7 @@ def main():
             "--timeout-graceful-shutdown", "2",
         ],
         cwd=str(PROJECT_DIR),
+        env=backend_env,
         start_new_session=True,
     )
 

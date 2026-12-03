@@ -9,6 +9,7 @@ scores right away, and schedules an asynchronous derived-dataset rebuild.
 from __future__ import annotations
 
 import logging
+import os
 import subprocess
 import sys
 import threading
@@ -21,7 +22,7 @@ from typing import Any, Dict, List, Optional
 import pandas as pd
 from fastapi import HTTPException
 
-from src.config import DEFAULT_SEASON, MATCHES_RAW_DIR, RAW_DIR, ROOT as BASE_DIR, SEASONS
+from src.config import DB_PATH, DEFAULT_SEASON, MATCHES_RAW_DIR, RAW_DIR, ROOT as BASE_DIR, SEASONS
 from src.db.database import get_db
 from src.ingest.fetch_season_data import (
     build_session,
@@ -551,3 +552,80 @@ def is_rebuild_running() -> bool:
 def get_batch_refresh_status() -> Dict[str, Any]:
     with _jobs_lock:
         return dict(_batch_job)
+
+
+STARTUP_REFRESH_COMPETITIONS: tuple[str, ...] = ("premier_league", "champions_league", "europa_league")
+
+
+def should_run_startup_refresh() -> bool:
+    """Return True when the API server should automatically check for overdue completed matches on boot."""
+    if "PYTEST_CURRENT_TEST" in os.environ:
+        return False
+    flag = os.environ.get("PLM_AUTO_REFRESH_ON_STARTUP", "1").strip().lower()
+    if flag in {"0", "false", "no", "off"}:
+        return False
+    return DB_PATH.exists() and DEFAULT_SEASON in set(SEASONS)
+
+
+def check_and_refresh_pending_on_startup(
+    competitions: tuple[str, ...] = STARTUP_REFRESH_COMPETITIONS,
+    season: str = DEFAULT_SEASON,
+    *,
+    poll_interval: float = 1.0,
+    max_wait_seconds: float = 180.0,
+) -> Dict[str, Any]:
+    """Inspect active competitions for overdue uncompleted matches and kick off background refreshes."""
+    if not DB_PATH.exists() or season not in set(SEASONS):
+        return {"skipped": True, "reason": "no_local_data", "triggered": {}}
+
+    pending_by_comp: List[tuple[str, List[int]]] = []
+    for comp_key in competitions:
+        try:
+            res = list_pending_matches(season=season, competition=comp_key)
+        except Exception as exc:
+            logger.warning("Startup pending check failed for %s: %s", comp_key, exc)
+            continue
+        ids = res.get("pending_match_ids") or []
+        if ids:
+            pending_by_comp.append((comp_key, ids))
+
+    if not pending_by_comp:
+        logger.info("Startup refresh check: all active competitions are up to date for %s.", season)
+        return {"skipped": False, "triggered": {}}
+
+    triggered: Dict[str, int] = {}
+    for idx, (comp_key, ids) in enumerate(pending_by_comp):
+        logger.info("Startup refresh check: found %d pending %s match(es) (%s); refreshing in background.", len(ids), comp_key, season)
+        try:
+            job = start_batch_refresh_job(season=season, competition=comp_key, match_ids=ids)
+        except Exception as exc:
+            logger.warning("Startup refresh could not start for %s: %s", comp_key, exc)
+            continue
+        triggered[comp_key] = len(ids)
+
+        if idx + 1 < len(pending_by_comp) and not job.get("already_running"):
+            deadline = time.monotonic() + max_wait_seconds
+            while time.monotonic() < deadline:
+                if get_batch_refresh_status().get("status") not in {"queued", "running"}:
+                    break
+                time.sleep(poll_interval)
+
+    return {"skipped": False, "triggered": triggered}
+
+
+def schedule_startup_refresh_check(delay_seconds: float = 2.0) -> Optional[threading.Thread]:
+    """Run startup pending-match check in a daemon thread so API boot latency stays unaffected."""
+    if not should_run_startup_refresh():
+        return None
+
+    def _worker() -> None:
+        if delay_seconds > 0:
+            time.sleep(delay_seconds)
+        try:
+            check_and_refresh_pending_on_startup()
+        except Exception:
+            logger.exception("Unhandled error during startup match refresh check")
+
+    thread = threading.Thread(target=_worker, name="startup-match-refresh", daemon=True)
+    thread.start()
+    return thread

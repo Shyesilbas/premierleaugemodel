@@ -3,6 +3,8 @@ Premier League Model Engine — FastAPI Backend Server
 Serves interactive prediction engine, fixtures, events, and static frontend dashboard.
 """
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
@@ -12,12 +14,19 @@ from src.config import configure_logging
 
 configure_logging()  # before the datasets load, so their progress is logged
 
-from src.api import state  # noqa: E402  (loads datasets and models on import)
+from src.api import match_refresh, state  # noqa: E402  (loads datasets and models on import)
 from src.api.etag import ETagMiddleware  # noqa: E402
 from src.api.security import cors_origins  # noqa: E402
 from src.api.routes import meta, teams, fixtures, players, matches, predict, stats  # noqa: E402
 
-app = FastAPI(title="Premier League Model Engine API", version="1.0.0")
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    match_refresh.schedule_startup_refresh_check()
+    yield
+
+
+app = FastAPI(title="Premier League Model Engine API", version="1.0.0", lifespan=_lifespan)
 
 @app.middleware("http")
 async def reload_changed_data(request: Request, call_next):
