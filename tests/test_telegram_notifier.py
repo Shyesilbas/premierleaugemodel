@@ -74,6 +74,40 @@ def test_format_prematch_messages_renders_html_tsi_and_splits_long_slates():
     assert len(chunked) == 3
 
 
+def test_format_prematch_messages_includes_official_starting_xis_and_formations(tmp_path):
+    details = {
+        "teams": [{"team": {"id": 21}}, {"team": {"id": 34}}],
+        "teamLists": [
+            {
+                "teamId": 21,
+                "formation": {"label": "4-2-3-1"},
+                "lineup": [{"name": {"display": f"Spurs Player {i}"}} for i in range(1, 12)],
+            },
+            {
+                "teamId": 34,
+                "formation": {"label": "4-3-3"},
+                "lineup": [{"name": {"display": f"Fulham Player {i}"}} for i in range(1, 12)],
+            },
+        ],
+    }
+    (tmp_path / "129052_details.json").write_text(json.dumps(details), encoding="utf-8")
+
+    sample = {
+        "match_id": 129052,
+        "home_id": 21,
+        "away_id": 34,
+        "home_name": "Tottenham Hotspur",
+        "away_name": "Fulham",
+        "kickoff_utc": "2026-12-03T20:00:00+00:00",
+        "probabilities": [0.49, 0.26, 0.25],
+        "lineup_confirmed": True,
+    }
+    msgs = telegram_notifier.format_prematch_messages([sample], matches_raw_dir=tmp_path)
+    assert len(msgs) == 1
+    assert "<b>Tottenham Hotspur (4-2-3-1):</b> Spurs Player 1, Spurs Player 2" in msgs[0]
+    assert "<b>Fulham (4-3-3):</b> Fulham Player 1, Fulham Player 2" in msgs[0]
+
+
 def test_format_weekly_message_summarizes_latest_group(tmp_path):
     scorecard = tmp_path / "scorecard.json"
     scorecard.write_text(

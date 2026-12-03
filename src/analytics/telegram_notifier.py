@@ -18,7 +18,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 import requests
 
-from src.config import PROCESSED_DIR, REPORTS_DIR
+from src.config import MATCHES_RAW_DIR, PROCESSED_DIR, REPORTS_DIR
 
 FORECAST_LOG = PROCESSED_DIR / "1x2_forecast_log.jsonl"
 SCORECARD_PATH = REPORTS_DIR / "prospective_1x2_scorecard.json"
@@ -82,7 +82,82 @@ def _read_recent_forecasts(
     )
 
 
-def _format_single_match_block(row: Dict[str, Any]) -> str:
+def _extract_player_name(player: Dict[str, Any]) -> str:
+    name = player.get("name")
+    if isinstance(name, dict):
+        display = str(name.get("display") or "").strip()
+        if display:
+            return display
+        parts = [str(name.get("first") or "").strip(), str(name.get("last") or "").strip()]
+        joined = " ".join(p for p in parts if p)
+        if joined:
+            return joined
+    elif isinstance(name, str) and name.strip():
+        return name.strip()
+    return str(player.get("playerName") or "").strip()
+
+
+def _load_official_lineups(
+    match_id: Any,
+    home_id: Any,
+    away_id: Any,
+    *,
+    matches_raw_dir: Path = MATCHES_RAW_DIR,
+) -> Dict[str, Dict[str, Any]]:
+    """Read official starting XI names and formations from cached PulseLive match details JSON."""
+    if not match_id:
+        return {}
+    try:
+        details_path = matches_raw_dir / f"{int(match_id)}_details.json"
+    except (TypeError, ValueError):
+        return {}
+    if not details_path.exists():
+        return {}
+    try:
+        details = json.loads(details_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+    teams_info = details.get("teams") or []
+    by_team_id: Dict[int, Dict[str, Any]] = {}
+    ordered_entries: List[Dict[str, Any]] = []
+    for idx, tl in enumerate(details.get("teamLists") or []):
+        if not isinstance(tl, dict):
+            continue
+        raw_lineup = tl.get("lineup") or []
+        names = [_extract_player_name(p) for p in raw_lineup if isinstance(p, dict)]
+        names = [n for n in names if n]
+        if len(names) < 7:
+            continue
+        formation = str((tl.get("formation") or {}).get("label") or "").strip()
+        entry = {"formation": formation if formation and formation != "-" else "", "players": names}
+        ordered_entries.append(entry)
+
+        t_id = tl.get("teamId")
+        if not t_id and idx < len(teams_info) and isinstance(teams_info[idx], dict):
+            t_id = (teams_info[idx].get("team") or {}).get("id")
+        if t_id is not None:
+            try:
+                by_team_id[int(t_id)] = entry
+            except (TypeError, ValueError):
+                pass
+
+    out: Dict[str, Dict[str, Any]] = {}
+    for side, tid, fallback_idx in (("home", home_id, 0), ("away", away_id, 1)):
+        entry = None
+        if tid is not None:
+            try:
+                entry = by_team_id.get(int(tid))
+            except (TypeError, ValueError):
+                entry = None
+        if entry is None and fallback_idx < len(ordered_entries):
+            entry = ordered_entries[fallback_idx]
+        if entry:
+            out[side] = entry
+    return out
+
+
+def _format_single_match_block(row: Dict[str, Any], *, matches_raw_dir: Path = MATCHES_RAW_DIR) -> str:
     home = html.escape(str(row.get("home_name") or "Ev"))
     away = html.escape(str(row.get("away_name") or "Dep"))
     ko_label = _format_tsi(row.get("kickoff_utc"))
@@ -113,15 +188,34 @@ def _format_single_match_block(row: Dict[str, Any]) -> str:
     if goal_parts:
         lines.append(f"- Goller: {' | '.join(goal_parts)}")
 
+    lineups = _load_official_lineups(
+        row.get("match_id"),
+        row.get("home_id"),
+        row.get("away_id"),
+        matches_raw_dir=matches_raw_dir,
+    )
+    for side, team_label in (("home", home), ("away", away)):
+        entry = lineups.get(side)
+        if not entry:
+            continue
+        form_suffix = f" ({html.escape(entry['formation'])})" if entry.get("formation") else ""
+        players_str = ", ".join(html.escape(p) for p in entry["players"])
+        lines.append(f"- <b>{team_label}{form_suffix}:</b> {players_str}")
+
     return "\n".join(lines)
 
 
-def format_prematch_messages(rows: List[Dict[str, Any]], *, max_chars: int = TELEGRAM_MAX_CHARS) -> List[str]:
+def format_prematch_messages(
+    rows: List[Dict[str, Any]],
+    *,
+    max_chars: int = TELEGRAM_MAX_CHARS,
+    matches_raw_dir: Path = MATCHES_RAW_DIR,
+) -> List[str]:
     """Format one or more Telegram HTML messages from newly logged pre-match forecasts."""
     if not rows:
         return []
     header = f"<b>Premier League Mac Oncesi Tahminleri ({len(rows)} mac)</b>"
-    blocks = [_format_single_match_block(r) for r in rows]
+    blocks = [_format_single_match_block(r, matches_raw_dir=matches_raw_dir) for r in rows]
 
     messages: List[str] = []
     current = header
