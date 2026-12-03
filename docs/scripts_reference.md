@@ -157,6 +157,7 @@ Bir turnuvanın eğitimi yalnızca kendi klasörlerini okur ve yazar. `train_mat
 | Dosya | Ne yapar |
 |---|---|
 | `prospective_1x2_benchmark.py` | **İleriye dönük test:** `snapshot` maç öncesi 1X2 tahminini append-only `1x2_forecast_log.jsonl`'a kaydeder, `score` maçlar bitince puanlar. Paper trading protokolünün temeli. İsteğe bağlı `--competition <anahtar>` ile ulusal ligler kendi kayıt (`data/competitions/<anahtar>/processed/1x2_forecast_log.jsonl`) ve puan kartını (`reports/prospective_1x2_scorecard_<anahtar>.json`) kullanır. |
+| `telegram_notifier.py` | **Telegram bildirimleri:** `prematch` yeni kaydedilen maç öncesi tahminleri (TSİ başlama, 1X2, gol pazarları), `weekly` haftalık skor kartı özetini, `test` bağlantı testini Telegram Bot API'ye gönderir (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`; ayarlı değilse sessizce 0 ile çıkar). |
 | `model_audit.py` | Model çıktılarını gerçek sonuçlar ve kapanış oranlarıyla denetler: kalibrasyon, eşik, değer farkı. |
 | `data_quality_report.py` | Veri envanteri ve ham metrik kapsamı raporu (`data_quality.md`). |
 | `team_data_audit.py` | Ham takım istatistiklerinin eksiksizliğini denetler (eksik ile sıfırı ayırır). |
@@ -213,7 +214,8 @@ Bir turnuvanın eğitimi yalnızca kendi klasörlerini okur ve yazar. `train_mat
 | `test_api_security.py` | Yönetim jetonu (`PLM_ADMIN_TOKEN`) ve CORS kökenleri; mini uygulamayla, veri gerektirmez. |
 | `test_count_models.py` | Beş sayım eğiticisinin ortak yardımcıları ve her eğiticinin sentetik veriyle uçtan uca çalışması. |
 | `test_ingest_files.py` | `atomic_write_json`. |
-| `test_start.py` | `start.py` port mantığı: yalnızca projenin kendi süreci kapatılır, `--force`. |
+| `test_start.py` | `start.py` port mantığı, süreç grubu kapanışı, başlangıç git senkronu ve backend açılış eksik-maç kontrolü. |
+| `test_telegram_notifier.py` | `telegram_notifier.py` mesaj biçimlendirme (TSİ, HTML kaçış, bölme), haftalık özet ve kimlik bilgisi koruma testleri. |
 | `test_train_serve_parity.py` | Eğitim ve çıkarım özelliklerinin (ilk 11 hücum/savunma farkları dahil) birebir eşleşmesi, koşullu NB2 dispersiyonu ve dış sezon kapı izolasyonu. |
 | `test_docs.py` | Bu belgenin gerçeğe uyması: her `src/` ve `tests/` dosyası burada geçer, burada geçen her dosya vardır. |
 | `conftest.py` | `needs_data` işareti: yerel veri ve model yoksa o testler atlanır. |

@@ -5,7 +5,7 @@ Produces prospective forward-test tracking scorecards, historical model audits, 
 > [!NOTE]
 > **Related Documentation & Runbooks:**
 > - **Protocols & Reports:** [`docs/paper_trading_protocol_2026_27.md`](../../docs/paper_trading_protocol_2026_27.md) · [`reports/README.md`](../../reports/README.md) · [`docs/data_and_ui_catalog.md`](../../docs/data_and_ui_catalog.md)
-> - **Key Entry Points:** [`prospective_1x2_benchmark.py`](prospective_1x2_benchmark.py) · [`model_audit.py`](model_audit.py) · [`league_stats.py`](league_stats.py) · [`player_ratings.py`](player_ratings.py) · [`team_tactics.py`](team_tactics.py) · [`team_scenarios.py`](team_scenarios.py) · [`team_attackers.py`](team_attackers.py) · [`pipeline_health.py`](pipeline_health.py) · [`data_quality_report.py`](data_quality_report.py) · [`league_feature_audit.py`](league_feature_audit.py)
+> - **Key Entry Points:** [`prospective_1x2_benchmark.py`](prospective_1x2_benchmark.py) · [`telegram_notifier.py`](telegram_notifier.py) · [`model_audit.py`](model_audit.py) · [`league_stats.py`](league_stats.py) · [`player_ratings.py`](player_ratings.py) · [`team_tactics.py`](team_tactics.py) · [`team_scenarios.py`](team_scenarios.py) · [`team_attackers.py`](team_attackers.py) · [`pipeline_health.py`](pipeline_health.py) · [`data_quality_report.py`](data_quality_report.py) · [`league_feature_audit.py`](league_feature_audit.py)
 
 ## Business Rules & Invariants
 - **Append-Only Pre-Kickoff Snapshots:** `prospective_1x2_benchmark.py` (`snapshot` / `score`) locks one pre-kickoff record per match per day into `1x2_forecast_log.jsonl` with model SHA-256 fingerprints (`_artifact_fingerprint`) and scores completed matches into `REPORTS_DIR / prospective_1x2_scorecard*.json`.

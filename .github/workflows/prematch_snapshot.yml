@@ -187,6 +187,14 @@ jobs:
           fi
           python3 -m src.analytics.prospective_1x2_benchmark snapshot --horizon-hours "${{ steps.ctx.outputs.horizon_hours }}" $EXTRA_FLAGS
 
+      - name: Send Telegram pre-match notification
+        if: ${{ steps.ctx.outputs.run_mode == 'prematch' && (steps.ctx.outputs.force_sync == 'true' || steps.check_kickoffs.outputs.has_upcoming == 'true') }}
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python3 -m src.analytics.telegram_notifier prematch --since-minutes 15
+
       - name: Weekly model retrain when new matches completed
         if: ${{ steps.ctx.outputs.run_mode == 'weekly_retrain' && (steps.sync.outputs.new_matches == 'true' || steps.ctx.outputs.force_sync == 'true') }}
         run: python3 run_full_pipeline.py --skip rebuild
@@ -194,6 +202,14 @@ jobs:
       - name: Score completed prospective forecasts
         if: ${{ steps.ctx.outputs.run_mode == 'sync_and_score' || steps.ctx.outputs.run_mode == 'weekly_retrain' }}
         run: python3 -m src.analytics.prospective_1x2_benchmark score
+
+      - name: Send Telegram weekly summary
+        if: ${{ steps.ctx.outputs.run_mode == 'weekly_retrain' }}
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python3 -m src.analytics.telegram_notifier weekly --retrained "${{ steps.sync.outputs.new_matches }}"
 
       - name: Save updated Premier League data cache
         if: ${{ steps.ctx.outputs.run_mode != 'prematch' || steps.ctx.outputs.force_sync == 'true' || steps.check_kickoffs.outputs.has_upcoming == 'true' }}
@@ -219,7 +235,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           if [ "${{ steps.ctx.outputs.run_mode }}" = "weekly_retrain" ]; then
-            PATHS="models/production/premier_league/ reports/model_benchmarks.md reports/data_quality.md reports/team_tactical_data_audit.md reports/team_scenario_validation.md"
+            PATHS="models/production/premier_league/ reports/model_benchmarks.md reports/data_quality.md reports/team_tactical_data_audit.md reports/team_scenario_validation.md reports/prospective_1x2_scorecard.json"
             COMMIT_MSG="chore: weekly PL sync and model retrain"
           else
             PATHS="data/competitions/premier_league/processed/1x2_forecast_log.jsonl"

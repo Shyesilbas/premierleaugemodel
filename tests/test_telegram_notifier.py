@@ -1,0 +1,126 @@
+"""Unit tests for Telegram pre-match and weekly notification formatting/delivery."""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta, timezone
+
+from src.analytics import telegram_notifier
+
+
+def test_read_recent_forecasts_filters_by_window_and_deduplicates_match_id(tmp_path):
+    now = datetime(2026, 12, 3, 19, 15, tzinfo=timezone.utc)
+    log_path = tmp_path / "1x2_forecast_log.jsonl"
+    rows = [
+        {
+            "match_id": 1001,
+            "home_name": "Old Match",
+            "away_name": "Away",
+            "kickoff_utc": (now + timedelta(minutes=45)).isoformat(),
+            "prediction_made_at_utc": (now - timedelta(minutes=40)).isoformat(),
+            "probabilities": [0.5, 0.25, 0.25],
+            "lineup_confirmed": True,
+        },
+        {
+            "match_id": 1002,
+            "home_name": "Tottenham",
+            "away_name": "Fulham",
+            "kickoff_utc": (now + timedelta(minutes=45)).isoformat(),
+            "prediction_made_at_utc": (now - timedelta(minutes=5)).isoformat(),
+            "probabilities": [0.50, 0.25, 0.25],
+            "lineup_confirmed": False,
+        },
+        {
+            "match_id": 1002,
+            "home_name": "Tottenham",
+            "away_name": "Fulham",
+            "kickoff_utc": (now + timedelta(minutes=45)).isoformat(),
+            "prediction_made_at_utc": (now - timedelta(minutes=1)).isoformat(),
+            "probabilities": [0.54, 0.23, 0.23],
+            "lineup_confirmed": True,
+        },
+    ]
+    log_path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+
+    recent = telegram_notifier._read_recent_forecasts(log_path, since_minutes=15, now_utc=now)
+    assert [r["match_id"] for r in recent] == [1002]
+    assert recent[0]["lineup_confirmed"] is True
+    assert recent[0]["probabilities"][0] == 0.54
+
+
+def test_format_prematch_messages_renders_html_tsi_and_splits_long_slates():
+    sample = {
+        "match_id": 2001,
+        "home_name": "Brighton & Hove",
+        "away_name": "Arsenal",
+        "kickoff_utc": "2026-12-03T20:00:00+00:00",
+        "probabilities": [0.22, 0.26, 0.52],
+        "lineup_confirmed": True,
+        "goal_markets": {
+            "over_1.5": {"probability": 0.81},
+            "over_2.5": {"probability": 0.58},
+            "btts": {"probability": 0.55},
+        },
+    }
+    msgs = telegram_notifier.format_prematch_messages([sample])
+    assert len(msgs) == 1
+    assert "Brighton &amp; Hove vs Arsenal" in msgs[0]
+    assert "03.12.2026 23:00 TSI" in msgs[0]
+    assert "Resmi Ilk 11" in msgs[0]
+    assert "2.5 Ust %58.0" in msgs[0]
+
+    # Force chunking across multiple messages when max_chars is tight
+    chunked = telegram_notifier.format_prematch_messages([sample, sample, sample], max_chars=300)
+    assert len(chunked) == 3
+
+
+def test_format_weekly_message_summarizes_latest_group(tmp_path):
+    scorecard = tmp_path / "scorecard.json"
+    scorecard.write_text(
+        json.dumps({
+            "groups": [
+                {
+                    "artifact_sha256": "abcdef1234567890",
+                    "matches": 42,
+                    "accuracy": 0.5238,
+                    "log_loss": 0.9812,
+                    "multiclass_brier": 0.5841,
+                    "rps": 0.1995,
+                }
+            ]
+        }),
+        encoding="utf-8",
+    )
+    msg = telegram_notifier.format_weekly_message(scorecard, retrained=True)
+    assert "abcdef12" in msg
+    assert "42" in msg
+    assert "Isabet %52.4" in msg
+    assert "LogLoss 0.9812" in msg
+    assert "yeniden egitildi" in msg
+
+
+def test_send_telegram_message_skips_without_credentials_and_sends_html(monkeypatch):
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    monkeypatch.delenv("TELEGRAM_CHAT_ID", raising=False)
+    assert telegram_notifier.send_telegram_message("hello") is False
+
+    sent_payloads = []
+
+    class FakeResp:
+        status_code = 200
+
+    def fake_post(url, json=None, timeout=None):
+        sent_payloads.append((url, json, timeout))
+        return FakeResp()
+
+    ok = telegram_notifier.send_telegram_message(
+        "<b>Test</b>",
+        bot_token="123:secret",
+        chat_id="999888",
+        post=fake_post,
+    )
+    assert ok is True
+    assert len(sent_payloads) == 1
+    assert sent_payloads[0][0] == "https://api.telegram.org/bot123:secret/sendMessage"
+    assert sent_payloads[0][1]["chat_id"] == "999888"
+    assert sent_payloads[0][1]["parse_mode"] == "HTML"
