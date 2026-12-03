@@ -36,3 +36,11 @@ export function formatIsoDate(value) {
   const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
   return date.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' });
 }
+
+/** Feed kickoff labels ("Tue 10 Feb 2027, 20:00 GMT") become a short Turkish day ("10 Şub"); anything else is dropped. */
+export function formatShortDay(label) {
+  const match = /(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/.exec(String(label || ''));
+  if (!match || EN_MONTHS[match[2]] === undefined) return '';
+  const date = new Date(Number(match[3]), EN_MONTHS[match[2]], Number(match[1]));
+  return date.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
+}

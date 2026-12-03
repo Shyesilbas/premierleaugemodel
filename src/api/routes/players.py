@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException
 from src.analytics.player_ratings import calculate_single_match_score, get_match_bookings_map
 from src.api import state
 from src.api.competition_squads import _finalize_compare_bucket, _new_compare_bucket
-from src.config import DB_PATH, DEFAULT_SEASON, SEASON_ORDER, SEASONS
+from src.config import DB_PATH, DEFAULT_SEASON, PROCESSED_DIR, SEASON_ORDER, SEASONS
 from src.db.database import get_db
 
 router = APIRouter()
@@ -112,6 +112,88 @@ def _build_pl_compare_data() -> Dict[str, Any]:
 
     seasons_seen = set(SEASONS)
     averages: Dict[str, Dict[str, Any]] = {}
+    # Pre-index per-match goalkeeper saves & goal-kick accuracy + match->season map from matches_summary_all.
+    gk_match_stats: Dict[int, Dict[str, float]] = {}
+    match_season_map: Dict[int, str] = {}
+    if state.df_matches is not None and not state.df_matches.empty:
+        dfm = state.df_matches
+        cols = set(dfm.columns)
+        has_season = "season" in cols
+        has_saves = "home_saves" in cols and "away_saves" in cols
+        has_gk_pass = (
+            "home_accurate_goal_kicks" in cols
+            and "home_goal_kicks" in cols
+            and "away_accurate_goal_kicks" in cols
+            and "away_goal_kicks" in cols
+        )
+        for row in dfm.itertuples(index=False):
+            mid_val = getattr(row, "match_id", None)
+            if mid_val is None:
+                continue
+            mid_int = int(mid_val)
+            if has_season:
+                sval = getattr(row, "season", None)
+                if sval:
+                    match_season_map[mid_int] = str(sval)
+            if not (has_saves or has_gk_pass):
+                continue
+            entry: Dict[str, float] = {}
+            if has_saves:
+                hs = getattr(row, "home_saves", None)
+                aws = getattr(row, "away_saves", None)
+                if hs == hs and hs is not None:
+                    entry["home_saves"] = float(hs)
+                if aws == aws and aws is not None:
+                    entry["away_saves"] = float(aws)
+            if has_gk_pass:
+                ha = getattr(row, "home_accurate_goal_kicks", None)
+                ht = getattr(row, "home_goal_kicks", None)
+                aa = getattr(row, "away_accurate_goal_kicks", None)
+                at = getattr(row, "away_goal_kicks", None)
+                if ha == ha and ht == ht and ha is not None and ht is not None and float(ht) > 0:
+                    entry["home_gk_acc"] = float(ha)
+                    entry["home_gk_tot"] = float(ht)
+                if aa == aa and at == at and aa is not None and at is not None and float(at) > 0:
+                    entry["away_gk_acc"] = float(aa)
+                    entry["away_gk_tot"] = float(at)
+            if entry:
+                gk_match_stats[mid_int] = entry
+
+    # Aggregate per-player shots and shots on target from shots_events_all.parquet (same rules as matches.py).
+    player_shots: Dict[Tuple[str, str], List[int]] = {}
+    shots_path = PROCESSED_DIR / "shots_events_all.parquet"
+    if shots_path.exists() and match_season_map:
+        try:
+            import pandas as pd
+
+            sdf = pd.read_parquet(shots_path, columns=["match_id", "event_type", "player_ids"])
+            shot_types = {"goal", "attempt saved", "miss", "attempt blocked"}
+            sot_types = {"goal", "attempt saved"}
+            sdf = sdf[sdf["event_type"].isin(shot_types)]
+            for mid_val, etype, pids_raw in sdf.itertuples(index=False, name=None):
+                if mid_val is None or not pids_raw:
+                    continue
+                skey = match_season_map.get(int(mid_val))
+                if not skey:
+                    continue
+                try:
+                    pids = json.loads(pids_raw) if isinstance(pids_raw, str) else pids_raw
+                except (ValueError, TypeError):
+                    continue
+                if not pids:
+                    continue
+                shooter = str(int(pids[0]))
+                is_sot = 1 if etype in sot_types else 0
+                for key in ((skey, shooter), ("all", shooter)):
+                    pair = player_shots.get(key)
+                    if pair is None:
+                        player_shots[key] = [1, is_sot]
+                    else:
+                        pair[0] += 1
+                        pair[1] += is_sot
+        except Exception as exc:
+            logger.warning("Could not aggregate PL player shots from %s: %s", shots_path, exc)
+
     profiles: List[Dict[str, Any]] = []
 
     for player in state.all_players:
@@ -146,6 +228,11 @@ def _build_pl_compare_data() -> Dict[str, Any]:
             score_obj = calculate_single_match_score(m, pos, bookings_map, int(pid))
             rating = score_obj.get("overall") if score_obj else None
 
+            is_gk = str(pos).upper() in ("G", "GK", "GOALKEEPER")
+            m_mid = m.get("match_id")
+            gk_row = gk_match_stats.get(int(m_mid)) if (is_gk and m_mid is not None and mins >= 60) else None
+            side_prefix = "home" if m.get("is_home") else "away"
+
             for bkey in (m_season, "all"):
                 b = buckets.setdefault(bkey, _new_compare_bucket(False))
                 b["appearances"] += 1
@@ -156,6 +243,17 @@ def _build_pl_compare_data() -> Dict[str, Any]:
                 b["assists"] += assists
                 if o_score is not None and float(o_score) == 0.0 and mins >= 60:
                     b["clean_sheets"] += 1
+                if o_score is not None and mins > 0:
+                    b["goals_conceded"] += int(float(o_score))
+                if gk_row is not None:
+                    sv = gk_row.get(f"{side_prefix}_saves")
+                    if sv is not None:
+                        b["saves"] = (b.get("saves") or 0) + int(round(sv))
+                    gka = gk_row.get(f"{side_prefix}_gk_acc")
+                    gkt = gk_row.get(f"{side_prefix}_gk_tot")
+                    if gka is not None and gkt is not None:
+                        b["accurate_passes"] = (b.get("accurate_passes") or 0) + int(round(gka))
+                        b["total_passes"] = (b.get("total_passes") or 0) + int(round(gkt))
                 if t_score is not None and o_score is not None and float(t_score) > float(o_score):
                     b["wins"] += 1
                 if rating is not None:
@@ -185,6 +283,10 @@ def _build_pl_compare_data() -> Dict[str, Any]:
 
         p_avgs: Dict[str, Any] = {}
         for skey, b in buckets.items():
+            if player_shots:
+                sh = player_shots.get((skey, pid_str))
+                b["shots"] = sh[0] if sh else 0
+                b["shots_on_target"] = sh[1] if sh else 0
             p_avgs[skey] = _finalize_compare_bucket(b, _mv_for(p_name, skey))
         averages[pid_str] = p_avgs
 
@@ -299,8 +401,9 @@ def get_player_profile(player_id: str, season: Optional[str] = "all", competitio
     else:
         logs = raw_logs
 
-    # Clone player dict and ensure teamId and teamName match the active season
+    # Clone player dict and ensure teamId, teamName, and photo_url are current
     player_data = dict(player)
+    player_data["photo_url"] = state.resolve_player_photo(player_id, player_data)
     active_logs = logs if logs else raw_logs
     if active_logs:
         sorted_active = sorted(

@@ -25,14 +25,14 @@ Gol modelimiz tek bir ikili (binary) sınıflandırıcı yerine, maçın tüm ol
 
 ## 2. API Uç Noktaları ve Kullanılan Alanlar
 
-### 2.1. 2.5 Gol Üst / Alt Piyasası
+### 2.1. 2.5 Gol Üst / Alt Tahmini
 - **API Alanı:** `GET /api/predict` -> `goals.over_2.5.pct`
 - **Arayüz Bileşeni:** `MatchPredictionTab.jsx` ve genel maç listesi kartları.
-- **Piyasa Karşılaştırması:** Bahis bürosu adil kapanış oranı ile kıyaslanarak Value (Edge) tespitinde referans alınır.
+- **Piyasa karşılaştırması yok:** Ön yüz bu olasılığı bahis oranlarıyla kıyaslamaz; adil oran veya Edge göstermez.
 
-### 2.2. 1.5 ve 3.5 Gol Üst / Alt Piyasaları
+### 2.2. 1.5 ve 3.5 Gol Üst / Alt Tahminleri
 - **API Alanı:** `/api/predict` -> `goals.over_1.5.pct`, `goals.over_3.5.pct`
-- **Arayüz Bileşeni:** `MatchPredictionTab.jsx` 4'lü piyasa paneli.
+- **Arayüz Bileşeni:** `MatchPredictionTab.jsx` 4'lü gol olasılığı paneli (yalnızca yüzdeler).
 - **Matematiksel Monotonluk:** $P(1.5) \ge P(2.5) \ge P(3.5)$ kuralı ortak $13 \times 13$ matris üzerinden matematiksel olarak garanti altındadır.
 
 ### 2.3. Karşılıklı Gol Var / Yok (BTTS)
@@ -43,8 +43,8 @@ Gol modelimiz tek bir ikili (binary) sınıflandırıcı yerine, maçın tüm ol
 
 ### 2.4. Tek Taraflı Takım Gol Baremleri (Team Totals)
 - **API Alanı:** `/api/predict` -> `goals.team_totals.home` ve `goals.team_totals.away`
-- **Kapsam:** Ev ve deplasman için 0.5, 1.5, 2.5 baremleri; her baremin Üst/Alt yüzdesi ve adil ondalık oranı.
-- **Dinamik Piyasa Çizgisi:** %50 olasılığa en yakın barem otomatik olarak `Ana Barem` olarak etiketlenir.
+- **Kapsam:** Ev ve deplasman için 0.5, 1.5, 2.5 baremleri; her baremin Üst/Alt yüzdesi ve adil ondalık oranı (`fair_odds_*`, API'de kalır).
+- **Ana çizgi:** %50 olasılığa en yakın barem API'de `primary_line` olarak döner; ön yüz adil oranı ve ana çizgi işaretini göstermez, yalnızca Üst/Alt yüzdelerini listeler.
 - **Arayüz Bileşeni:** `MatchPredictionTab.jsx` takım baremleri paneli.
 
 ### 2.5. 1X2 ile Skor Matrisinin Hizalanması

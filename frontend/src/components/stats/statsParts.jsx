@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { handleTeamBadgeError } from '../../utils/imageFallbacks';
+import PlayerAvatar from '../PlayerAvatar';
 
 /** Flat bordered card with a title row; every ranking on the Statistics page sits in one. */
 export function StatsCard({ title, meta, children, className = '' }) {
@@ -23,20 +24,48 @@ export function BlockHeader({ title, description }) {
   );
 }
 
-export function TeamCell({ team }) {
-  return (
+export function TeamCell({ team, onSelectTeam }) {
+  const content = (
     <span className="flex items-center gap-2 min-w-0">
       <img src={team.badge} alt="" className="w-5 h-5 object-contain shrink-0" onError={handleTeamBadgeError} />
-      <span className="truncate font-medium text-text-primary">{team.name}</span>
+      <span className={`truncate font-medium ${onSelectTeam ? 'text-current' : 'text-text-primary'}`}>{team.name}</span>
     </span>
   );
+  if (onSelectTeam && team?.id != null) {
+    return (
+      <button
+        type="button"
+        onClick={() => onSelectTeam(team.id)}
+        className="max-w-full cursor-pointer rounded-sm text-left text-text-primary transition-colors hover:text-accent-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+        title={`${team.name} takım profilini aç`}
+      >
+        {content}
+      </button>
+    );
+  }
+  return content;
 }
 
-export function PlayerCell({ player }) {
+export function PlayerCell({ player, onSelectPlayer }) {
+  const canOpen = Boolean(onSelectPlayer && player?.id != null);
   return (
-    <span className="flex flex-col min-w-0">
-      <span className="truncate font-medium text-text-primary">{player.name}</span>
-      {player.team_name && <span className="truncate text-xs text-text-tertiary">{player.team_name}</span>}
+    <span className="flex items-center gap-2.5 min-w-0">
+      <PlayerAvatar player={player} size="sm" shape="circle" className="h-7 w-7 shrink-0" />
+      <span className="flex flex-col min-w-0">
+        {canOpen ? (
+          <button
+            type="button"
+            onClick={() => onSelectPlayer(player.id)}
+            className="max-w-full cursor-pointer truncate rounded-sm text-left font-medium text-text-primary transition-colors hover:text-accent-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+            title={`${player.name} oyuncu profilini aç`}
+          >
+            {player.name}
+          </button>
+        ) : (
+          <span className="truncate font-medium text-text-primary">{player.name}</span>
+        )}
+        {player.team_name && <span className="truncate text-xs text-text-tertiary">{player.team_name}</span>}
+      </span>
     </span>
   );
 }

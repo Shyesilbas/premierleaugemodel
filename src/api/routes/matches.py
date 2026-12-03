@@ -786,10 +786,10 @@ def _find_non_premier_league_match(match_id: int) -> Optional[Dict[str, Any]]:
     return dict(row) if row else None
 
 
-def _load_statsapi_payloads(match_id: int) -> Dict[str, Dict[str, Any]]:
+def _load_match_payloads(match_id: int, provider: str) -> Dict[str, Dict[str, Any]]:
     conn = get_db()
     try:
-        rows = conn.execute("SELECT kind, payload FROM external_match_payloads WHERE match_id = ? AND provider = 'TheStatsAPI'", (match_id,)).fetchall()
+        rows = conn.execute("SELECT kind, payload FROM external_match_payloads WHERE match_id = ? AND provider = ?", (match_id, provider)).fetchall()
     finally:
         conn.close()
     payloads = {row["kind"]: json.loads(row["payload"]) for row in rows}
@@ -797,12 +797,12 @@ def _load_statsapi_payloads(match_id: int) -> Dict[str, Dict[str, Any]]:
 
 
 def _database_match_details(match: Dict[str, Any]) -> Dict[str, Any]:
-    """Match page of a competition without PulseLive data: UEFA feeds for the cups, TheStatsAPI for national leagues."""
+    """Match page of a competition without PulseLive data: UEFA feeds for the cups, stored TheStatsAPI files for national leagues."""
     from src.competitions.registry import get_competition
 
     comp = get_competition(match["competition_id"])
-    payloads = _load_statsapi_payloads(match["match_id"])
     if comp.provider == "thestatsapi":
+        payloads = _load_match_payloads(match["match_id"], "TheStatsAPI")
         from src.api.statsapi_match_details import build_statsapi_match_details
 
         result = build_statsapi_match_details(match, payloads, get_match_odds_list(match["match_id"]))
@@ -822,10 +822,14 @@ def _database_match_details(match: Dict[str, Any]) -> Dict[str, Any]:
         logger.warning("UEFA match feed unavailable for %s: %s", match["match_id"], exc)
         lineups = events = match_feed = None
     result = build_uefa_match_details(match, lineups, events, match_feed)
+    payloads = _load_match_payloads(match["match_id"], "UEFA")
     if payloads:
-        from src.api.uefa_match_details import apply_statsapi_payloads
-        result = apply_statsapi_payloads(result, payloads, match, get_match_odds_list(match["match_id"]))
-    if match["status"] == "COMPLETED" and events and "stats" in payloads:
+        from src.api.uefa_match_details import apply_uefa_stats
+        result = apply_uefa_stats(result, payloads, match)
+    odds = get_match_odds_list(match["match_id"])  # bookmaker odds stored before the switch to UEFA feeds stay visible
+    if odds:
+        result["odds"] = odds
+    if match["status"] == "COMPLETED" and events and "player_stats" in payloads:
         state._completed_match_details_cache[match["match_id"]] = result
     return result
 

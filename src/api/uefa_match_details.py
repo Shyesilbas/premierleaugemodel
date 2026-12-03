@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Tuple
 
+from src.analytics.player_ratings import score_external_player_entry
+
 POSITION_CODES = {"GOALKEEPER": "G", "DEFENDER": "D", "MIDFIELDER": "M", "FORWARD": "F"}
 SOURCE_LABEL = "UEFA olay akışı"
 
@@ -334,6 +336,8 @@ def build_statsapi_team_stats(stats: Dict[str, Any]) -> List[Dict[str, Any]]:
 def _player_entry(base: Dict[str, Any], ps: Dict[str, Any], is_starter: bool, team_score: Any, opp_score: Any) -> Dict[str, Any]:
     shooting, passing = ps.get("shooting") or {}, ps.get("passing") or {}
     defending, general, duels = ps.get("defending") or {}, ps.get("general") or {}, ps.get("duels") or {}
+    scored = score_external_player_entry(ps, team_score, opp_score, base.get("position"))
+    rating_val = scored["overall"] if scored else None
     return {
         "id": base["id"], "name": base["name"], "shirt": base["shirt"], "position": base["position"],
         "is_starter": is_starter, "captain": base.get("captain", False), "photo_url": base.get("photo_url"),
@@ -351,9 +355,11 @@ def _player_entry(base: Dict[str, Any], ps: Dict[str, Any], is_starter: bool, te
         "tackles": defending.get("tackles"), "interceptions": defending.get("interceptions"),
         "clearances": defending.get("clearances"), "ball_recoveries": defending.get("ball_recoveries"),
         "duels_won": duels.get("duel_won"), "duels_lost": duels.get("duel_lost"),
-        "rating": ps.get("rating"), "attack_rating": None, "defense_rating": None,
+        "rating": rating_val,
+        "attack_rating": scored["attack"] if scored else None,
+        "defense_rating": scored["defense"] if scored else None,
         "team_score": team_score or 0, "opp_score": opp_score or 0,
-        "match_rating": ps.get("rating"), "is_match_rating": ps.get("rating") is not None,
+        "match_rating": rating_val, "is_match_rating": rating_val is not None,
     }
 
 
@@ -383,21 +389,30 @@ def apply_statsapi_payloads(result: Dict[str, Any], payloads: Dict[str, Dict[str
         side = "home" if lineup["team_id"] == match["home_id"] else "away"
         team_score = match["home_score"] if side == "home" else match["away_score"]
         opp_score = match["away_score"] if side == "home" else match["home_score"]
-        ratings = []
+        ratings, att_ratings, def_ratings = [], [], []
         for group, is_starter in ((lineup["starters"], True), (lineup["substitutes"], False)):
             for player in group:
                 ps = ps_by_tsa_id.get(jersey_to_tsa_id.get((side, player["shirt"]), ""))
                 if not ps:
                     continue
-                player["rating"] = ps.get("rating")
-                player["match_rating"] = ps.get("rating")
-                player["is_match_rating"] = ps.get("rating") is not None
+                scored = score_external_player_entry(ps, team_score, opp_score, player.get("position"))
+                rating_val = scored["overall"] if scored else None
+                player["rating"] = rating_val
+                player["match_rating"] = rating_val
+                player["is_match_rating"] = rating_val is not None
                 if ps.get("played"):
                     player_stats[side].append(_player_entry(player, ps, is_starter, team_score, opp_score))
-                    if is_starter and ps.get("rating") is not None:
-                        ratings.append(ps["rating"])
+                    if is_starter and scored is not None:
+                        ratings.append(scored["overall"])
+                        att_ratings.append(scored["attack"])
+                        def_ratings.append(scored["defense"])
         if ratings:
-            lineup["team_ratings"] = {"overall": round(sum(ratings) / len(ratings), 2), "attack": None, "defense": None, "cards_risk": None}
+            lineup["team_ratings"] = {
+                "overall": round(sum(ratings) / len(ratings), 2),
+                "attack": round(sum(att_ratings) / len(att_ratings), 2),
+                "defense": round(sum(def_ratings) / len(def_ratings), 2),
+                "cards_risk": None,
+            }
     if player_stats["home"] or player_stats["away"]:
         result["player_stats"] = player_stats
 
@@ -409,4 +424,103 @@ def apply_statsapi_payloads(result: Dict[str, Any], payloads: Dict[str, Dict[str
         ]
     if odds:
         result["odds"] = odds
+    return result
+
+
+# ---------------------------------------------------------------------------
+# UEFA statistics overlay: the free matchstats feeds stored by sync_uefa_match_stats
+# ---------------------------------------------------------------------------
+
+UEFA_STATS_SOURCE = "UEFA maç istatistikleri"
+
+UEFA_TEAM_SPEC = [
+    ("Şut & Hücum Hacmi", [
+        ("Toplam Şut", "shots", {}),
+        ("İsabetli Şut", "shots_on_target", {}),
+        ("İsabetsiz Şut", "shots_off_target", {}),
+        ("Bloklanan Şut", "shots_blocked", {}),
+        ("Kilit Pas", "key_passes", {}),
+        ("Korner", "corners", {}),
+        ("Ofsayt", "offsides", {}),
+    ]),
+    ("Top Hakimiyeti & Pas", [
+        ("Topa Sahip Olma", "possession", {"suffix": "%"}),
+        ("Toplam Pas", "passes", {}),
+        ("İsabetli Pas", "passes_completed", {}),
+        ("Pas İsabeti", "pass_accuracy", {"suffix": "%"}),
+        ("Orta", "crosses", {}),
+        ("İsabetli Orta", "crosses_completed", {}),
+        ("Taç", "throw_ins", {}),
+    ]),
+    ("Düello & Savunma", [
+        ("Top Çalma (Tackle)", "tackles", {}),
+        ("Kazanılan Tackle", "tackles_won", {}),
+        ("Dripling", "dribbles", {}),
+        ("Başarılı Dripling", "dribbles_completed", {}),
+        ("Uzaklaştırma", "clearances", {}),
+        ("Top Kazanma", "recoveries", {}),
+    ]),
+    ("Kaleci", [
+        ("Kurtarış", "saves", {}),
+    ]),
+    ("Disiplin", [
+        ("Faul", "fouls", {}),
+        ("Maruz Kalınan Faul", "fouls_suffered", {}),
+        ("Serbest Vuruş", "free_kicks", {}),
+        ("Sarı Kart", "yellow_cards", {}),
+        ("Kırmızı Kart", "red_cards", {}),
+    ]),
+    ("Fiziksel", [
+        ("Kat Edilen Mesafe", "distance_km", {"suffix": " km"}),
+    ]),
+]
+
+
+def build_uefa_team_stats(team: Dict[str, Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Comparative team statistics in the category layout of the Premier League view."""
+    home, away = team.get("home") or {}, team.get("away") or {}
+    categories = []
+    for title, rows in UEFA_TEAM_SPEC:
+        items = [
+            {"label": label, "home": home[key], "away": away[key], **extra}
+            for label, key, extra in rows
+            if home.get(key) is not None and away.get(key) is not None
+        ]
+        if items:
+            categories.append({"category": title, "items": items})
+    return categories
+
+
+def apply_uefa_stats(result: Dict[str, Any], payloads: Dict[str, Dict[str, Any]], match: Dict[str, Any]) -> Dict[str, Any]:
+    """Replace the event tallies with UEFA's own team statistics and add one row per player who played."""
+    team = payloads.get("team_stats")
+    if team:
+        categories = build_uefa_team_stats(team)
+        if categories:
+            result["team_stats"] = categories
+            result["metadata"]["stats_source"] = UEFA_STATS_SOURCE
+
+    entries = {str(e["player_id"]): e for e in (payloads.get("player_stats") or {}).get("data") or [] if e.get("played")}
+    if not entries:
+        return result
+    player_stats: Dict[str, List[Dict[str, Any]]] = {"home": [], "away": []}
+    for lineup in result["lineups"]:
+        side = "home" if lineup["team_id"] == match["home_id"] else "away"
+        team_score = match["home_score"] if side == "home" else match["away_score"]
+        opp_score = match["away_score"] if side == "home" else match["home_score"]
+        for group, is_starter in ((lineup["starters"], True), (lineup["substitutes"], False)):
+            for player in group:
+                entry = entries.get(str(player["id"]))
+                if entry is None:
+                    continue
+                row = _player_entry(player, entry, is_starter, team_score, opp_score)
+                physical = entry.get("physical") or {}
+                row.update({
+                    "tackles_won": (entry.get("defending") or {}).get("tackles_won"),
+                    "distance_km": physical.get("distance_km"),
+                    "top_speed_kmh": physical.get("top_speed_kmh"),
+                })
+                player_stats[side].append(row)
+    if player_stats["home"] or player_stats["away"]:
+        result["player_stats"] = player_stats
     return result

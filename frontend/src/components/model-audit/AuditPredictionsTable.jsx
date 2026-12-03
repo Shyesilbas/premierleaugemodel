@@ -4,7 +4,7 @@ import { getTeam } from '../../data/teams';
 import { formatIsoDate } from '../../utils/dateFormatters';
 import { handleTeamBadgeError } from '../../utils/imageFallbacks';
 import { Card } from '../common/Card';
-import AuditMarketDetail, { HitStatus } from './AuditMarketDetail';
+import AuditMatchDetail, { HitStatus } from './AuditMatchDetail';
 
 const OUTCOME_LABEL = { home: '1', draw: 'X', away: '2' };
 
@@ -18,7 +18,7 @@ function TeamLine({ team, name, won }) {
 }
 
 /** Pick plus hit as one cell: "2.5 üst %56" in green when it hit, red when it missed. */
-function MarketCell({ pick, prob, hit }) {
+function PickCell({ pick, prob, hit }) {
   const tone = hit === true ? 'text-status-success-text' : hit === false ? 'text-status-error-text' : 'text-text-primary';
   return (
     <span className="whitespace-nowrap tabular-nums">
@@ -96,8 +96,8 @@ function AuditRow({ match: m, onSelectMatch }) {
             <span className="text-xs text-text-tertiary">Bekliyor</span>
           )}
         </td>
-        <td className="px-4 py-3"><MarketCell pick={overPick} prob={overProb} hit={m.hit_over_25} /></td>
-        <td className="px-4 py-3"><MarketCell pick={bttsPick} prob={bttsProb} hit={m.hit_btts} /></td>
+        <td className="px-4 py-3"><PickCell pick={overPick} prob={overProb} hit={m.hit_over_25} /></td>
+        <td className="px-4 py-3"><PickCell pick={bttsPick} prob={bttsProb} hit={m.hit_btts} /></td>
         <td className="whitespace-nowrap px-4 py-3"><HitStatus hit={m.hit_1x2} /></td>
         <td className="whitespace-nowrap px-2 py-3 text-right">
           <div className="flex items-center justify-end gap-0.5">
@@ -105,8 +105,8 @@ function AuditRow({ match: m, onSelectMatch }) {
               type="button"
               onClick={() => setOpen(v => !v)}
               aria-expanded={open}
-              aria-label={open ? 'Pazar ayrıntılarını gizle' : 'Pazar ayrıntılarını göster'}
-              title="Pazar ayrıntıları"
+              aria-label={open ? 'Tahmin ayrıntılarını gizle' : 'Tahmin ayrıntılarını göster'}
+              title="Tahmin ayrıntıları"
               className="cursor-pointer rounded p-1.5 text-text-tertiary transition-colors hover:bg-background-tertiary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
             >
               <ChevronDown size={16} strokeWidth={1.5} className={`transition-transform duration-150 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
@@ -128,7 +128,7 @@ function AuditRow({ match: m, onSelectMatch }) {
       {open && (
         <tr>
           <td colSpan={7} className="bg-background-secondary px-4 py-3">
-            <AuditMarketDetail match={m} />
+            <AuditMatchDetail match={m} />
           </td>
         </tr>
       )}
@@ -136,7 +136,7 @@ function AuditRow({ match: m, onSelectMatch }) {
   );
 }
 
-/** One row per audited match, NBA paper-trading layout: match, pick, score, side markets, 1X2 result. */
+/** One row per audited match, NBA paper-trading layout: match, pick, score, side predictions, 1X2 result. */
 export default function AuditPredictionsTable({ matches, onSelectMatch, emptyText }) {
   return (
     <Card padding="none" className="overflow-hidden">

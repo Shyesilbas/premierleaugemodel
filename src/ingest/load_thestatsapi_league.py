@@ -1,7 +1,7 @@
 """Load a national league's raw TheStatsAPI files into the shared SQLite store.
 
 Usage: python3 -m src.ingest.load_thestatsapi_league --competition <league_key> [--seasons 2024_25 2025_26]
-Reads what ``fetch_thestatsapi_league`` saved under ``data/competitions/<key>/raw/thestatsapi/`` (no network, no key):
+Reads what was saved from TheStatsAPI (before the project stopped using it) under ``data/competitions/<key>/raw/thestatsapi/`` (no network, no key):
 
 1. fixtures and results become ``matches`` rows (``sync_competition_data``), with referee and venue from the match files;
 2. every match payload (stats, lineups, player stats, timeline, shot map, odds) goes into ``external_match_payloads``;
@@ -24,11 +24,10 @@ from typing import Any, Dict, Optional
 from src.competitions.registry import get_competition
 from src.config import configure_logging
 from src.db.database import ensure_external_payload_tables, ensure_external_xg_table, get_db, init_db
-from src.ingest.import_thestatsapi_odds import store_bookmaker_odds
 from src.ingest.providers.thestatsapi_league import PROVIDER, local_match_id
 from src.ingest.raw_store import match_payload_path, provider_dir, season_file_path
 from src.ingest.sync_competition_data import sync_competition_season
-from src.ingest.sync_thestatsapi_competition import _apply_stats
+from src.ingest.statsapi_store import apply_stats, store_bookmaker_odds
 
 logger = logging.getLogger("load_thestatsapi_league")
 KINDS = ("match", "stats", "lineups", "player_stats", "timeline", "shotmap", "odds")
@@ -69,7 +68,7 @@ def load_match_payloads(conn, comp_key: str, comp_id: int, season: str, fixtures
                 continue
             if kind == "stats":
                 try:
-                    _apply_stats(conn, match_id, fixture, fixture.get("season_id", ""), payload.get("data") or {})
+                    apply_stats(conn, match_id, fixture, fixture.get("season_id", ""), payload.get("data") or {})
                     counts["stats"] += 1
                 except (AttributeError, TypeError, ValueError) as exc:
                     logger.warning("Could not derive totals for %s: %s", fixture["id"], exc)

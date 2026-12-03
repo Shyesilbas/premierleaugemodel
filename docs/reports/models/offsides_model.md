@@ -1,9 +1,9 @@
 # Ofsayt Sayım Modeli — Model Raporu
 
-**Rapor tarihi:** 17 Kasım 2026  
+**Rapor tarihi:** 3 Aralık 2026  
 **Artifact:** `models/production/premier_league/offside_model_v1.joblib` · **Eğitim kodu:** `src/models/train_offsides.py` · **Ortak yardımcılar:** `src/models/model_utils.py`  
 **Hedef:** `total_offsides` (maç toplam ofsayt)  
-**Veri:** 1.608 tamamlanmış maç (1.286 geliştirme, 322 holdout); 2026/27 kilitli sezon (88 maç).  
+**Veri:** 1.649 tamamlanmış maç (1.319 geliştirme, 330 holdout); 2026/27 kilitli sezon (129 maç).  
 **Dokümantasyon:** [Ana Rapor](../premier_league_models_comprehensive_report.md) · [Metodolojik Anayasa (Bölüm 8)](../premier_league_models_comprehensive_report.md#bölüm-8-metodolojik-anayasa--sıfır-sızıntı-zero-leakage) · [Model Benchmarks](../../../reports/model_benchmarks.md)
 
 > Bu rapor artifact metriklerinin özetidir; kart ve gol modellerindeki gibi derin bir denetim henüz yapılmadı.
@@ -12,7 +12,7 @@
 
 ## 1. Karar
 
-**Üretimde `ridge_250`.** Sayım modellerinin en tutarlılarından biri: CV kapısını %3.65 kazanç ve 4/4 katla, geliştirme dış sezon kapısını 2/2 ile geçiyor. Holdout'ta RMSE %5.4 daha iyi (`1.9263` vs `2.0356`, `R² 0.0931`); Üst 3.5'te sabit orandan `0.043` log-loss daha iyi.
+**Üretimde `poisson_1`.** Sayım modellerinin en tutarlılarından biri: CV kapısını ve geliştirme dış sezon kapısını 2/2 ile geçiyor. Güncel holdout'ta (`330` maç) RMSE %5.2 daha iyi (`1.8859` vs `1.9903`, `R² 0.0923`, MAE `1.4859` vs `1.5896`).
 
 ## 2. Mimari
 
@@ -59,3 +59,4 @@
 | 14 Ekim 2026 | `ridge_250`, RMSE 1.9064. |
 | 24 Ekim 2026 | Geliştirme dış sezon kapısı `%20` test döneminden yalıtıldı (`2/2`) → `ridge_250` (RMSE 1.906). |
 | 17 Kasım 2026 | 1.608 maçla yeniden eğitildi (`1.286` dev / `322` holdout) → `ridge_250`, holdout RMSE `1.9263`. |
+| 3 Aralık 2026 | 1.649 maçla yeniden eğitildi (`1.319` dev / `330` holdout) → `poisson_1`, holdout RMSE `1.8859` (ortalama `1.9903`, `R² 0.0923`). |

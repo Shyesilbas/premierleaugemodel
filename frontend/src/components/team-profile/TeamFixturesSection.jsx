@@ -27,7 +27,7 @@ function parseDate(label) {
 function formatShortDate(label) {
   const match = /(\d{1,2})\s+([A-Za-z]{3})/.exec(label || '');
   const month = match ? MONTHS_EN.indexOf(match[2]) : -1;
-  return month === -1 ? label : `${Number(match[1])}  ${MONTHS_TR[month]}`;
+  return month === -1 ? label : `${Number(match[1])} ${MONTHS_TR[month]}`;
 }
 
 function readStoredView() {
@@ -168,22 +168,19 @@ export default function TeamFixturesSection({
 
   return (
     <section aria-label="Fikstür ve sonuçlar" className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3 pb-4 border-b border-border">
-        <div className="flex flex-col gap-1 min-w-0">
-          <h3 className="text-lg font-semibold text-text-primary">Fikstür ve sonuçlar</h3>
-          <p className="text-sm text-text-secondary tabular-nums">
-            {currentMeta.name} sezon maçları · {matches.length} maç
-            {hasSeveralCompetitions && (
-              <span className="ml-3 inline-flex items-center gap-3 align-middle">
-                {[...competitionCounts].map(([abbr, count]) => (
-                  <span key={abbr} className="inline-flex items-center gap-1">
-                    <CompetitionBadge competition={Object.values(COMPETITIONS).find(c => c.abbr === abbr)} size="sm" /> {count}
-                  </span>
-                ))}
-              </span>
-            )}
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-text-secondary tabular-nums">
+          <span>{matches.length} maç</span>
+          {hasSeveralCompetitions && (
+            <span className="ml-3 inline-flex items-center gap-3 align-middle">
+              {[...competitionCounts].map(([abbr, count]) => (
+                <span key={abbr} className="inline-flex items-center gap-1">
+                  <CompetitionBadge competition={Object.values(COMPETITIONS).find(c => c.abbr === abbr)} size="sm" /> {count}
+                </span>
+              ))}
+            </span>
+          )}
+        </p>
         <div className="flex flex-wrap items-center gap-2">
           {hasSeveralCompetitions && view === 'list' && (
             <SegmentedControl
@@ -224,9 +221,9 @@ export default function TeamFixturesSection({
             <thead>
               <tr className="bg-background-secondary border-b border-border-light text-text-secondary">
                 <th scope="col" className="py-2 px-3 font-medium">Tarih</th>
-                {hasSeveralCompetitions && <th scope="col" className="py-2 px-3 font-medium border-l border-border-light">Turnuva</th>}
-                <th scope="col" className="py-2 px-3 font-medium text-center border-l border-border-light">Durum</th>
-                <th scope="col" className="w-full py-2 px-3 font-medium border-l border-border-light">Karşılaşma</th>
+                {hasSeveralCompetitions && <th scope="col" className="py-2 px-3 font-medium">Turnuva</th>}
+                <th scope="col" className="py-2 px-3 font-medium text-center">Durum</th>
+                <th scope="col" className="w-full py-2 px-3 font-medium">Karşılaşma</th>
               </tr>
             </thead>
             {sections.map(section => (
@@ -261,7 +258,7 @@ export default function TeamFixturesSection({
                     </td>
 
                     {hasSeveralCompetitions && (
-                      <td className="py-2.5 px-3 border-l border-border-light whitespace-nowrap">
+                      <td className="py-2.5 px-3 whitespace-nowrap">
                         <div className="flex items-center gap-2">
                           <CompetitionBadge competition={entry.competition} />
                           <span className="text-xs text-text-secondary">{entry.roundLabel}</span>
@@ -269,7 +266,7 @@ export default function TeamFixturesSection({
                       </td>
                     )}
 
-                    <td className="py-2.5 px-3 text-center border-l border-border-light">
+                    <td className="py-2.5 px-3 text-center">
                       {result ? (
                         <span
                           title={result.title}
@@ -283,7 +280,7 @@ export default function TeamFixturesSection({
                       )}
                     </td>
 
-                    <td className="py-2.5 px-3 border-l border-border-light">
+                    <td className="py-2.5 px-3">
                       <div className="flex items-center gap-3">
                         <div className="w-36 flex items-center justify-end gap-2 min-w-0 text-right">
                           <span className={`truncate ${homeTeam.id === selectedTeamId ? 'font-semibold text-text-primary' : 'text-text-secondary'}`}>

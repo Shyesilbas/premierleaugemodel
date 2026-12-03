@@ -11,7 +11,8 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Set
 from zoneinfo import ZoneInfo
 
-from src.ingest.sync_thestatsapi_competition import club_similarity, fold_text
+from src.analytics.player_ratings import score_external_player_entry
+from src.ingest.club_names import club_similarity, fold_text
 
 LONDON = ZoneInfo("Europe/London")
 MATCH_THRESHOLD = 0.95
@@ -192,7 +193,7 @@ def player_european_log(conn: sqlite3.Connection, player_name: str, clubs_by_sea
         for club in clubs:
             for match in european_matches(conn, club, season):
                 payload = conn.execute(
-                    "SELECT payload FROM external_match_payloads WHERE match_id = ? AND provider = 'TheStatsAPI' AND kind = 'player_stats'",
+                    "SELECT payload FROM external_match_payloads WHERE match_id = ? AND provider = 'UEFA' AND kind = 'player_stats'",
                     (match["match_id"],),
                 ).fetchone()
                 if payload is None:
@@ -202,6 +203,7 @@ def player_european_log(conn: sqlite3.Connection, player_name: str, clubs_by_sea
                 if entry is None:
                     continue
                 shooting, passing = entry.get("shooting") or {}, entry.get("passing") or {}
+                scored = score_external_player_entry(entry, match.get("team_score"), match.get("opp_score"), entry.get("position"))
                 logs.append({
                     **{k: match[k] for k in ("match_id", "season", "gameweek", "kickoff_label", "is_home", "opponent_id", "opponent_name",
                                              "opponent_logo", "team_score", "opp_score", "competition", "stage", "group", "round_label",
@@ -210,7 +212,7 @@ def player_european_log(conn: sqlite3.Connection, player_name: str, clubs_by_sea
                     "kickoff": match["kickoff_label"], "team_name": club,
                     "started": bool(entry.get("started")), "minutes_played": entry.get("minutes_played") or 0,
                     "goals": shooting.get("goals") or 0, "assists": passing.get("assists") or 0,
-                    "rating": entry.get("rating"),
+                    "rating": scored["overall"] if scored is not None else None,
                 })
     logs.sort(key=lambda log: (log["season"], log["match_id"]))
     rated = [log["rating"] for log in logs if log["rating"] is not None]

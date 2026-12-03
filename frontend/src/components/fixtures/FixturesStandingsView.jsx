@@ -1,7 +1,10 @@
+import React, { useMemo, useState } from 'react';
+import { ArrowDown, ArrowUp, Star } from 'lucide-react';
 import { Card } from '../common/Card';
 import Skeleton from '../common/Skeleton';
 import { SegmentedControl } from '../common/Tabs';
 import TeamForm from '../TeamForm';
+import { useFavorites } from '../../utils/favorites';
 import { handleTeamBadgeError } from '../../utils/imageFallbacks';
 import { useCompetition } from '../../context/competitionState';
 
@@ -42,7 +45,54 @@ const LEGENDS = {
   ],
 };
 
+function formScore(form) {
+  if (!Array.isArray(form) || form.length === 0) return -1;
+  return form.reduce((sum, r) => sum + (r === 'W' ? 3 : r === 'D' ? 1 : 0), 0);
+}
+
+const SORTABLE_COLS = [
+  { key: 'played', label: 'O', title: 'Oynanan maç', width: 'w-10', responsive: '' },
+  { key: 'won', label: 'G', title: 'Galibiyet', width: 'w-10', responsive: '' },
+  { key: 'drawn', label: 'B', title: 'Beraberlik', width: 'w-10', responsive: '' },
+  { key: 'lost', label: 'M', title: 'Mağlubiyet', width: 'w-10', responsive: '' },
+  { key: 'gf', label: 'AG', title: 'Atılan gol', width: 'w-10', responsive: 'hidden md:table-cell' },
+  { key: 'ga', label: 'YG', title: 'Yenilen gol', width: 'w-10', responsive: 'hidden md:table-cell' },
+  { key: 'gd', label: 'AV', title: 'Averaj', width: 'w-12', responsive: '' },
+  { key: 'points', label: 'P', title: 'Puan', width: 'w-14', responsive: '', bold: true },
+];
+
 function StandingsTable({ rows, standingsType, showZones, grouped = false, onSelectTeam }) {
+  const [sortKey, setSortKey] = useState('points');
+  const [sortDir, setSortDir] = useState('desc');
+  const { isFavoriteTeam } = useFavorites();
+
+  const toggleSort = (key) => {
+    if (sortKey === key) {
+      setSortDir((prev) => (prev === 'desc' ? 'asc' : 'desc'));
+    } else {
+      setSortKey(key);
+      setSortDir(key === 'ga' || key === 'lost' ? 'asc' : 'desc');
+    }
+  };
+
+  const sortedRows = useMemo(() => {
+    const indexed = rows.map((team, idx) => ({
+      team,
+      naturalRank: idx + 1,
+      stats: standingsType === 'all' ? team : (team[standingsType] || team),
+    }));
+    if (sortKey === 'points' && sortDir === 'desc') return indexed;
+    const mult = sortDir === 'asc' ? 1 : -1;
+    return [...indexed].sort((a, b) => {
+      const av = sortKey === 'form' ? formScore(a.team.form) : Number(a.stats?.[sortKey] ?? 0);
+      const bv = sortKey === 'form' ? formScore(b.team.form) : Number(b.stats?.[sortKey] ?? 0);
+      if (av !== bv) return (av - bv) * mult;
+      return a.naturalRank - b.naturalRank;
+    });
+  }, [rows, standingsType, sortKey, sortDir]);
+
+  const isDefaultSort = sortKey === 'points' && sortDir === 'desc';
+
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-xs text-left border-collapse">
@@ -50,23 +100,58 @@ function StandingsTable({ rows, standingsType, showZones, grouped = false, onSel
           <tr className="border-b border-border-light bg-background-secondary text-xs font-medium text-text-tertiary">
             <th className="py-2.5 px-3 text-center w-10">#</th>
             <th className="py-2.5 px-3">Takım</th>
-            <th className="py-2.5 px-2 text-center w-10">O</th>
-            <th className="py-2.5 px-2 text-center w-10">G</th>
-            <th className="py-2.5 px-2 text-center w-10">B</th>
-            <th className="py-2.5 px-2 text-center w-10">M</th>
-            <th className="py-2.5 px-2 text-center w-10 hidden md:table-cell">AG</th>
-            <th className="py-2.5 px-2 text-center w-10 hidden md:table-cell">YG</th>
-            <th className="py-2.5 px-2 text-center w-12" title="Averaj">AV</th>
-            <th className="py-2.5 px-3 text-center w-14 font-semibold text-text-primary" title="Puan">P</th>
-            <th className="py-2.5 px-3 text-center w-36 hidden sm:table-cell" title="Son 5 Maç">Form</th>
+            {SORTABLE_COLS.map((col) => {
+              const active = sortKey === col.key;
+              return (
+                <th
+                  key={col.key}
+                  aria-sort={active ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                  className={`py-2.5 px-2 text-center ${col.width} ${col.responsive} ${col.bold ? 'font-semibold text-text-primary' : ''}`}
+                  title={col.title}
+                >
+                  <button
+                    type="button"
+                    onClick={() => toggleSort(col.key)}
+                    className={`inline-flex cursor-pointer items-center justify-center gap-0.5 rounded-sm transition-colors hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus ${
+                      active ? 'font-semibold text-accent-teal' : ''
+                    }`}
+                  >
+                    <span>{col.label}</span>
+                    {active && (sortDir === 'desc'
+                      ? <ArrowDown className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                      : <ArrowUp className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                    )}
+                  </button>
+                </th>
+              );
+            })}
+            <th
+              aria-sort={sortKey === 'form' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
+              className="py-2.5 px-3 text-center w-36 hidden sm:table-cell"
+              title="Son 5 Maç"
+            >
+              <button
+                type="button"
+                onClick={() => toggleSort('form')}
+                className={`inline-flex cursor-pointer items-center justify-center gap-0.5 rounded-sm transition-colors hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus ${
+                  sortKey === 'form' ? 'font-semibold text-accent-teal' : ''
+                }`}
+              >
+                <span>Form</span>
+                {sortKey === 'form' && (sortDir === 'desc'
+                  ? <ArrowDown className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                  : <ArrowUp className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                )}
+              </button>
+            </th>
           </tr>
         </thead>
         <tbody className="divide-y divide-border-light tabular-nums">
-          {rows.map((t, idx) => {
-            const rank = idx + 1;
-            const stats = standingsType === 'all' ? t : (t[standingsType] || t);
-            const zoneBar = showZones ? (grouped ? GROUP_ZONE_BAR[t.zone] : ZONE_BAR[t.zone]) : null;
+          {sortedRows.map(({ team: t, naturalRank, stats }) => {
+            const rank = naturalRank;
+            const zoneBar = showZones && isDefaultSort ? (grouped ? GROUP_ZONE_BAR[t.zone] : ZONE_BAR[t.zone]) : null;
             const gdFormatted = stats.gd > 0 ? `+${stats.gd}` : `${stats.gd}`;
+            const fav = isFavoriteTeam(t.id);
 
             return (
               <tr key={t.id} title={showZones ? t.zone_label || undefined : undefined} className="hover:bg-background-tertiary transition-colors">
@@ -86,6 +171,7 @@ function StandingsTable({ rows, standingsType, showZones, grouped = false, onSel
                     >
                       {t.name}
                     </button>
+                    {fav && <Star className="h-3 w-3 shrink-0 fill-current text-accent-teal" strokeWidth={1.5} aria-label="Takipte" />}
                     {t.abbr && <span className="text-xs tabular-nums font-medium text-text-muted hidden lg:inline">{t.abbr}</span>}
                   </div>
                 </td>

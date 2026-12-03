@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, ClipboardList, HelpCircle, RotateCw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ClipboardList, HelpCircle, RotateCw, Search } from 'lucide-react';
 import { useCompetition } from '../context/competitionState';
 import { getModelAudit } from '../services/auditService';
 import { formatSeasonLabel } from '../utils/dateFormatters';
@@ -8,14 +8,13 @@ import { Button } from './common/Button';
 import { Card } from './common/Card';
 import EmptyState from './common/EmptyState';
 import InlineError from './common/InlineError';
-import { PageHeader } from './common/PageHeader';
+import { Input } from './common/Input';
 import { Select } from './common/Select';
 import Skeleton from './common/Skeleton';
 import AuditBacktestCalibration from './model-audit/AuditBacktestCalibration';
 import AuditBaselinesSection from './model-audit/AuditBaselinesSection';
 import AuditChartsSection from './model-audit/AuditChartsSection';
 import AuditPredictionsTable from './model-audit/AuditPredictionsTable';
-import KpiCard from './common/KpiCard';
 import { SegmentedControl, Tabs } from './common/Tabs';
 
 const SEASON_OPTIONS = [
@@ -66,6 +65,7 @@ export default function ModelAuditTab({ selectedSeason = '2026_27', onSelectMatc
   const [showGuide, setShowGuide] = useState(false);
   const [gwOverride, setGwOverride] = useState({ key: '', value: 'all' });
   const [marketFilter, setMarketFilter] = useState('all');
+  const [teamQuery, setTeamQuery] = useState('');
   const [reloadState, setReloadState] = useState({ seq: 0, force: false });
 
   const auditSeason = seasonOverride.prop === selectedSeason
@@ -97,9 +97,33 @@ export default function ModelAuditTab({ selectedSeason = '2026_27', onSelectMatc
   const loading = !auditResult || (!settled && !reloadState.force);
   const error = settled && auditResult.error;
   const auditData = settled ? auditResult.data : auditResult?.data || null;
-  const selectedGw = gwOverride.key === requestKey
-    ? gwOverride.value
-    : pickCurrentGameweek(auditData?.gameweeks);
+  const defaultGw = pickCurrentGameweek(auditData?.gameweeks);
+  const selectedGw = gwOverride.key === requestKey ? gwOverride.value : defaultGw;
+
+  // Keyboard Left/Right navigation between gameweeks on the predictions sub-tab
+  useEffect(() => {
+    const gws = auditData?.gameweeks || [];
+    if (activeSubTab !== 'predictions' || gws.length === 0 || selectedGw === 'all') return undefined;
+    const idx = gws.findIndex((g) => String(g.gameweek) === String(selectedGw));
+    if (idx === -1) return undefined;
+    const onKeyDown = (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = e.target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) return;
+      if (document.querySelector('dialog[open]')) return;
+      if (e.key === 'ArrowLeft' && idx > 0) {
+        e.preventDefault();
+        setGwOverride({ key: requestKey, value: String(gws[idx - 1].gameweek) });
+        setMarketFilter('all');
+      } else if (e.key === 'ArrowRight' && idx < gws.length - 1) {
+        e.preventDefault();
+        setGwOverride({ key: requestKey, value: String(gws[idx + 1].gameweek) });
+        setMarketFilter('all');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeSubTab, auditData?.gameweeks, selectedGw, requestKey]);
 
   const triggerReload = (force = false) => {
     setReloadState((prev) => ({ seq: prev.seq + 1, force }));
@@ -157,6 +181,14 @@ export default function ModelAuditTab({ selectedSeason = '2026_27', onSelectMatc
   } else if (marketFilter === 'upcoming') {
     filteredMatches = gwMatches.filter((m) => m.is_played === false);
   }
+  const normalizedTeamQuery = teamQuery.trim().toLowerCase();
+  if (normalizedTeamQuery) {
+    filteredMatches = filteredMatches.filter(
+      (m) =>
+        (m.home_name && m.home_name.toLowerCase().includes(normalizedTeamQuery)) ||
+        (m.away_name && m.away_name.toLowerCase().includes(normalizedTeamQuery)),
+    );
+  }
 
   const gwHits = gwMatches.filter((m) => m.hit_1x2 === true).length;
   const gwGraded = gwMatches.filter((m) => m.hit_1x2 === true || m.hit_1x2 === false).length;
@@ -183,46 +215,47 @@ export default function ModelAuditTab({ selectedSeason = '2026_27', onSelectMatc
 
   return (
     <div className="space-y-5 pb-12">
-      <PageHeader
-        title="Model takibi"
-        badge={
+      <h1 className="visually-hidden">Model takibi</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
           <Badge variant={isLive ? 'success' : 'neutral'} dot={isLive}>
             {isLive ? 'Canlı izleme' : 'Tarihsel denetim'}
           </Badge>
-        }
-        subtitle={`${formatSeasonLabel(auditSeason, '/')} sezonu: maç öncesi dondurulan tahminler ve gerçekleşen sonuçlar.`}
-        actions={
-          <>
-            <Select
-              id="audit-season"
-              aria-label="Sezon"
-              containerClassName="w-44"
-              value={auditSeason}
-              onChange={handleSeasonChange}
-              options={SEASON_OPTIONS}
-            />
-            <Button
-              variant="secondary"
-              size="sm"
-              aria-expanded={showGuide}
-              leftIcon={<HelpCircle className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />}
-              onClick={() => setShowGuide((prev) => !prev)}
-            >
-              Nasıl çalışır?
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              isLoading={refreshing}
-              leftIcon={<RotateCw className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />}
-              onClick={() => triggerReload(true)}
-              title="Denetimi sunucuda yeniden hesapla"
-            >
-              {refreshing ? 'Hesaplanıyor' : 'Yenile'}
-            </Button>
-          </>
-        }
-      />
+          <span className="text-xs tabular-nums text-text-tertiary">
+            {formatSeasonLabel(auditSeason, '/')} sezonu
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Select
+            id="audit-season"
+            aria-label="Sezon"
+            containerClassName="w-44"
+            value={auditSeason}
+            onChange={handleSeasonChange}
+            options={SEASON_OPTIONS}
+          />
+          <Button
+            variant="secondary"
+            size="sm"
+            aria-expanded={showGuide}
+            leftIcon={<HelpCircle className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />}
+            onClick={() => setShowGuide((prev) => !prev)}
+          >
+            Nasıl çalışır?
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            isLoading={refreshing}
+            leftIcon={<RotateCw className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />}
+            onClick={() => triggerReload(true)}
+            title="Denetimi sunucuda yeniden hesapla"
+          >
+            {refreshing ? 'Hesaplanıyor' : 'Yenile'}
+          </Button>
+        </div>
+      </div>
 
       {showGuide && (
         <Card padding="md" className="animate-fade-in">
@@ -234,9 +267,9 @@ export default function ModelAuditTab({ selectedSeason = '2026_27', onSelectMatc
               </p>
             </div>
             <div>
-              <h3 className="text-sm font-semibold text-text-primary">Taban ve piyasa testi</h3>
+              <h3 className="text-sm font-semibold text-text-primary">Taban ve referans testi</h3>
               <p className="mt-1 text-sm text-text-secondary">
-                İsabet yüzdesi tek başına yanıltıcıdır. Model; ev sahibi tabanı, saf Elo ve kapanış oranlarına karşı Log Loss, Brier ve RPS ile sınanır.
+                İsabet yüzdesi tek başına yanıltıcıdır. Model; ev sahibi tabanı ve saf Elo referansına karşı Log Loss, Brier ve RPS ile sınanır.
               </p>
             </div>
             <div>
@@ -249,32 +282,68 @@ export default function ModelAuditTab({ selectedSeason = '2026_27', onSelectMatc
         </Card>
       )}
 
-      <section aria-label="Model takip özeti" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiCard
-          label="1X2 doğruluğu"
-          value={fmt(overall.hit_rate_1x2_pct, '%')}
-          tone={overall.hit_rate_1x2_pct == null ? 'default' : homeDiffPp != null && homeDiffPp < 0 ? 'negative' : 'positive'}
-          meta={`${overall.hits_1x2 ?? 0} / ${overall.total_audited_matches ?? 0} doğru · 2.5 üst %${overall.hit_rate_over_25_pct ?? '-'}`}
-        />
-        <KpiCard
-          label="Ev sahibi tabanına fark"
-          value={homeDiffPp != null ? `${homeDiffPp > 0 ? '+' : ''}${homeDiffPp} yp` : '-'}
-          tone={homeDiffPp == null ? 'default' : homeDiffPp >= 0 ? 'positive' : 'negative'}
-          meta={`Ev sahibi kazanma %${overall.home_baseline_accuracy ?? '-'} · net favori %${overall.high_confidence_hit_rate ?? '-'}`}
-          title="Model doğruluğu eksi her maçta ev sahibini seçen tabanın doğruluğu (yüzde puan)"
-        />
-        <KpiCard
-          label="Kayıtlı maç"
-          value={`${overall.total_audited_matches ?? 0}`}
-          meta={`${overall.prospective_matches_count ?? 0} canlı · ${overall.in_sample_backfill_matches_count ?? 0} geriye dönük · ${overall.upcoming_predicted_matches ?? 0} bekleyen`}
-        />
-        <KpiCard
-          label="Olasılık kalitesi (Brier)"
-          value={overall.brier != null ? Number(overall.brier).toFixed(3) : '-'}
-          meta={`Log loss ${overall.log_loss != null ? Number(overall.log_loss).toFixed(3) : '-'} · RPS ${overall.rps ?? '-'}`}
-          title="Düşük değer daha iyidir"
-        />
-      </section>
+      <Card as="section" padding="none" aria-label="Model takip özeti" className="overflow-hidden">
+        <div className="grid grid-cols-2 divide-y divide-border-light lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+          <div className="min-w-0 px-4 py-3.5 sm:px-5">
+            <span className="block text-xs text-text-tertiary">1X2 doğruluğu</span>
+            <span
+              className={`mt-1 block text-xl font-semibold tabular-nums ${
+                overall.hit_rate_1x2_pct == null
+                  ? 'text-text-primary'
+                  : homeDiffPp != null && homeDiffPp < 0
+                    ? 'text-status-error-text'
+                    : 'text-status-success-text'
+              }`}
+            >
+              {fmt(overall.hit_rate_1x2_pct, '%')}
+            </span>
+            <span className="mt-0.5 block truncate text-xs tabular-nums text-text-tertiary">
+              {overall.hits_1x2 ?? 0} / {overall.total_audited_matches ?? 0} doğru · 2.5 üst %{overall.hit_rate_over_25_pct ?? '-'}
+            </span>
+          </div>
+
+          <div
+            className="min-w-0 px-4 py-3.5 sm:px-5"
+            title="Model doğruluğu eksi her maçta ev sahibini seçen tabanın doğruluğu (yüzde puan)"
+          >
+            <span className="block text-xs text-text-tertiary">Ev sahibi tabanına fark</span>
+            <span
+              className={`mt-1 block text-xl font-semibold tabular-nums ${
+                homeDiffPp == null
+                  ? 'text-text-primary'
+                  : homeDiffPp >= 0
+                    ? 'text-status-success-text'
+                    : 'text-status-error-text'
+              }`}
+            >
+              {homeDiffPp != null ? `${homeDiffPp > 0 ? '+' : ''}${homeDiffPp} yp` : '-'}
+            </span>
+            <span className="mt-0.5 block truncate text-xs tabular-nums text-text-tertiary">
+              Ev tabanı %{overall.home_baseline_accuracy ?? '-'} · net favori %{overall.high_confidence_hit_rate ?? '-'}
+            </span>
+          </div>
+
+          <div className="min-w-0 px-4 py-3.5 sm:px-5">
+            <span className="block text-xs text-text-tertiary">Kayıtlı maç</span>
+            <span className="mt-1 block text-xl font-semibold tabular-nums text-text-primary">
+              {overall.total_audited_matches ?? 0}
+            </span>
+            <span className="mt-0.5 block truncate text-xs tabular-nums text-text-tertiary">
+              {overall.prospective_matches_count ?? 0} canlı · {overall.in_sample_backfill_matches_count ?? 0} geriye dönük · {overall.upcoming_predicted_matches ?? 0} bekleyen
+            </span>
+          </div>
+
+          <div className="min-w-0 px-4 py-3.5 sm:px-5" title="Düşük değer daha iyidir">
+            <span className="block text-xs text-text-tertiary">Olasılık kalitesi (Brier)</span>
+            <span className="mt-1 block text-xl font-semibold tabular-nums text-text-primary">
+              {overall.brier != null ? Number(overall.brier).toFixed(3) : '-'}
+            </span>
+            <span className="mt-0.5 block truncate text-xs tabular-nums text-text-tertiary">
+              Log loss {overall.log_loss != null ? Number(overall.log_loss).toFixed(3) : '-'} · RPS {overall.rps ?? '-'}
+            </span>
+          </div>
+        </div>
+      </Card>
 
       <Tabs
         items={SUB_TABS}
@@ -315,6 +384,11 @@ export default function ModelAuditTab({ selectedSeason = '2026_27', onSelectMatc
                   onClick={() => setGw(gameweeks[gwIndex + 1].gameweek)}
                   leftIcon={<ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" />}
                 />
+                {defaultGw !== 'all' && String(selectedGw) !== String(defaultGw) && (
+                  <Button variant="ghost" size="sm" onClick={() => setGw(defaultGw)} title="Güncel haftaya dön">
+                    Güncel hafta
+                  </Button>
+                )}
               </div>
               {gwGraded > 0 && (
                 <Badge variant={gwHits / gwGraded >= 0.5 ? 'success' : 'error'} className="tabular-nums">
@@ -323,17 +397,28 @@ export default function ModelAuditTab({ selectedSeason = '2026_27', onSelectMatc
               )}
             </div>
 
-            <SegmentedControl
-              ariaLabel="Sonuç filtresi"
-              value={marketFilter}
-              onChange={setMarketFilter}
-              items={[
-                { id: 'all', label: 'Tümü', count: gwMatches.length },
-                { id: '1x2_hits', label: 'Tuttu', count: gwHits },
-                { id: '1x2_misses', label: 'Yanıldı', count: gwGraded - gwHits },
-                { id: 'upcoming', label: 'Bekleyen', count: gwUpcoming },
-              ]}
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                type="search"
+                value={teamQuery}
+                onChange={(e) => setTeamQuery(e.target.value)}
+                placeholder="Takım ara..."
+                aria-label="Takım adına göre filtrele"
+                containerClassName="w-40"
+                leftIcon={<Search className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />}
+              />
+              <SegmentedControl
+                ariaLabel="Sonuç filtresi"
+                value={marketFilter}
+                onChange={setMarketFilter}
+                items={[
+                  { id: 'all', label: 'Tümü', count: gwMatches.length },
+                  { id: '1x2_hits', label: 'Tuttu', count: gwHits },
+                  { id: '1x2_misses', label: 'Yanıldı', count: gwGraded - gwHits },
+                  { id: 'upcoming', label: 'Bekleyen', count: gwUpcoming },
+                ]}
+              />
+            </div>
           </div>
 
           <AuditPredictionsTable

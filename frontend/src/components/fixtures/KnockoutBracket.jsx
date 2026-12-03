@@ -1,12 +1,16 @@
-import { Trophy, Swords } from 'lucide-react';
+import React from 'react';
+import { Swords, Trophy } from 'lucide-react';
 import EmptyState from '../common/EmptyState';
 import InlineError from '../common/InlineError';
 import Skeleton from '../common/Skeleton';
 import { REASON_SUFFIX } from '../../utils/knockout';
+import { formatShortDay } from '../../utils/dateFormatters';
 import { handleTeamBadgeError } from '../../utils/imageFallbacks';
 
-const MIN_COLUMN_PX = 92; // narrowest column; below this total width the bracket scrolls sideways instead of squeezing further
-const GAP_PX = 12;
+// Columns read left to right, play-off to final. The API orders every round so that tie i of a round feeds tie i of
+// the next one (same count, e.g. play-off -> last 16) or ties 2i and 2i+1 feed tie i (half the count). Each card sits
+// in an equal-height slot, so the card that a pair feeds is centred between them and the connector lines meet.
+const COLUMN_MIN_REM = 13;
 
 const goalsOf = (leg, teamId) => {
   if (leg.home_score == null || leg.away_score == null) return null;
@@ -15,107 +19,127 @@ const goalsOf = (leg, teamId) => {
     : { goals: leg.away_score, shootout: leg.away_penalties };
 };
 
-function TieCard({ tie, isFinal, align, onSelectTeam, onSelectLeg }) {
-  const [first, second] = tie.teams;
-  const twoLegs = tie.legs.length > 1;
-  const how = REASON_SUFFIX[tie.reason];
+function LegCell({ leg, teamId, onSelectLeg }) {
+  const score = goalsOf(leg, teamId);
+  return (
+    <button
+      type="button"
+      onClick={() => onSelectLeg(leg.match_id)}
+      title={`${leg.leg ? `${leg.leg}. maç: ` : ''}${leg.home.name} - ${leg.away.name}`}
+      className="w-5 cursor-pointer rounded-sm text-center tabular-nums text-text-tertiary transition-colors hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+    >
+      {score ? score.goals : '-'}
+      {score?.shootout != null && <sup className="ml-px">{score.shootout}</sup>}
+    </button>
+  );
+}
 
-  // Single figure per team: the aggregate for two legs, the match score for a single match.
-  const figure = team => {
-    if (twoLegs) return tie.aggregate ? tie.aggregate[team.id] : '-';
-    const score = goalsOf(tie.legs[0], team.id);
-    return score ? score.goals : '-';
+function TieCard({ tie, onSelectTeam, onSelectLeg }) {
+  const twoLegs = tie.legs.length > 1;
+  const decided = tie.winner_id != null;
+  const played = tie.legs.some(leg => leg.home_score != null);
+  const how = REASON_SUFFIX[tie.reason];
+  const total = team => {
+    if (twoLegs) return tie.aggregate ? tie.aggregate[team.id] : null;
+    return goalsOf(tie.legs[0], team.id)?.goals ?? null;
   };
 
   return (
-    <div className={`relative ${isFinal ? 'w-full' : ''}`}>
-      {/* short connector towards the centre of the bracket */}
-      {align === 'left' && <span aria-hidden="true" className="absolute top-1/2 -right-3 w-3 h-px bg-border" />}
-      {align === 'right' && <span aria-hidden="true" className="absolute top-1/2 -left-3 w-3 h-px bg-border" />}
-
-      <div className={`overflow-hidden rounded border bg-background-primary shadow-sm ${isFinal ? 'border-accent-teal ring-1 ring-accent-teal' : 'border-border-light'}`}>
-        <div className="divide-y divide-border-light">
-          {tie.teams.map(team => {
-            const won = tie.winner_id === team.id;
-            const decided = tie.winner_id != null;
-            const shootout = !twoLegs ? goalsOf(tie.legs[0], team.id)?.shootout : null;
-            return (
-              <div key={team.id} className={`flex items-center gap-1.5 px-2 py-1.5 ${won ? 'bg-accent-teal-50' : ''}`}>
-                <img src={team.logo} alt="" className="w-4 h-4 object-contain shrink-0" onError={handleTeamBadgeError} />
-                <button
-                  type="button"
-                  onClick={() => onSelectTeam?.(team.id)}
-                  title={team.name}
-                  className={`flex-1 min-w-0 truncate text-left text-xs hover:underline rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus ${
-                    won ? 'font-semibold text-text-primary' : decided ? 'font-normal text-text-secondary' : 'font-normal text-text-primary'
-                  }`}
-                >
-                  {isFinal ? team.name : (
-                    <>
-                      <span className="2xl:hidden">{team.abbr || team.name}</span>
-                      <span className="hidden 2xl:inline">{team.name}</span>
-                    </>
-                  )}
-                </button>
-                <span className={`text-xs tabular-nums ${won ? 'font-semibold text-text-primary' : 'text-text-secondary'}`}>
-                  {figure(team)}
-                  {shootout != null && <sup className="text-text-secondary">{shootout}</sup>}
-                </span>
-              </div>
-            );
-          })}
+    <div className="w-full overflow-hidden rounded border border-border-light bg-background-primary shadow-sm">
+      {tie.teams.map(team => {
+        const won = tie.winner_id === team.id;
+        const lost = decided && !won;
+        return (
+          <div key={team.id} className="flex items-center gap-2 px-2.5 py-1.5 text-sm">
+            <img src={team.logo} alt="" className="h-4 w-4 shrink-0 object-contain" onError={handleTeamBadgeError} />
+            <button
+              type="button"
+              onClick={() => onSelectTeam?.(team.id)}
+              title={team.name}
+              className={`min-w-0 flex-1 cursor-pointer truncate rounded-sm text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus ${
+                won ? 'font-semibold text-text-primary' : lost ? 'text-text-tertiary' : 'text-text-primary'
+              }`}
+            >
+              {team.name}
+            </button>
+            {twoLegs && played && (
+              <span className="flex shrink-0 items-center text-xs">
+                {tie.legs.map(leg => <LegCell key={leg.match_id} leg={leg} teamId={team.id} onSelectLeg={onSelectLeg} />)}
+              </span>
+            )}
+            {played ? (
+              <span className={`w-6 shrink-0 text-right tabular-nums ${won ? 'font-semibold text-accent-teal' : lost ? 'text-text-tertiary' : 'text-text-primary'}`}>
+                {total(team) ?? '-'}
+                {!twoLegs && goalsOf(tie.legs[0], team.id)?.shootout != null && (
+                  <sup className="ml-px text-text-tertiary">{goalsOf(tie.legs[0], team.id).shootout}</sup>
+                )}
+              </span>
+            ) : null}
+          </div>
+        );
+      })}
+      {(!played || how) && (
+        <div className="border-t border-border-light px-2.5 py-1 text-xs text-text-tertiary">
+          {!played ? (
+            <button
+              type="button"
+              onClick={() => onSelectLeg(tie.legs[0].match_id)}
+              className="cursor-pointer rounded-sm tabular-nums hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+            >
+              {tie.legs.map(leg => formatShortDay(leg.kickoff_label)).filter(Boolean).join(' · ') || 'Tarih belli değil'}
+            </button>
+          ) : (
+            <span>Tur {how} geçildi</span>
+          )}
         </div>
-
-        <p className="flex flex-wrap items-center justify-center gap-x-1.5 border-t border-border-light px-2 py-1 text-xs tabular-nums text-text-tertiary">
-          {isFinal && tie.winner_id
-            ? <span className="font-semibold text-text-primary">Şampiyon{how ? ` (${how})` : ''}</span>
-            : twoLegs
-              ? tie.legs.map((leg, index) => {
-                const a = goalsOf(leg, first.id);
-                const b = goalsOf(leg, second.id);
-                return (
-                  <span key={leg.match_id} className="inline-flex items-center gap-1.5">
-                    {index > 0 && <span aria-hidden="true">·</span>}
-                    <button
-                      type="button"
-                      onClick={() => onSelectLeg(leg.match_id)}
-                      title={`${leg.leg}. maç: ${leg.home.name} - ${leg.away.name}`}
-                      className="hover:underline rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
-                    >
-                      {a && b ? `${a.goals}-${b.goals}` : 'v'}
-                    </button>
-                  </span>
-                );
-              })
-              : (
-                <button type="button" onClick={() => onSelectLeg(tie.legs[0].match_id)} className="hover:underline rounded-sm">
-                  {tie.legs[0].status === 'COMPLETED' ? 'Maç detayı' : (tie.legs[0].kickoff_label || 'Oynanmadı').split(',')[0]}
-                </button>
-              )}
-        </p>
-      </div>
+      )}
     </div>
   );
 }
 
-function Column({ title, ties, isFinal = false, align, onSelectTeam, onSelectLeg, emptyLabel }) {
+/** One tie in its slot, with the connector stubs towards the previous and next rounds. */
+function Slot({ children, stubLeft, stubRight }) {
   return (
-    <section className="flex flex-col min-w-0" aria-label={title}>
-      <h3 className="mb-2 text-center text-xs font-semibold text-text-secondary">{title}</h3>
-      <div className="flex-1 flex flex-col justify-around gap-3">
-        {ties.length === 0 && emptyLabel && (
-          <p className="rounded border border-dashed border-border px-2 py-4 text-center text-xs text-text-tertiary">{emptyLabel}</p>
+    <div className="relative flex flex-1 items-center py-1.5">
+      {stubLeft && <span aria-hidden="true" className="absolute -left-3 top-1/2 h-px w-3 bg-border" />}
+      {children}
+      {stubRight && <span aria-hidden="true" className="absolute -right-3 top-1/2 h-px w-3 bg-border" />}
+    </div>
+  );
+}
+
+function RoundColumn({ round, mergesIntoNext, feedsNext, fedByPrevious, onSelectTeam, onSelectLeg, champion }) {
+  const showChampion = round.stage === 'final' && champion;
+  const cards = round.ties.map(tie => (
+    <Slot key={`${tie.stage}-${tie.teams.map(team => team.id).join('-')}`} stubLeft={fedByPrevious} stubRight={feedsNext}>
+      <div className="relative w-full">
+        <TieCard tie={tie} onSelectTeam={onSelectTeam} onSelectLeg={onSelectLeg} />
+        {/* under the final card, out of the flow so the card stays centred on the connector */}
+        {showChampion && (
+          <p className="absolute inset-x-0 top-full mt-2 flex items-center gap-1.5 text-sm">
+            <Trophy size={14} strokeWidth={1.5} className="shrink-0 text-accent-teal" aria-hidden="true" />
+            <span className="text-text-tertiary">Şampiyon</span>
+            <span className="truncate font-semibold text-text-primary">{champion.name}</span>
+          </p>
         )}
-        {ties.map(tie => (
-          <TieCard
-            key={`${tie.stage}-${tie.teams.map(team => team.id).join('-')}`}
-            tie={tie}
-            isFinal={isFinal}
-            align={align}
-            onSelectTeam={onSelectTeam}
-            onSelectLeg={onSelectLeg}
-          />
-        ))}
+      </div>
+    </Slot>
+  ));
+  // Ties 2i and 2i+1 feed the same next tie: group them so one vertical line joins their stubs.
+  const body = mergesIntoNext
+    ? Array.from({ length: Math.ceil(cards.length / 2) }, (_, i) => (
+      <div key={i} className="relative flex flex-1 flex-col">
+        {cards.slice(2 * i, 2 * i + 2)}
+        {cards.length > 2 * i + 1 && <span aria-hidden="true" className="absolute -right-3 bottom-1/4 top-1/4 w-px bg-border" />}
+      </div>
+    ))
+    : cards;
+
+  return (
+    <section className="flex min-w-0 flex-col" aria-label={round.title}>
+      <h3 className="mb-1 text-xs font-medium text-text-tertiary">{round.title}</h3>
+      <div className="flex flex-1 flex-col">
+        {body}
       </div>
     </section>
   );
@@ -124,11 +148,10 @@ function Column({ title, ties, isFinal = false, align, onSelectTeam, onSelectLeg
 export default function KnockoutBracket({ bracket, loading, error, onRetry, matchesById, onSelectMatch, onSelectTeam }) {
   if (loading) {
     return (
-      <div className="grid grid-cols-5 gap-4" aria-busy="true">
-        {[2, 4, 2, 4, 2].map((rows, column) => (
-          <div key={column} className="space-y-3">
-            <Skeleton className="h-4 w-16 mx-auto" />
-            {Array.from({ length: rows }).map((_, row) => <Skeleton key={row} className="h-20" />)}
+      <div className="grid grid-cols-5 gap-6" aria-busy="true">
+        {[8, 8, 4, 2, 1].map((rows, column) => (
+          <div key={column} className="flex flex-col justify-around gap-3">
+            {Array.from({ length: rows }).map((_, row) => <Skeleton key={row} className="h-16" />)}
           </div>
         ))}
       </div>
@@ -145,53 +168,30 @@ export default function KnockoutBracket({ bracket, loading, error, onRetry, matc
     const match = matchesById.get(Number(matchId));
     if (match) onSelectMatch?.(match);
   };
-
-  // Left half runs towards the centre from the left, the right half mirrors it from the right; the final sits between.
-  const early = rounds.filter(round => round.stage !== 'final');
-  const finalRound = rounds.find(round => round.stage === 'final');
-  const split = ties => [ties.slice(0, Math.ceil(ties.length / 2)), ties.slice(Math.ceil(ties.length / 2))];
-  const leftColumns = early.map(round => ({ ...round, ties: split(round.ties)[0] }));
-  const rightColumns = [...early].reverse().map(round => ({ ...round, ties: split(round.ties)[1] }));
-  const columnCount = leftColumns.length + 1 + rightColumns.length;
+  const linked = (a, b) => Boolean(a && b) && (a.ties.length === b.ties.length || a.ties.length === 2 * b.ties.length);
 
   return (
-    <div className="space-y-4">
-      {bracket.champion && (
-        <div className="flex items-center justify-center gap-3 rounded border border-border-light bg-background-primary p-4 shadow-sm">
-          <Trophy className="h-5 w-5 shrink-0 text-status-warning-text" strokeWidth={1.5} aria-hidden="true" />
-          <img src={bracket.champion.logo} alt="" className="h-7 w-7 shrink-0 object-contain" onError={handleTeamBadgeError} />
-          <div>
-            <p className="text-sm text-text-tertiary">Şampiyon</p>
-            <p className="text-base font-semibold text-text-primary">{bracket.champion.name}</p>
-          </div>
-        </div>
-      )}
-
-      <div className="overflow-x-auto pb-2">
-        <div
-          className="grid items-stretch w-full"
-          style={{
-            columnGap: `${GAP_PX}px`,
-            // the final in the middle gets a little more room than the other columns
-            gridTemplateColumns: `repeat(${leftColumns.length}, minmax(0, 1fr)) minmax(0, 1.3fr) repeat(${rightColumns.length}, minmax(0, 1fr))`,
-            minWidth: `${columnCount * MIN_COLUMN_PX + (columnCount - 1) * GAP_PX}px`,
-          }}
-        >
-          {leftColumns.map(round => (
-            <Column key={`l-${round.stage}`} title={round.title} ties={round.ties} align="left" onSelectTeam={onSelectTeam} onSelectLeg={selectLeg} />
-          ))}
-          <Column
-            title="Final"
-            ties={finalRound ? finalRound.ties : []}
-            isFinal
-            onSelectTeam={onSelectTeam}
-            onSelectLeg={selectLeg}
-            emptyLabel="Henüz belli değil"
-          />
-          {rightColumns.map(round => (
-            <Column key={`r-${round.stage}`} title={round.title} ties={round.ties} align="right" onSelectTeam={onSelectTeam} onSelectLeg={selectLeg} />
-          ))}
-        </div>
+    <div className="overflow-x-auto pb-2">
+      <div
+        className="grid gap-x-6"
+        style={{ gridTemplateColumns: `repeat(${rounds.length}, minmax(${COLUMN_MIN_REM}rem, 1fr))` }}
+      >
+        {rounds.map((round, index) => {
+          const next = rounds[index + 1];
+          const previous = rounds[index - 1];
+          return (
+            <RoundColumn
+              key={round.stage}
+              round={round}
+              feedsNext={linked(round, next)}
+              mergesIntoNext={Boolean(next) && round.ties.length === 2 * next.ties.length}
+              fedByPrevious={linked(previous, round)}
+              onSelectTeam={onSelectTeam}
+              onSelectLeg={selectLeg}
+              champion={bracket.champion}
+            />
+          );
+        })}
       </div>
     </div>
   );

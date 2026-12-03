@@ -7,9 +7,9 @@ penalties, who advanced) and upserts them, so statistics already stored by other
 from the feed are removed. The raw feed is saved under ``data/competitions/<key>/raw/uefa/``.
 
 Reads:  UEFA match and standings APIs (champions_league, europa_league; public, no key) or, for a TheStatsAPI domestic league,
-        the fixture files saved by ``fetch_thestatsapi_league``.
+        the TheStatsAPI fixture files saved earlier.
 Writes: ``data/football.db`` (``matches``, ``external_competition_payloads`` for UEFA's official table) and the raw files.
-Needs:  nothing for the UEFA cups; for a league run ``fetch_thestatsapi_league`` first. Prefer ``sync_competition`` or
+Needs:  nothing for the UEFA cups; a league needs its saved TheStatsAPI files. Prefer ``sync_competition`` or
         ``load_thestatsapi_league``, which call this and also handle the statistics.
 Safety: only rows of the given competition_id are replaced; a match id already owned by another competition aborts the run.
 """

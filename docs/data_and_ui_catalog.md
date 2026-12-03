@@ -298,7 +298,7 @@ Henüz oynanmamış maçlar için eğitilmiş üretim modelleri (LightGBM, Ridge
 ---
 
 ### 1.7 Bahis Oranları ve Piyasa Kapanış Fiyatları (Odds & Bookmakers)
-`external_match_odds` tablosunda saklanan, dünyanın önde gelen 5 büyük bahis şirketinin (Bookmakers) açılış ve maç başlangıcı kapanış oranları:
+`external_match_odds` tablosunda saklanan, dünyanın önde gelen 5 büyük bahis şirketinin (Bookmakers) açılış ve maç başlangıcı kapanış oranları. Veri saklanmaya ve `/api/match/{match_id}/odds` ile sunulmaya devam eder; ön yüz bu oranları hiçbir ekranda (maç detayı, tahmin sekmesi, model takibi) göstermez:
 * **Kapsanan Bahis Şirketleri:**
   1. `Bet365`
   2. `Pinnacle`
@@ -754,11 +754,11 @@ Uygulama `data/football.db` (SQLite, tüm turnuvalar için ortak) ve turnuva baz
 
 ### 5.4 Ön Yüz Bileşenleri (Frontend UI Mapping)
 * **Fikstür ve Maçlar:** `FixturesTab.jsx`, `FixturesGameweeksView.jsx`, `FixturesStandingsView.jsx`, `FixtureMatchRow.jsx`, `FixtureMatchCard.jsx`.
-* **Maç Detayı:** `MatchDetailPage.jsx`, `MatchScoreboard.jsx`, `MatchTimelineTab.jsx`, `MatchStatsTab.jsx`, `MatchLineupsTab.jsx`, `PitchLineup.jsx`, `MatchPredictionTab.jsx`, `MatchOddsTab.jsx`, `PlayerMatchPanel.jsx`.
+* **Maç Detayı:** `MatchDetailPage.jsx`, `MatchScoreboard.jsx`, `MatchTimelineTab.jsx`, `MatchStatsTab.jsx`, `MatchLineupsTab.jsx`, `PitchLineup.jsx`, `MatchPredictionTab.jsx`, `PlayerMatchPanel.jsx`. Ön yüz bahis oranı, piyasa karşılaştırması veya adil oran göstermez.
 * **Takım Profilleri:** `TeamProfilesTab.jsx`, `TeamProfileHero.jsx`, `TeamGameProfileSection.jsx`, `TeamSquadSection.jsx`, `TeamFixturesSection.jsx`, `TeamTransfersSection.jsx`, `TeamManagerHistorySection.jsx`, `TeamManagerPerformanceModal.jsx`, `TeamMarketValueDialogs.jsx`.
 * **Oyuncu Profilleri:** `PlayerProfilesTab.jsx`, `PlayerSearchPanel.jsx`, `PlayerProfileHeader.jsx`, `PlayerMatchHistory.jsx`, `PlayerMarketValueHistoryModal.jsx`.
 * **Hakem Profilleri:** `RefereesTab.jsx`.
-* **Model Denetimi:** `ModelAuditTab.jsx` (başlık, dört KPI, dört alt sekme: haftalık tahminler, sürüm ve baseline, kalibrasyon ve trend, öne çıkanlar), `AuditPredictionsTable.jsx` (haftalık maç tablosu; satır açılınca `AuditMarketDetail.jsx` pazar ayrıntısı), `AuditChartsSection.jsx` (hafta sonu noktalarıyla kayan 1X2 doğruluk ve güven kalibrasyonu; her nokta `ChartPoint` + `ChartTooltip` ile hafta, tarih, son maç, model ve ev sahibi tabanını gösterir).
+* **Model Denetimi:** `ModelAuditTab.jsx` (başlık, dört KPI, dört alt sekme: haftalık tahminler, sürüm ve baseline, kalibrasyon ve trend, öne çıkanlar), `AuditPredictionsTable.jsx` (haftalık maç tablosu; satır açılınca `AuditMatchDetail.jsx` tahmin ayrıntısı: model, gerçekleşen ve durum; piyasa sütunu yok), `AuditChartsSection.jsx` (hafta sonu noktalarıyla kayan 1X2 doğruluk ve güven kalibrasyonu; her nokta `ChartPoint` + `ChartTooltip` ile hafta, tarih, son maç, model ve ev sahibi tabanını gösterir).
 * **İstatistikler:** `StatsTab.jsx`, `stats/statsParts.jsx`, `stats/TeamOfScope.jsx`, `stats/GoalMinutes.jsx`.
 
 ---

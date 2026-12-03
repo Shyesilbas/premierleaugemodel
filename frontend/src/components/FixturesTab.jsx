@@ -16,15 +16,16 @@ import {
   LayoutGrid,
   ChevronDown,
   GitBranch,
+  Star,
   X,
   CalendarX,
 } from 'lucide-react';
+import { useFavorites } from '../utils/favorites';
 import EmptyState from './common/EmptyState';
 import KnockoutBracket from './fixtures/KnockoutBracket';
 import { Button } from './common/Button';
 import { Input } from './common/Input';
 import { Select } from './common/Select';
-import PageHeader from './common/PageHeader';
 import { SegmentedControl, Tabs } from './common/Tabs';
 import { clearAllCaches, syncDataVersion } from '../utils/teamProfileCache';
 import { invalidateApiCache } from '../services/apiClient';
@@ -50,6 +51,9 @@ export default function FixturesTab({ selectedSeason, setSelectedSeason, onSelec
   const { competitionKey, isCup, activeCompetition } = useCompetition();
   const [fixturesResult, setFixturesResult] = useState({ key: '', data: null });
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const { teams: favTeams } = useFavorites();
   const [gwSelection, setGwSelection] = useState({ key: '', value: null });
   const [groupSelection, setGroupSelection] = useState({ key: '', value: null });
   const [stageSelection, setStageSelection] = useState({ key: '', value: null });
@@ -236,7 +240,7 @@ export default function FixturesTab({ selectedSeason, setSelectedSeason, onSelec
         const job = await getSeasonSyncStatus();
         if (cancelled) return;
         if (job.status === 'completed') {
-          // A run can finish while skipping part of the data (e.g. UEFA cups without a TheStatsAPI key): show it as a warning.
+          // A run can finish with part of the data still missing (e.g. UEFA has not published a match's statistics yet): show it as a warning.
           setSyncStatus(job.warnings?.length ? 'warning' : 'completed');
           setSyncMessage(job.message || 'Veriler güncellendi.');
           setSyncMatches(job.matches || []);
@@ -446,18 +450,26 @@ export default function FixturesTab({ selectedSeason, setSelectedSeason, onSelec
         .filter(gw => gw.days.length);
     }
 
-    if (!search.trim()) return list;
-    const q = search.toLowerCase();
+    const favSet = favoritesOnly && favTeams.length > 0 ? new Set(favTeams) : null;
+    const q = search.trim().toLowerCase();
+
+    if (!q && statusFilter === 'all' && !favSet) return list;
 
     return list
       .map(gwObj => {
         const filteredDays = (gwObj.days || [])
           .map(dayObj => {
-            const matchedMatches = (dayObj.matches || []).filter(m => 
-              (m.home_name && m.home_name.toLowerCase().includes(q)) ||
-              (m.away_name && m.away_name.toLowerCase().includes(q)) ||
-              (m.ground_name && m.ground_name.toLowerCase().includes(q))
-            );
+            const matchedMatches = (dayObj.matches || []).filter(m => {
+              if (statusFilter === 'completed' && m.status !== 'COMPLETED') return false;
+              if (statusFilter === 'upcoming' && m.status === 'COMPLETED') return false;
+              if (favSet && !favSet.has(String(m.home_id)) && !favSet.has(String(m.away_id))) return false;
+              if (!q) return true;
+              return (
+                (m.home_name && m.home_name.toLowerCase().includes(q)) ||
+                (m.away_name && m.away_name.toLowerCase().includes(q)) ||
+                (m.ground_name && m.ground_name.toLowerCase().includes(q))
+              );
+            });
             return { ...dayObj, matches: matchedMatches };
           })
           .filter(dayObj => dayObj.matches.length > 0);
@@ -465,7 +477,7 @@ export default function FixturesTab({ selectedSeason, setSelectedSeason, onSelec
         return { ...gwObj, days: filteredDays };
       })
       .filter(gwObj => gwObj.days.length > 0);
-  }, [data.gameweeks, selectedGameweek, selectedStage, activeGroup, search, hasStages]);
+  }, [data.gameweeks, selectedGameweek, selectedStage, activeGroup, search, statusFilter, favoritesOnly, favTeams, hasStages]);
 
   const matchesById = useMemo(() => {
     const byId = new Map();
@@ -495,6 +507,32 @@ export default function FixturesTab({ selectedSeason, setSelectedSeason, onSelec
     const currentNum = selectedGameweek === 'all' ? Number(currentGameweek || 1) : Number(selectedGameweek);
     setSelectedGameweek(String(Math.min(maxWeek, Math.max(1, currentNum + delta))));
   };
+
+  // Keyboard Left/Right navigation between gameweeks when viewing fixtures
+  useEffect(() => {
+    if (activeView !== 'fixtures' || (hasStages && !isFirstPhase(selectedStage))) return undefined;
+    const onKeyDown = (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = e.target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) return;
+      if (document.querySelector('dialog[open]')) return;
+      if (e.key === 'ArrowLeft') {
+        const currentNum = selectedGameweek === 'all' ? Number(currentGameweek || 1) : Number(selectedGameweek);
+        if (currentNum > 1) {
+          e.preventDefault();
+          setGwSelection({ key: fixturesKey, value: String(currentNum - 1) });
+        }
+      } else if (e.key === 'ArrowRight') {
+        const currentNum = selectedGameweek === 'all' ? Number(currentGameweek || 1) : Number(selectedGameweek);
+        if (currentNum < maxWeek) {
+          e.preventDefault();
+          setGwSelection({ key: fixturesKey, value: String(currentNum + 1) });
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeView, hasStages, selectedStage, selectedGameweek, currentGameweek, maxWeek, fixturesKey]);
 
   const showStatusLine = (batchStatus.status === 'running' && batchStatus.total > 0) || syncMessage;
   const dismissStatus = () => {
@@ -542,74 +580,76 @@ export default function FixturesTab({ selectedSeason, setSelectedSeason, onSelec
 
   return (
     <div className="space-y-5">
-      <PageHeader
-        title="Fikstür"
-        actions={
-          <>
-            <Select
-              aria-label="Sezon seç"
-              value={selectedSeason}
-              onChange={(event) => setSelectedSeason(event.target.value)}
-              containerClassName="w-32"
-              options={['2026_27', '2025_26', '2024_25', '2023_24', '2022_23'].map(season => ({ value: season, label: formatSeasonLabel(season) }))}
-            />
-
-            {(pendingMatchIds.size > 0 || batchStatus.status === 'running') && (
-              <Button
-                variant="secondary"
-                onClick={handleBatchPendingRefresh}
-                disabled={batchStatus.status === 'running'}
-                title="Saati geçmiş veya verisi eksik maçları hemen çek"
-                leftIcon={<RefreshCw size={14} strokeWidth={1.5} className={batchStatus.status === 'running' ? 'animate-spin' : ''} aria-hidden="true" />}
-              >
-                <span className="tabular-nums">
-                  {batchStatus.status === 'running'
-                    ? `${batchStatus.completed}/${batchStatus.total}`
-                    : `Eksik veri (${pendingMatchIds.size})`}
-                </span>
-              </Button>
-            )}
-
-            <div className="relative">
-              <Button
-                variant="secondary"
-                onClick={() => setIsSyncMenuOpen(open => !open)}
-                disabled={busySync}
-                aria-expanded={isSyncMenuOpen}
-                leftIcon={<RefreshCw size={14} strokeWidth={1.5} className={busySync ? 'animate-spin' : ''} aria-hidden="true" />}
-                rightIcon={<ChevronDown size={14} strokeWidth={1.5} className={`transition-transform ${isSyncMenuOpen ? 'rotate-180' : ''}`} aria-hidden="true" />}
-              >
-                {busySync ? 'Eşitleniyor' : 'Veri güncelle'}
-              </Button>
-              {isSyncMenuOpen && (
-                <>
-                  <div className="fixed inset-0 z-dropdown" onClick={() => setIsSyncMenuOpen(false)} />
-                  <div className="absolute right-0 top-full z-dropdown mt-1.5 w-72 rounded border border-border bg-background-primary p-1 shadow-md">
-                    {[
-                      { kind: 'referees', label: 'Hakemler', hint: 'Atanan hakemleri çek' },
-                      { kind: 'lineups', label: 'Kadrolar', hint: 'Önümüzdeki 2 saatteki maçların resmi kadroları' },
-                      { kind: 'matches', label: 'Maç verisi', hint: `${activeCompetition.name}: sonuçlar, istatistikler, kadrolar` },
-                    ].filter(({ kind }) => activeCompetition.syncKinds.includes(kind)).map(({ kind, label, hint }) => (
-                      <button
-                        key={kind}
-                        type="button"
-                        onClick={() => { setIsSyncMenuOpen(false); triggerSeasonSync(kind); }}
-                        className="block w-full cursor-pointer rounded-sm px-3 py-2 text-left transition-colors hover:bg-background-tertiary"
-                      >
-                        <span className="block text-sm font-medium text-text-primary">{label}</span>
-                        <span className="block text-xs text-text-tertiary">{hint}</span>
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
-          </>
-        }
-      />
-
+      <h1 className="sr-only">Fikstür</h1>
       <div className="space-y-3">
-        <Tabs items={viewItems} activeKey={activeView} onChange={setActiveView} ariaLabel="Fikstür görünümü" />
+        {/* One row: view tabs on the left, season and data controls on the right (no page title row). */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="min-w-0 flex-1">
+            <Tabs items={viewItems} activeKey={activeView} onChange={setActiveView} ariaLabel="Fikstür görünümü" />
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <>
+              <Select
+                aria-label="Sezon seç"
+                value={selectedSeason}
+                onChange={(event) => setSelectedSeason(event.target.value)}
+                containerClassName="w-32"
+                options={['2026_27', '2025_26', '2024_25', '2023_24', '2022_23'].map(season => ({ value: season, label: formatSeasonLabel(season) }))}
+              />
+
+              {(pendingMatchIds.size > 0 || batchStatus.status === 'running') && (
+                <Button
+                  variant="secondary"
+                  onClick={handleBatchPendingRefresh}
+                  disabled={batchStatus.status === 'running'}
+                  title="Saati geçmiş veya verisi eksik maçları hemen çek"
+                  leftIcon={<RefreshCw size={14} strokeWidth={1.5} className={batchStatus.status === 'running' ? 'animate-spin' : ''} aria-hidden="true" />}
+                >
+                  <span className="tabular-nums">
+                    {batchStatus.status === 'running'
+                      ? `${batchStatus.completed}/${batchStatus.total}`
+                      : `Eksik veri (${pendingMatchIds.size})`}
+                  </span>
+                </Button>
+              )}
+
+              <div className="relative">
+                <Button
+                  variant="secondary"
+                  onClick={() => setIsSyncMenuOpen(open => !open)}
+                  disabled={busySync}
+                  aria-expanded={isSyncMenuOpen}
+                  leftIcon={<RefreshCw size={14} strokeWidth={1.5} className={busySync ? 'animate-spin' : ''} aria-hidden="true" />}
+                  rightIcon={<ChevronDown size={14} strokeWidth={1.5} className={`transition-transform ${isSyncMenuOpen ? 'rotate-180' : ''}`} aria-hidden="true" />}
+                >
+                  {busySync ? 'Eşitleniyor' : 'Veri güncelle'}
+                </Button>
+                {isSyncMenuOpen && (
+                  <>
+                    <div className="fixed inset-0 z-dropdown" onClick={() => setIsSyncMenuOpen(false)} />
+                    <div className="absolute right-0 top-full z-dropdown mt-1.5 w-72 rounded border border-border bg-background-primary p-1 shadow-md">
+                      {[
+                        { kind: 'referees', label: 'Hakemler', hint: 'Atanan hakemleri çek' },
+                        { kind: 'lineups', label: 'Kadrolar', hint: 'Önümüzdeki 2 saatteki maçların resmi kadroları' },
+                        { kind: 'matches', label: 'Maç verisi', hint: `${activeCompetition.name}: sonuçlar, istatistikler, kadrolar` },
+                      ].filter(({ kind }) => activeCompetition.syncKinds.includes(kind)).map(({ kind, label, hint }) => (
+                        <button
+                          key={kind}
+                          type="button"
+                          onClick={() => { setIsSyncMenuOpen(false); triggerSeasonSync(kind); }}
+                          className="block w-full cursor-pointer rounded-sm px-3 py-2 text-left transition-colors hover:bg-background-tertiary"
+                        >
+                          <span className="block text-sm font-medium text-text-primary">{label}</span>
+                          <span className="block text-xs text-text-tertiary">{hint}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            </>
+          </div>
+        </div>
 
         {showStatusLine && (
           <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
@@ -690,13 +730,42 @@ export default function FixturesTab({ selectedSeason, setSelectedSeason, onSelec
             )}
 
             <div className="ml-auto flex flex-wrap items-center gap-2">
+              {favTeams.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setFavoritesOnly((prev) => !prev)}
+                  aria-pressed={favoritesOnly}
+                  title="Sadece takip ettiğim takımların maçları"
+                  className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus ${
+                    favoritesOnly
+                      ? 'border-accent-teal bg-accent-teal-50 text-accent-teal-800'
+                      : 'border-border bg-background-primary text-text-secondary hover:border-card-border-hover hover:text-text-primary'
+                  }`}
+                >
+                  <Star className={`h-3.5 w-3.5 ${favoritesOnly ? 'fill-current' : ''}`} strokeWidth={1.5} aria-hidden="true" />
+                  <span>Takip ({favTeams.length})</span>
+                </button>
+              )}
+              {seasonInProgress && (
+                <Select
+                  aria-label="Maç durumu filtresi"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  containerClassName="w-36"
+                  options={[
+                    { value: 'all', label: 'Tüm maçlar' },
+                    { value: 'upcoming', label: 'Oynanmamış' },
+                    { value: 'completed', label: 'Tamamlanan' },
+                  ]}
+                />
+              )}
               <Input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Takım veya stadyum ara"
                 aria-label="Takım veya stadyum ara"
-                containerClassName="w-full sm:w-56"
+                containerClassName="w-full sm:w-52"
                 leftIcon={<Search size={14} strokeWidth={1.5} aria-hidden="true" />}
               />
               <SegmentedControl
@@ -709,14 +778,6 @@ export default function FixturesTab({ selectedSeason, setSelectedSeason, onSelec
                 ]}
               />
             </div>
-          </div>
-        )}
-
-        {activeView === 'table' && !isCup && (
-          <div className="flex flex-wrap items-center gap-3 text-sm text-text-tertiary">
-            <span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-status-info" aria-hidden="true" />UCL (1-4)</span>
-            <span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-status-warning" aria-hidden="true" />UEL (5)</span>
-            <span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-status-error" aria-hidden="true" />Düşme (18-20)</span>
           </div>
         )}
       </div>

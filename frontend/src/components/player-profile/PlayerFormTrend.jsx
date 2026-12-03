@@ -1,17 +1,25 @@
 import React, { useMemo, useState } from 'react';
-import { Activity, TrendingDown, TrendingUp } from 'lucide-react';
+import { TrendingDown, TrendingUp } from 'lucide-react';
 import { getTeam } from '../../data/teams';
-import { kickoffSortKey, parseKickoff } from '../../utils/dateFormatters';
+import { formatShortDay, kickoffSortKey, parseKickoff } from '../../utils/dateFormatters';
 import { Badge } from '../common/Badge';
 import { Card } from '../common/Card';
+import { ChartPoint, ChartTooltip } from '../common/ChartTooltip';
 import { SegmentedControl } from '../common/Tabs';
 
-const METRICS = [
-  { key: 'rating', label: 'Reyting', decimals: 1 },
-  { key: 'goals', label: 'Gol', decimals: 0 },
-  { key: 'assists', label: 'Asist', decimals: 0 },
-  { key: 'ga', label: 'G+A', decimals: 0 },
-  { key: 'minutes', label: 'Dakika', decimals: 0 },
+const OUTFIELD_METRICS = [
+  { key: 'rating', label: 'Reyting', decimals: 1, higherIsBetter: true },
+  { key: 'goals', label: 'Gol', decimals: 0, higherIsBetter: true },
+  { key: 'assists', label: 'Asist', decimals: 0, higherIsBetter: true },
+  { key: 'ga', label: 'G+A', decimals: 0, higherIsBetter: true },
+  { key: 'minutes', label: 'Dakika', decimals: 0, higherIsBetter: true },
+];
+
+const GK_METRICS = [
+  { key: 'rating', label: 'Reyting', decimals: 1, higherIsBetter: true },
+  { key: 'conceded', label: 'Yenen gol', decimals: 0, higherIsBetter: false },
+  { key: 'clean_sheet', label: 'Clean sheet', decimals: 0, higherIsBetter: true },
+  { key: 'minutes', label: 'Dakika', decimals: 0, higherIsBetter: true },
 ];
 
 function extractValue(match, key) {
@@ -19,6 +27,8 @@ function extractValue(match, key) {
   if (key === 'goals') return Number(match.goals || 0);
   if (key === 'assists') return Number(match.assists || 0);
   if (key === 'ga') return Number(match.goals || 0) + Number(match.assists || 0);
+  if (key === 'conceded') return match.opp_score != null ? Number(match.opp_score) : null;
+  if (key === 'clean_sheet') return match.opp_score != null ? (Number(match.opp_score) === 0 ? 1 : 0) : null;
   return Number(match.minutes_played || 0);
 }
 
@@ -27,9 +37,19 @@ function formatMetric(value, decimals) {
   return Number(value).toFixed(decimals);
 }
 
-export default function PlayerFormTrend({ matches = [] }) {
+function ratingTone(r) {
+  if (r == null) return 'text-text-tertiary';
+  if (r >= 7.5) return 'text-status-success-text';
+  if (r < 5.5) return 'text-status-error-text';
+  return 'text-text-primary';
+}
+
+export default function PlayerFormTrend({ matches = [], position = null, onSelectMatch }) {
   const [metric, setMetric] = useState('rating');
   const [hoverIdx, setHoverIdx] = useState(null);
+
+  const isGk = ['G', 'GK', 'GOALKEEPER'].includes(String(position || '').toUpperCase());
+  const metricsList = isGk ? GK_METRICS : OUTFIELD_METRICS;
 
   const ordered = useMemo(
     () => [...matches].sort((a, b) => kickoffSortKey(a.kickoff) - kickoffSortKey(b.kickoff)),
@@ -37,28 +57,43 @@ export default function PlayerFormTrend({ matches = [] }) {
   );
 
   const hasRatings = useMemo(() => ordered.some((m) => m.rating != null), [ordered]);
-  const activeMetric = metric === 'rating' && !hasRatings ? 'goals' : metric;
-  const activeMeta = METRICS.find((m) => m.key === activeMetric) || METRICS[0];
+  const availableMetrics = useMemo(
+    () => metricsList.filter((m) => m.key !== 'rating' || hasRatings),
+    [metricsList, hasRatings],
+  );
+  const activeMetric = availableMetrics.some((m) => m.key === metric)
+    ? metric
+    : (availableMetrics[0]?.key || 'minutes');
+  const activeMeta = availableMetrics.find((m) => m.key === activeMetric) || metricsList[0];
 
   const series = useMemo(() => {
-    const valid = ordered
+    return ordered
       .map((m) => {
         const value = extractValue(m, activeMetric);
         if (value == null) return null;
         const opp = getTeam(m.opponent_id, m.opponent_name);
         const kickoff = parseKickoff(m.kickoff);
-        const label = m.round_label || (m.gameweek ? `H${Math.round(Number(m.gameweek))}` : kickoff.date);
+        const shortDay = formatShortDay(m.kickoff) || kickoff.date;
+        const label = m.round_label || (m.gameweek ? `H${Math.round(Number(m.gameweek))}` : shortDay);
         return {
           matchId: m.match_id,
+          match: m,
           value,
           label,
-          date: kickoff.date,
+          date: shortDay,
           opponent: opp?.short || opp?.name || m.opponent_name || 'Rakip',
+          isHome: Boolean(m.is_home),
           score: m.team_score != null && m.opp_score != null ? `${m.team_score}-${m.opp_score}` : '',
+          minutes: Number(m.minutes_played || 0),
+          started: Boolean(m.started),
+          goals: Number(m.goals || 0),
+          assists: Number(m.assists || 0),
+          conceded: m.opp_score != null ? Number(m.opp_score) : null,
+          rating: m.rating != null ? Number(m.rating) : null,
+          expectedGoals: m.expected_goals != null ? Number(m.expected_goals) : null,
         };
       })
       .filter(Boolean);
-    return valid;
   }, [ordered, activeMetric]);
 
   if (ordered.length < 2 || series.length < 2) {
@@ -72,14 +107,7 @@ export default function PlayerFormTrend({ matches = [] }) {
   const last10 = series.slice(-10);
   const last10Avg = last10.reduce((acc, s) => acc + s.value, 0) / last10.length;
   const delta = last5Avg - seasonAvg;
-  const avgDecimals = activeMeta.decimals === 0 ? 2 : 2;
-
-  const width = 640;
-  const height = 148;
-  const padX = 24;
-  const padY = 18;
-  const innerW = width - padX * 2;
-  const innerH = height - padY * 2;
+  const avgDecimals = 2;
 
   const values = recent.map((p) => p.value);
   const rawMin = Math.min(...values, seasonAvg);
@@ -90,24 +118,23 @@ export default function PlayerFormTrend({ matches = [] }) {
     : Math.max(rawMax * 1.15, minVal + 1);
   const span = Math.max(0.01, maxVal - minVal);
 
-  const toX = (i) => (recent.length === 1 ? padX + innerW / 2 : padX + (i / (recent.length - 1)) * innerW);
-  const toY = (v) => padY + innerH - ((v - minVal) / span) * innerH;
+  // Percentage coordinates inside the plot box (4% horizontal padding, 10% vertical padding)
+  const toXPct = (i) => (recent.length === 1 ? 50 : 4 + (i / (recent.length - 1)) * 92);
+  const toYPct = (v) => 10 + ((v - minVal) / span) * 80;
 
-  const pointsAttr = recent.map((p, i) => `${toX(i).toFixed(1)},${toY(p.value).toFixed(1)}`).join('  ');
-  const avgY = toY(seasonAvg);
-  const activePoint = hoverIdx != null && recent[hoverIdx] ? recent[hoverIdx] : recent[recent.length - 1];
+  const pointsAttr = recent.map((p, i) => `${toXPct(i).toFixed(2)},${(100 - toYPct(p.value)).toFixed(2)}`).join(' ');
+  const avgTopPct = 100 - toYPct(seasonAvg);
+  const hoveredPoint = hoverIdx != null && recent[hoverIdx] ? recent[hoverIdx] : null;
+  const headerPoint = hoveredPoint || recent[recent.length - 1];
 
   return (
     <Card padding="md" className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-2">
-          <Activity className="h-4 w-4 text-text-secondary shrink-0" strokeWidth={1.5} aria-hidden="true" />
-          <div>
-            <h2 className="text-base font-semibold text-text-primary">Form ve trend</h2>
-            <p className="text-xs text-text-secondary tabular-nums">
-              Son {recent.length} maçlık {activeMeta.label.toLowerCase()} seyri · kesikli çizgi sezon ortalaması ({formatMetric(seasonAvg, avgDecimals)})
-            </p>
-          </div>
+        <div>
+          <h2 className="text-sm font-semibold text-text-primary">Form ve trend</h2>
+          <p className="text-xs tabular-nums text-text-tertiary">
+            Son {recent.length} maçlık {activeMeta.label.toLowerCase()} seyri · kesikli çizgi sezon ortalaması ({formatMetric(seasonAvg, avgDecimals)})
+          </p>
         </div>
 
         <SegmentedControl
@@ -117,109 +144,168 @@ export default function PlayerFormTrend({ matches = [] }) {
             setMetric(key);
             setHoverIdx(null);
           }}
-          items={METRICS.filter((m) => m.key !== 'rating' || hasRatings).map((m) => ({ id: m.key, label: m.label }))}
+          items={availableMetrics.map((m) => ({ id: m.key, label: m.label }))}
         />
       </div>
 
-      <div className="grid grid-cols-3 gap-px overflow-hidden rounded border border-border bg-border">
-        <div className="bg-background-primary p-3">
-          <span className="block text-xs text-text-secondary">Son {last5.length} maç ort.</span>
+      <div className="grid grid-cols-3 divide-x divide-border-light border-t border-border-light pt-3">
+        <div className="pr-3">
+          <span className="block text-xs text-text-tertiary">Son {last5.length} maç ort.</span>
           <div className="mt-1 flex flex-wrap items-center gap-2">
-            <span className="text-lg font-semibold text-text-primary tabular-nums">
+            <span className="text-lg font-semibold tabular-nums text-text-primary">
               {formatMetric(last5Avg, avgDecimals)}
             </span>
-            {Math.abs(delta) >= 0.05 && (
-              <Badge variant={delta > 0 ? 'success' : 'error'} size="sm">
-                {delta > 0 ? (
-                  <TrendingUp className="h-3 w-3" aria-hidden="true" />
-                ) : (
-                  <TrendingDown className="h-3 w-3" aria-hidden="true" />
-                )}
-                <span className="tabular-nums">
-                  {delta > 0 ? '+' : ''}
-                  {delta.toFixed(2)}
-                </span>
-              </Badge>
-            )}
+            {Math.abs(delta) >= 0.05 && (() => {
+              const isPositive = activeMeta.higherIsBetter ? delta > 0 : delta < 0;
+              return (
+                <Badge variant={isPositive ? 'success' : 'error'} size="sm">
+                  {delta > 0 ? (
+                    <TrendingUp className="h-3 w-3" aria-hidden="true" />
+                  ) : (
+                    <TrendingDown className="h-3 w-3" aria-hidden="true" />
+                  )}
+                  <span className="tabular-nums">
+                    {delta > 0 ? '+' : ''}
+                    {delta.toFixed(2)}
+                  </span>
+                </Badge>
+              );
+            })()}
           </div>
         </div>
 
-        <div className="bg-background-primary p-3">
-          <span className="block text-xs text-text-secondary">Son {last10.length} maç ort.</span>
-          <span className="mt-1 block text-lg font-semibold text-text-primary tabular-nums">
+        <div className="px-3">
+          <span className="block text-xs text-text-tertiary">Son {last10.length} maç ort.</span>
+          <span className="mt-1 block text-lg font-semibold tabular-nums text-text-primary">
             {formatMetric(last10Avg, avgDecimals)}
           </span>
         </div>
 
-        <div className="bg-background-primary p-3">
-          <span className="block text-xs text-text-secondary">Sezon ortalaması ({series.length} maç)</span>
-          <span className="mt-1 block text-lg font-semibold text-text-primary tabular-nums">
+        <div className="pl-3">
+          <span className="block text-xs text-text-tertiary">Sezon ortalaması ({series.length} maç)</span>
+          <span className="mt-1 block text-lg font-semibold tabular-nums text-text-primary">
             {formatMetric(seasonAvg, avgDecimals)}
           </span>
         </div>
       </div>
 
       <div className="border-t border-border-light pt-3">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-text-secondary tabular-nums">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums text-text-tertiary">
           <span>
-            {activePoint.label} · {activePoint.opponent}
-            {activePoint.score ? ` (${activePoint.score})` : ''}
+            {headerPoint.label} · {headerPoint.isHome ? 'vs' : '@'} {headerPoint.opponent}
+            {headerPoint.score ? ` (${headerPoint.score})` : ''}
           </span>
           <span className="font-semibold text-text-primary">
-            {activeMeta.label}: {formatMetric(activePoint.value, activeMeta.decimals)}
+            {activeMeta.label}: {formatMetric(headerPoint.value, activeMeta.decimals)}
           </span>
         </div>
 
-        <svg
-          viewBox={`0 0 ${width}  ${height}`}
-          className="h-36 w-full overflow-visible"
-          role="img"
-          aria-label={`${activeMeta.label} form grafiği`}
-        >
-          <line
-            x1={padX}
-            x2={width - padX}
-            y1={avgY}
-            y2={avgY}
-            className="stroke-text-muted"
-            strokeWidth="1"
-            strokeDasharray="4 4"
-          />
-          <polyline
-            fill="none"
-            className="stroke-accent-teal"
-            strokeWidth="2"
-            strokeLinejoin="round"
-            strokeLinecap="round"
-            points={pointsAttr}
-          />
+        <div className="relative h-36 w-full" onMouseLeave={() => setHoverIdx(null)}>
+          <svg
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            className="pointer-events-none h-full w-full overflow-visible"
+            role="img"
+            aria-label={`${activeMeta.label} form grafiği`}
+          >
+            <line
+              x1="4"
+              x2="96"
+              y1={avgTopPct}
+              y2={avgTopPct}
+              className="stroke-text-muted"
+              strokeWidth="0.8"
+              strokeDasharray="2.5 2.5"
+              vectorEffect="non-scaling-stroke"
+            />
+            <polyline
+              fill="none"
+              className="stroke-accent-teal"
+              strokeWidth="2"
+              strokeLinejoin="round"
+              strokeLinecap="round"
+              vectorEffect="non-scaling-stroke"
+              points={pointsAttr}
+            />
+          </svg>
+
           {recent.map((point, idx) => {
-            const cx = toX(idx);
-            const cy = toY(point.value);
-            const isActive = idx === (hoverIdx ?? recent.length - 1);
-            const aboveAvg = point.value >= seasonAvg;
+            const xPct = toXPct(idx);
+            const yPct = toYPct(point.value);
+            const goodPoint = activeMeta.higherIsBetter ? point.value >= seasonAvg : point.value <= seasonAvg;
             return (
-              <g key={`${point.matchId}-${idx}`}>
-                <circle
-                  cx={cx}
-                  cy={cy}
-                  r={isActive ? 4.5 : 3}
-                  className={aboveAvg ? 'fill-status-success stroke-background-primary' : 'fill-accent-teal stroke-background-primary'}
-                  strokeWidth="1.5"
-                />
-                <circle
-                  cx={cx}
-                  cy={cy}
-                  r={12}
-                  fill="transparent"
-                  className="cursor-pointer"
-                  onMouseEnter={() => setHoverIdx(idx)}
-                  onFocus={() => setHoverIdx(idx)}
-                />
-              </g>
+              <ChartPoint
+                key={`${point.matchId}-${idx}`}
+                xPct={xPct}
+                yPct={yPct}
+                active={hoverIdx === idx}
+                emphasized={idx === recent.length - 1}
+                dotClassName={goodPoint ? 'bg-status-success' : 'bg-accent-teal'}
+                label={`${point.label} ${point.opponent}: ${formatMetric(point.value, activeMeta.decimals)}`}
+                onActivate={() => setHoverIdx(idx)}
+                onDeactivate={() => setHoverIdx((cur) => (cur === idx ? null : cur))}
+                onClick={onSelectMatch ? () => onSelectMatch(point.match) : undefined}
+              />
             );
           })}
-        </svg>
+
+          {hoveredPoint && hoverIdx != null && (
+            <ChartTooltip xPct={toXPct(hoverIdx)} yPct={toYPct(hoveredPoint.value)}>
+              <div className="space-y-1.5 text-xs">
+                <div>
+                  <p className="font-semibold text-text-primary">
+                    {hoveredPoint.label} · {hoveredPoint.isHome ? 'vs' : '@'} {hoveredPoint.opponent}
+                    {hoveredPoint.score ? ` (${hoveredPoint.score})` : ''}
+                  </p>
+                  <p className="tabular-nums text-text-tertiary">
+                    {hoveredPoint.date} · {hoveredPoint.minutes}&apos; ({hoveredPoint.started ? 'İlk 11' : 'Yedek'})
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-3 border-t border-border-light pt-1.5 tabular-nums">
+                  {hoveredPoint.rating != null && (
+                    <span>
+                      <span className="text-text-tertiary">Not </span>
+                      <strong className={`font-semibold ${ratingTone(hoveredPoint.rating)}`}>
+                        {hoveredPoint.rating.toFixed(1)}
+                      </strong>
+                    </span>
+                  )}
+                  {isGk ? (
+                    <>
+                      {hoveredPoint.conceded != null && (
+                        <span>
+                          <span className="text-text-tertiary">Yenen </span>
+                          <strong className="font-semibold text-text-primary">{hoveredPoint.conceded}</strong>
+                        </span>
+                      )}
+                      {hoveredPoint.conceded === 0 && (
+                        <strong className="font-semibold text-status-success-text">Clean sheet</strong>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <span>
+                        <span className="text-text-tertiary">Gol </span>
+                        <strong className="font-semibold text-text-primary">{hoveredPoint.goals}</strong>
+                      </span>
+                      <span>
+                        <span className="text-text-tertiary">Asist </span>
+                        <strong className="font-semibold text-text-primary">{hoveredPoint.assists}</strong>
+                      </span>
+                      {hoveredPoint.expectedGoals != null && (
+                        <span>
+                          <span className="text-text-tertiary">xG </span>
+                          <strong className="font-semibold text-text-primary">{hoveredPoint.expectedGoals.toFixed(2)}</strong>
+                        </span>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            </ChartTooltip>
+          )}
+        </div>
       </div>
     </Card>
   );

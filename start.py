@@ -63,6 +63,36 @@ def free_port(port: int, force: bool = False, *, find=listeners, kill=os.kill, a
             kill(pid, signal.SIGKILL)
 
 
+def terminate_process_group(proc: subprocess.Popen, *, grace_seconds: float = 3.0,
+                            killpg=os.killpg) -> None:
+    """Stop ``proc`` and its child process group cleanly (SIGTERM, then SIGKILL after grace_seconds)."""
+    if proc is None or proc.poll() is not None:
+        return
+    try:
+        killpg(proc.pid, signal.SIGTERM)
+    except OSError:
+        try:
+            proc.terminate()
+        except OSError:
+            return
+    try:
+        proc.wait(timeout=grace_seconds)
+        return
+    except subprocess.TimeoutExpired:
+        pass
+    try:
+        killpg(proc.pid, signal.SIGKILL)
+    except OSError:
+        try:
+            proc.kill()
+        except OSError:
+            return
+    try:
+        proc.wait(timeout=1.0)
+    except subprocess.TimeoutExpired:
+        pass
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--force", action="store_true", help="kill whatever listens on ports 8000 and 5173")
@@ -83,20 +113,26 @@ def main():
         print("[BİLGİ] frontend/node_modules eksik, yükleniyor...")
         subprocess.run(["npm", "install"], cwd=str(FRONTEND_DIR), check=True)
 
-    # 1. Start backend server
+    # 1. Start backend server in its own process group so reloader + worker can be stopped together
     print("[1/2] Model Backend API başlatılıyor (FastAPI / Port: 8000)...")
     backend_proc = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "src.api.server:app", "--host", "127.0.0.1", "--port", "8000", "--reload"],
+        [
+            sys.executable, "-m", "uvicorn", "src.api.server:app",
+            "--host", "127.0.0.1", "--port", "8000", "--reload",
+            "--timeout-graceful-shutdown", "2",
+        ],
         cwd=str(PROJECT_DIR),
+        start_new_session=True,
     )
 
     time.sleep(1.5)
 
-    # 2. Start frontend dev server
+    # 2. Start frontend dev server in its own process group so npm + vite stop together
     print("[2/2] Web Arayüzü başlatılıyor (Vite / Port: 5173)...")
     frontend_proc = subprocess.Popen(
         ["npm", "run", "dev"],
         cwd=str(FRONTEND_DIR),
+        start_new_session=True,
     )
 
     print("\n[OK] Sistem hazir ve aktif!")
@@ -107,29 +143,29 @@ def main():
     print("-" * 55)
     print("Durdurmak için [CTRL + C] tuşlarına basın.\n")
 
-    def handle_signal(sig, frame):
-        print("\n[KAPANIŞ] Servisler kapatılıyor...")
-        try:
-            backend_proc.terminate()
-        except OSError:
-            pass
-        try:
-            frontend_proc.terminate()
-        except OSError:
-            pass
-        backend_proc.wait()
-        frontend_proc.wait()
-        print("[OK] Tüm servisler kapatıldı.")
-        sys.exit(0)
+    stop_requested = False
 
-    signal.signal(signal.SIGINT, handle_signal)
-    signal.signal(signal.SIGTERM, handle_signal)
+    def request_stop(sig, frame):
+        nonlocal stop_requested
+        stop_requested = True
+
+    signal.signal(signal.SIGINT, request_stop)
+    signal.signal(signal.SIGTERM, request_stop)
 
     try:
-        backend_proc.wait()
-        frontend_proc.wait()
+        while not stop_requested:
+            if backend_proc.poll() is not None or frontend_proc.poll() is not None:
+                break
+            time.sleep(0.2)
     except KeyboardInterrupt:
-        handle_signal(None, None)
+        pass
+    finally:
+        # Second Ctrl+C during shutdown escalates straight to SIGKILL
+        signal.signal(signal.SIGINT, signal.SIG_DFL)
+        print("\n[KAPANIŞ] Servisler kapatılıyor...")
+        terminate_process_group(backend_proc, grace_seconds=3.0)
+        terminate_process_group(frontend_proc, grace_seconds=3.0)
+        print("[OK] Tüm servisler kapatıldı.")
 
 
 if __name__ == "__main__":

@@ -59,3 +59,4 @@
 | 17 Ekim 2026 | Dış sezon kapısı eklendi → `elastic_0.05_0.8`, RMSE 3.1999. |
 | 24 Ekim 2026 | Geliştirme dış sezon kapısı `%20` test döneminden yalıtıldı (`1/2`) → `training_mean` (`baseline`). |
 | 17 Kasım 2026 | 1.608 maçla yeniden eğitildi (`1.286` dev / `322` holdout) → yine `training_mean` (RMSE `3.2276`). |
+| 3 Aralık 2026 | 1.649 maçla yeniden eğitildi (`1.319` dev / `330` holdout) → `training_mean` (RMSE `3.2117`). İzole 5 varyant ablasyonda `parsimonious_6` (`-0.0272` RMSE) ve `base_plus_exp_total` (`-0.0270` RMSE) 3 dış sezonun 2'sinde (`24/25`, `25/26`) ortalamayı geçti ancak `%80` dev içi 2-sezon kapısında `1/2` kaldığından üretime alınmadı. |

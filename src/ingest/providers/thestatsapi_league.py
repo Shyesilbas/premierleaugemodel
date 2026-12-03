@@ -3,7 +3,7 @@
 The feed lists matches with string ids (``mt_733716933``) and teams as ``tm_20116``. The local store has one integer
 primary key for matches across all competitions, so provider ids are shifted into ranges no other feed uses:
 ``match_id = 100_000_000 + number`` and ``team_id = 10_000_000 + number``. The fixture list is read from the raw file
-saved by ``fetch_thestatsapi_league`` and is never fetched here.
+saved from TheStatsAPI before the project stopped using it and is never fetched here.
 """
 
 from __future__ import annotations
@@ -99,7 +99,7 @@ class TheStatsApiLeagueProvider(BaseIngestionProvider):
     def fetch_fixtures(self, season: str) -> List[Dict[str, Any]]:
         path = season_file_path(self.competition_key, PROVIDER, "fixtures", season)
         if not path.exists():
-            raise FileNotFoundError(f"{path} is missing; run fetch_thestatsapi_league for {self.competition_key} {season} first")
+            raise FileNotFoundError(f"{path} is missing; no saved TheStatsAPI files for {self.competition_key} {season}")
         fixtures = json.loads(path.read_text(encoding="utf-8"))
         self._details = {}
         for fixture in fixtures:
@@ -179,7 +179,7 @@ class TheStatsApiLeagueProvider(BaseIngestionProvider):
 def _map_names(schedule_names: List[str], teams: Dict[str, str]) -> Optional[Dict[str, str]]:
     """Calendar club name -> provider club name, one to one (best pairs first, so "Espanyol de Barcelona" cannot take
     "Barcelona"); None unless every calendar club finds its own club."""
-    from src.ingest.sync_thestatsapi_competition import club_similarity
+    from src.ingest.club_names import club_similarity
 
     pairs = sorted(((club_similarity(n, t), n, t) for n in schedule_names for t in teams), key=lambda p: (-p[0], p[1], p[2]))
     mapping: Dict[str, str] = {}

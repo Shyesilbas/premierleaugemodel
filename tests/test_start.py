@@ -1,4 +1,5 @@
 import signal
+import subprocess
 
 import pytest
 
@@ -42,3 +43,31 @@ def test_force_stops_a_foreign_process():
 
 def test_nothing_listening_means_nothing_to_do():
     start.free_port(8000, find=lambda port: [], kill=lambda *a: pytest.fail("must not kill"))
+
+
+def test_terminate_process_group_escalates_to_sigkill_on_timeout():
+    signals_sent = []
+
+    class StubbornProc:
+        pid = 99999
+
+        def __init__(self):
+            self._alive = True
+
+        def poll(self):
+            return None if self._alive else 0
+
+        def wait(self, timeout=None):
+            if self._alive:
+                raise subprocess.TimeoutExpired(cmd="uvicorn", timeout=timeout)
+            return 0
+
+    proc = StubbornProc()
+
+    def fake_killpg(pgid, sig):
+        signals_sent.append((pgid, sig))
+        if sig == signal.SIGKILL:
+            proc._alive = False
+
+    start.terminate_process_group(proc, grace_seconds=0.05, killpg=fake_killpg)
+    assert signals_sent == [(99999, signal.SIGTERM), (99999, signal.SIGKILL)]

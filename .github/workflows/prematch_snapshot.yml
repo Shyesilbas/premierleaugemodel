@@ -1,0 +1,189 @@
+name: Prematch Forecast Snapshot
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Run mode: prematch (lineups + snapshot) or sync_and_score (weekly results + score)"
+        type: choice
+        default: "prematch"
+        options:
+          - "prematch"
+          - "sync_and_score"
+      horizon_hours:
+        description: "Lookahead window in hours for upcoming kickoffs (e.g. 1.25 for 30-75m before kickoff)"
+        type: string
+        default: "1.25"
+      only_confirmed_lineups:
+        description: "Save snapshot only when both official starting XIs are confirmed"
+        type: boolean
+        default: true
+      force_sync:
+        description: "Force incremental 2026_27 season sync before snapshotting"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prematch-forecast-snapshot
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    env:
+      PL_COMP_SEASON_ID: "841"
+      PL_SEASON: "2026_27"
+    steps:
+      - name: Fast PulseLive kickoff check (zero-dependency)
+        id: check_kickoffs
+        if: ${{ inputs.mode == 'prematch' && !inputs.force_sync }}
+        shell: python3 {0}
+        env:
+          HORIZON_HOURS: ${{ inputs.horizon_hours }}
+        run: |
+          import json, os, urllib.request
+          from datetime import datetime, timedelta, timezone
+
+          horizon_h = float(os.environ.get("HORIZON_HOURS", "1.25"))
+          season_id = os.environ.get("PL_COMP_SEASON_ID", "841")
+          url = f"https://footballapi.pulselive.com/football/fixtures?comps=1&compSeasons={season_id}&pageSize=500&sort=asc"
+          req = urllib.request.Request(
+              url,
+              headers={
+                  "Origin": "https://www.premierleague.com",
+                  "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36",
+                  "Accept": "*/*",
+              },
+          )
+          now = datetime.now(timezone.utc)
+          cutoff = now + timedelta(hours=horizon_h)
+          upcoming = []
+          try:
+              with urllib.request.urlopen(req, timeout=15) as resp:
+                  fixtures = json.loads(resp.read().decode("utf-8")).get("content", [])
+              for fx in fixtures:
+                  if fx.get("status") == "C":
+                      continue
+                  millis = (fx.get("kickoff") or {}).get("millis")
+                  if not millis:
+                      continue
+                  ko = datetime.fromtimestamp(float(millis) / 1000.0, tz=timezone.utc)
+                  if now < ko <= cutoff:
+                      teams = fx.get("teams") or []
+                      names = " vs ".join((t.get("team") or {}).get("shortName", "?") for t in teams)
+                      upcoming.append(f"{fx.get('id')} ({names} @ {ko.strftime('%H:%M UTC')})")
+          except Exception as exc:
+              print(f"Warning: fast kickoff check failed ({exc}); proceeding to full run.")
+              upcoming = ["fallback"]
+
+          has_upcoming = "true" if upcoming else "false"
+          print(f"Upcoming within {horizon_h}h: {upcoming or 'none'}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"has_upcoming={has_upcoming}\n")
+
+      - name: Checkout repository
+        if: ${{ inputs.mode == 'sync_and_score' || inputs.force_sync || steps.check_kickoffs.outputs.has_upcoming == 'true' }}
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        if: ${{ inputs.mode == 'sync_and_score' || inputs.force_sync || steps.check_kickoffs.outputs.has_upcoming == 'true' }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install Python dependencies
+        if: ${{ inputs.mode == 'sync_and_score' || inputs.force_sync || steps.check_kickoffs.outputs.has_upcoming == 'true' }}
+        run: pip install -r requirements.txt
+
+      - name: Restore Premier League data cache
+        if: ${{ inputs.mode == 'sync_and_score' || inputs.force_sync || steps.check_kickoffs.outputs.has_upcoming == 'true' }}
+        id: data_cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            data/football.db
+            data/competitions/premier_league/raw
+            data/competitions/premier_league/processed/features_matches_all.parquet
+            data/competitions/premier_league/processed/matches_summary_*.parquet
+            data/competitions/premier_league/processed/shots_events_*.parquet
+            data/competitions/premier_league/processed/players_registry.json
+            data/competitions/premier_league/processed/player_match_logs.json
+            data/competitions/premier_league/processed/.player_index_*.json
+            data/competitions/premier_league/processed/match_player_bookings_cache.json
+            data/competitions/premier_league/processed/player_cards_by_season.json
+          key: pl-data-lake-${{ github.run_id }}
+          restore-keys: |
+            pl-data-lake-
+
+      - name: Bootstrap or incrementally sync Premier League data
+        if: ${{ inputs.mode == 'sync_and_score' || inputs.force_sync || steps.check_kickoffs.outputs.has_upcoming == 'true' }}
+        run: |
+          FEATURES_FILE="data/competitions/premier_league/processed/features_matches_all.parquet"
+          FIXTURES_FILE="data/competitions/premier_league/raw/fixtures_2026_27.json"
+
+          if [ ! -f "$FEATURES_FILE" ]; then
+            echo "Cold cache: bootstrapping 5 PL seasons (2022_23 - 2026_27)..."
+            python3 -m src.ingest.sync_season_data --season 2022_23 --season-id 489 --no-rebuild
+            python3 -m src.ingest.sync_season_data --season 2023_24 --season-id 578 --no-rebuild
+            python3 -m src.ingest.sync_season_data --season 2024_25 --season-id 719 --no-rebuild
+            python3 -m src.ingest.sync_season_data --season 2025_26 --season-id 777 --no-rebuild
+            python3 -m src.ingest.sync_season_data --season 2026_27 --season-id 841
+          elif [ "${{ inputs.mode }}" = "sync_and_score" ] || [ "${{ inputs.force_sync }}" = "true" ] || [ -z "$(find "$FIXTURES_FILE" -mmin -720 2>/dev/null)" ]; then
+            echo "Refreshing 2026_27 season data..."
+            python3 -m src.ingest.sync_season_data --season 2026_27 --season-id 841
+          else
+            echo "Data cache is fresh (<12h); skipping full season sync."
+          fi
+
+      - name: Fetch official pre-match starting XIs and log forecast snapshot
+        if: ${{ inputs.mode == 'prematch' && (inputs.force_sync || steps.check_kickoffs.outputs.has_upcoming == 'true') }}
+        run: |
+          python3 -m src.ingest.sync_prematch_lineups --season 2026_27 --hours-ahead "${{ inputs.horizon_hours }}"
+          EXTRA_FLAGS=""
+          if [ "${{ inputs.only_confirmed_lineups }}" = "true" ]; then
+            EXTRA_FLAGS="--only-confirmed-lineups"
+          fi
+          python3 -m src.analytics.prospective_1x2_benchmark snapshot --horizon-hours "${{ inputs.horizon_hours }}" $EXTRA_FLAGS
+
+      - name: Score completed prospective forecasts
+        if: ${{ inputs.mode == 'sync_and_score' }}
+        run: python3 -m src.analytics.prospective_1x2_benchmark score
+
+      - name: Save updated Premier League data cache
+        if: ${{ inputs.mode == 'sync_and_score' || inputs.force_sync || steps.check_kickoffs.outputs.has_upcoming == 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            data/football.db
+            data/competitions/premier_league/raw
+            data/competitions/premier_league/processed/features_matches_all.parquet
+            data/competitions/premier_league/processed/matches_summary_*.parquet
+            data/competitions/premier_league/processed/shots_events_*.parquet
+            data/competitions/premier_league/processed/players_registry.json
+            data/competitions/premier_league/processed/player_match_logs.json
+            data/competitions/premier_league/processed/.player_index_*.json
+            data/competitions/premier_league/processed/match_player_bookings_cache.json
+            data/competitions/premier_league/processed/player_cards_by_season.json
+          key: pl-data-lake-${{ github.run_id }}
+
+      - name: Commit and push updated forecast log
+        if: ${{ inputs.mode == 'prematch' && (inputs.force_sync || steps.check_kickoffs.outputs.has_upcoming == 'true') }}
+        run: |
+          LOG_FILE="data/competitions/premier_league/processed/1x2_forecast_log.jsonl"
+          if git diff --quiet "$LOG_FILE"; then
+            echo "No new pre-kickoff forecasts to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$LOG_FILE"
+          git commit -m "chore: log pre-match official-XI forecasts"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

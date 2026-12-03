@@ -64,13 +64,14 @@ Maç öncesi verilerle toplam kart sayısı bu veri setinde ortalamadan güvenil
 | Deneme | Sonuç | Karar |
 | :--- | :--- | :--- |
 | Tek özellik (`exp_home_cards_5`, `exp_away_cards_5`) | Dış sezon 0/3 | [Reddedildi] Aday listesi değişmedi |
+| Uzun pencereli kompakt set (`cards_roll10_compact`, 7 özellik: `exp_total_cards_10`, `fouls_roll_10`, `abs_elo_diff`, `referee_avg_cards`, 03.12.2026) | 3 dış sezonda 2/3 (`24/25: 2.2035`, `25/26: 2.0253 vs 2.0379`, Δ `-0.0221` RMSE); `%80` dev içi kapı 1/2 | [Beklemede] Kapı kuralları gereği üretime alınmadı; `2026/27` tamamlanınca yeniden değerlendirilecek |
 | Son 380 maç ortalaması (seviye uyumu) | Havuz RMSE 2.2036 > 2.1986 | [Reddedildi] |
 | Hakem büzülmesini azaltmak | Hakem kimliği anlamlı sinyal taşımıyor (ANOVA p = 0.28) | [Reddedildi] Denenmedi, gerekçesiz |
 
 ## 6. Açık Sorular
 
-- `total_yellow_cards_target_usable` bayrağı eğitimde filtrelenmiyor; eksik raporlanmış maçlar hedefe girmiş olabilir. Sayısı doğrulanmadı.
-- Sinyal sezon içinde geri gelirse dış sezon kapısı özellikli modeli kendiliğinden geri alır; 2026/27 tamamlanınca yeniden değerlendirilmeli.
+- **Kapatıldı (3 Aralık 2026):** `total_yellow_cards_target_usable` bayrağı canlı `features_matches_all.parquet` üzerinde doğrulandı (`0` hatalı satır, `1.649/1.649` maç kullanılabilir).
+- Sinyal sezon içinde geri gelirse dış sezon kapısı özellikli modeli kendiliğinden geri alır; 2026/27 tamamlanınca `cards_roll10_compact` yeniden değerlendirilmeli.
 
 ## 7. Değişiklik Geçmişi
 

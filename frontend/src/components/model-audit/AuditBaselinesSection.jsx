@@ -46,7 +46,7 @@ const SCOPE_LABELS = {
   upcoming_only: 'Yalnızca gelecek maçlar',
 };
 
-const GOAL_MARKET_LABELS = {
+const GOAL_PREDICTION_LABELS = {
   'over_1.5': '1.5 Üst',
   'over_2.5': '2.5 Üst',
   'over_3.5': '3.5 Üst',
@@ -87,13 +87,6 @@ export default function AuditBaselinesSection({
       report: scores.base_rate,
       verdict: verdicts.model_vs_base_rate,
     },
-    scores.market && {
-      key: 'market',
-      label: 'Piyasa Kapanış Oranı',
-      sub: `Overround arındırılmış (${scores.market.n} maç; model log loss: ${fmtNum(scores.model_on_market?.log_loss)})`,
-      report: scores.market,
-      verdict: verdicts.model_vs_market,
-    },
   ].filter(Boolean);
 
   const prospectiveMetrics = overall?.prospective_metrics || {};
@@ -101,13 +94,13 @@ export default function AuditBaselinesSection({
 
   return (
     <div className="space-y-6">
-      {/* 1. Baseline & Market Paired Bootstrap Comparison */}
+      {/* 1. Baseline paired bootstrap comparison */}
       <Card padding="none" className="overflow-hidden">
         <div className="flex flex-col gap-1 border-b border-border-light p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <div className="flex items-center gap-2">
             <Scale className="h-4 w-4 text-text-secondary shrink-0" strokeWidth={1.5} aria-hidden="true" />
             <div>
-              <h3 className="text-base font-semibold text-text-primary">Referans ve Piyasa Karşılaştırması</h3>
+              <h3 className="text-base font-semibold text-text-primary">Referans Karşılaştırması</h3>
               <p className="text-xs text-text-secondary">
                 {formatSeasonLabel(season, '/')} · Kapsam: {SCOPE_LABELS[benchmark?.scope] || 'Tanısal'}. Negatif log loss farkı model lehinedir (%95 güven aralığı, eşli bootstrap).
               </p>
@@ -302,14 +295,14 @@ export default function AuditBaselinesSection({
         )}
       </Card>
 
-      {/* 4. Goal Market Prospective Breakdown */}
+      {/* 4. Goal prediction prospective breakdown */}
       {goalGroups.length > 0 && (
         <Card padding="none" className="overflow-hidden">
           <div className="flex flex-col gap-2 border-b border-border-light p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
             <div className="flex items-center gap-2">
               <Target className="h-4 w-4 text-text-secondary shrink-0" strokeWidth={1.5} aria-hidden="true" />
               <div>
-                <h3 className="text-base font-semibold text-text-primary">Gol Pazarları Skorkartı</h3>
+                <h3 className="text-base font-semibold text-text-primary">Gol Tahminleri Skorkartı</h3>
                 <p className="text-xs text-text-secondary">
                   Son gol artifact sürümlerinde Over/Under ve Karşılıklı Gol log loss karşılaştırması.
                 </p>
@@ -327,7 +320,7 @@ export default function AuditBaselinesSection({
               <thead>
                 <tr className="border-b border-border-light bg-background-secondary text-xs text-text-secondary">
                   <th scope="col" className="py-2.5 pl-4 pr-3 font-medium">Artifact</th>
-                  <th scope="col" className="py-2.5 px-3 font-medium">Pazar</th>
+                  <th scope="col" className="py-2.5 px-3 font-medium">Tahmin</th>
                   <th scope="col" className="py-2.5 px-3 font-medium text-right">Maç</th>
                   <th scope="col" className="py-2.5 px-3 font-medium text-right">Model Log Loss</th>
                   <th scope="col" className="py-2.5 px-3 font-medium text-right">Taban Log Loss</th>
@@ -345,7 +338,7 @@ export default function AuditBaselinesSection({
                           <code className="tabular-nums text-xs text-text-secondary">{grp.short_sha}</code>
                         </td>
                         <td className="py-2 px-3 font-medium text-text-primary">
-                          {GOAL_MARKET_LABELS[marketKey] || marketKey}
+                          {GOAL_PREDICTION_LABELS[marketKey] || marketKey}
                         </td>
                         <td className="py-2 px-3 text-right tabular-nums text-text-secondary">
                           {stats.matches ?? 0}

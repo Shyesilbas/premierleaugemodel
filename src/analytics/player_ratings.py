@@ -41,25 +41,31 @@ def get_match_bookings_map() -> Dict[int, Dict[int, Dict[str, int]]]:
         return _bookings_cache
 
     cache_file = PROCESSED_DIR / "match_player_bookings_cache.json"
+    bookings_map: Dict[int, Dict[int, Dict[str, int]]] = {}
+    cache_mtime = 0.0
     if cache_file.exists():
         try:
+            cache_mtime = cache_file.stat().st_mtime
             with cache_file.open("r", encoding="utf-8") as f:
                 raw_data = json.load(f)
-                _bookings_cache = {
+                bookings_map = {
                     int(mid): {int(pid): b for pid, b in pmap.items()}
                     for mid, pmap in raw_data.items()
                 }
-                return _bookings_cache
         except Exception as e:
             logger.warning(f"Error reading match_player_bookings_cache.json: {e}")
+            bookings_map = {}
+            cache_mtime = 0.0
 
-    # Build from raw match details
-    bookings_map: Dict[int, Dict[int, Dict[str, int]]] = {}
+    # Incrementally parse any raw match details newer than the cache (or all files on cold build).
+    updated = False
     if MATCHES_RAW_DIR.exists():
         for f in MATCHES_RAW_DIR.glob("*_details.json"):
             try:
                 mid_str = f.stem.replace("_details", "")
                 if not mid_str.isdigit():
+                    continue
+                if cache_mtime > 0.0 and f.stat().st_mtime <= cache_mtime:
                     continue
                 mid = int(mid_str)
                 d = json.loads(f.read_text(encoding="utf-8"))
@@ -78,16 +84,18 @@ def get_match_bookings_map() -> Dict[int, Dict[int, Dict[str, int]]]:
                                 b_map[pid_int]["yellow"] += 1
                 if b_map:
                     bookings_map[mid] = b_map
+                updated = True
             except Exception:
                 continue
 
     _bookings_cache = bookings_map
-    try:
-        PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
-        with cache_file.open("w", encoding="utf-8") as f:
-            json.dump({str(k): v for k, v in bookings_map.items()}, f)
-    except Exception as e:
-        logger.warning(f"Could not persist bookings cache: {e}")
+    if updated or not cache_file.exists():
+        try:
+            PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
+            with cache_file.open("w", encoding="utf-8") as f:
+                json.dump({str(k): v for k, v in bookings_map.items()}, f)
+        except Exception as e:
+            logger.warning(f"Could not persist bookings cache: {e}")
 
     return _bookings_cache
 
@@ -329,6 +337,60 @@ def calculate_detailed_match_score(
         "attack": round(max(3.0, min(10.0, base + (g * 0.3) + (a * 0.2))), 1),
         "defense": round(max(3.0, min(10.0, base - (g * 0.2))), 1),
     }
+
+
+def score_external_player_entry(
+    entry: Dict[str, Any],
+    team_score: Optional[int] = 0,
+    opp_score: Optional[int] = 0,
+    pos: Optional[str] = None,
+) -> Optional[Dict[str, float]]:
+    """Score a TheStatsAPI / UEFA player_stats entry with the central PL rating formula.
+
+    Uses only the stat intersection available in both Premier League and European feeds
+    so ratings stay on one comparable 3.0-10.0 scale across all competitions.
+    """
+    mins = int(entry.get("minutes_played") or 0)
+    shooting = entry.get("shooting") or {}
+    passing = entry.get("passing") or {}
+    general = entry.get("general") or {}
+    gk = entry.get("goalkeeping") or {}
+
+    goals = int(shooting.get("goals") or 0)
+    assists = int(passing.get("assists") or 0)
+    shots = int(shooting.get("total_shots") or 0)
+    shots_ot = int(shooting.get("shots_on_target") or 0)
+    yc = int(general.get("yellow_cards") or 0)
+    rc = int(general.get("red_cards") or 0)
+    saves = int(gk.get("saves") or 0)
+
+    has_impact = goals > 0 or assists > 0 or yc > 0 or rc > 0 or shots_ot > 0 or saves > 0
+    if mins < 10 and not has_impact:
+        return None
+
+    stats = {
+        "minutes": mins,
+        "goals": goals,
+        "assists": assists,
+        "shots": shots,
+        "shots_ontarget": shots_ot,
+        "fouls_committed": int(general.get("fouls") or 0),
+        "fouls_won": int(general.get("was_fouled") or 0),
+        "offsides": int(general.get("offsides") or 0),
+        "yellow_cards": yc,
+        "red_cards": rc,
+        "penalties_won": 0,
+        "penalties_conceded": 0,
+        "penalties_missed": 0,
+        "saves": saves,
+    }
+    resolved_pos = pos or entry.get("position") or "M"
+    return calculate_detailed_match_score(
+        stats,
+        resolved_pos,
+        team_score=int(team_score or 0),
+        opp_score=int(opp_score or 0),
+    )
 
 
 def get_player_dynamic_rating(

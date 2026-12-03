@@ -27,6 +27,7 @@ export default function TeamGameProfileSection({
   tacticsLoading,
   attackersLoading,
   attackingLeaders,
+  onSelectPlayer,
 }) {
   const compareWithLeague = key => {
     const metric = tacticalProfile?.metrics?.[key];
@@ -68,7 +69,7 @@ export default function TeamGameProfileSection({
         .sort((a, b) => Math.abs((b.metric.percentile ?? 50) - 50) - Math.abs((a.metric.percentile ?? 50) - 50))
         .slice(0, 3);
       if (!highlights.length) return 'Karşılaştırmalı yorum için henüz yeterli veri yok.';
-      return `${name} için öne çıkanlar: ${highlights.map(item => item.text).join('; ')}. ${TAB_NOTES[activeTacticalTab] || ''}`.trim();
+      return `${name} için öne çıkanlar: ${highlights.map(item => item.text).join('; ')}.`;
     }
 
     const stateNames = { level: 'skor eşitken', leading: 'öndeyken', trailing: 'gerideyken' };
@@ -159,13 +160,8 @@ export default function TeamGameProfileSection({
           ) : !scenarioProfile?.matches ? (
             <EmptyState icon={Activity} title="Maç akışı yok" description="Bu dönem için maç akışı bulunamadı." />
           ) : (
-            <div>
-              <div className="mb-4 max-w-3xl space-y-2">
-                <h3 className="text-sm font-semibold text-text-primary">Takım yorumu</h3>
-                <p className="text-sm text-text-secondary">{teamComment()}</p>
-                <p className="text-xs text-text-tertiary">Oranlar ilgili skor durumunda oynanan dakikalar 90 dakikaya ölçeklenerek hesaplanır. Karşılaştırma için en az 90 dakika gerekir; yüksek tempo tek başına etkinlik veya neden göstermez.</p>
-              </div>
-              <h4 className="mb-2 text-sm font-semibold text-text-primary">{activeTab.title}</h4>
+            <div className="space-y-4">
+              <p className="max-w-3xl text-sm text-text-secondary">{teamComment()}</p>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 {[
                   ['level', 'Skor eşit'],
@@ -205,6 +201,9 @@ export default function TeamGameProfileSection({
                   );
                 })}
               </div>
+              <p className="max-w-3xl text-xs text-text-tertiary">
+                Oranlar ilgili skor durumunda oynanan dakikalar 90 dakikaya ölçeklenerek hesaplanır. Karşılaştırma için en az 90 dakika gerekir; yüksek tempo tek başına etkinlik veya neden göstermez.
+              </p>
             </div>
           )
         ) : tacticsLoading ? (
@@ -212,21 +211,15 @@ export default function TeamGameProfileSection({
         ) : !tacticalProfile?.matches ? (
           <EmptyState icon={Activity} title="Yetersiz veri" description="Bu dönem için yeterli maç verisi yok." />
         ) : (
-          <div>
-            <div className="mb-4 max-w-3xl space-y-2">
-              <h3 className="text-sm font-semibold text-text-primary">Takım yorumu</h3>
+          <div className="space-y-4">
+            <div className="max-w-3xl space-y-1">
               <p className="text-sm text-text-secondary">{teamComment()}</p>
               {tacticalProfile.matches < LOW_SAMPLE_MATCHES && (
                 <p className="text-xs text-status-warning-text">
                   Seçili dönemde yalnızca {tacticalProfile.matches} maç var; karşılaştırmalar değişken olabilir.
                 </p>
               )}
-              <p className="text-xs text-text-tertiary">
-                {activeTab.explanation} “Lig p80”, değerin lig takımlarının yaklaşık %80’inden yüksek olduğu yüzdelik dilimi anlatır. Yüksek yüzdelik her metrikte daha iyi performans demek değildir.
-                {activeTacticalTab === 'defense' && ' PPDA yalnızca takım ve lig verisi en az %80 kapsandığında hesaplanır. PPDA yüzdeliği ham değerin sırasıdır; düşük PPDA daha yoğun pres anlamına gelir.'}
-              </p>
             </div>
-            <h4 className="mb-2 text-sm font-semibold text-text-primary">{activeTab.title}</h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
               {activeTacticalTab === 'general' && tacticalProfile.formations?.length > 0 && (
                 <Card as="div">
@@ -246,6 +239,11 @@ export default function TeamGameProfileSection({
                 <TeamTacticalMetric key={key} metric={tacticalProfile.metrics?.[key]} totalMatches={tacticalProfile.matches} />
               ))}
             </div>
+            <p className="max-w-3xl text-xs text-text-tertiary">
+              {TAB_NOTES[activeTacticalTab] ? `${TAB_NOTES[activeTacticalTab]} ` : ''}
+              {activeTab.explanation} “Lig p80”, değerin lig takımlarının yaklaşık %80’inden yüksek olduğu yüzdelik dilimi anlatır.
+              {activeTacticalTab === 'defense' && ' Düşük PPDA daha yoğun pres anlamına gelir.'}
+            </p>
             {activeTacticalTab === 'attack' && (
               <section className="mt-6 border-t border-border-light pt-5" aria-labelledby="team-attacking-leaders-title">
                 <div className="mb-3">
@@ -268,40 +266,49 @@ export default function TeamGameProfileSection({
                 ) : (
                   <>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                      {attackingLeaders.players.map(player => (
-                        <Card as="article" key={player.id}>
-                          <div className="flex items-center gap-3">
-                            <PlayerAvatar
-                              player={player}
-                              shape="circle"
-                              size="w-11 h-11 text-xs"
-                              fallback="initials"
-                              className="border-border bg-background-tertiary shrink-0"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-xs font-semibold text-text-primary" title={player.name}>{player.name}</p>
-                              <p className="mt-0.5 text-xs text-text-secondary">{getPositionLabel(player.position)} · {player.appearances} maç · {formatNumber(player.minutes)} dk</p>
-                            </div>
-                            <div className="text-right">
-                              <p className="text-xs font-semibold text-text-muted">Reyting /100</p>
-                              <p className="text-xl font-semibold tabular-nums text-text-primary">{formatNumber(player.rating)}</p>
-                            </div>
-                          </div>
-                          <div className="mt-4 grid grid-cols-4 divide-x divide-border-light border-t border-border-light pt-3">
-                            {[
-                              ['Şut pası', player.shot_assists],
-                              ['Şut', player.shots],
-                              ['Asist', player.assists],
-                              ['Gol', player.goals],
-                            ].map(([label, value]) => (
-                              <div key={label} className="px-1 text-center first:pl-0 last:pr-0">
-                                <p className="text-base font-semibold tabular-nums text-text-primary">{formatNumber(value)}</p>
-                                <p className="mt-0.5 text-xs text-text-secondary">{label}</p>
+                      {attackingLeaders.players.map(player => {
+                        const clickable = Boolean(onSelectPlayer && player.id != null);
+                        return (
+                          <Card
+                            as="article"
+                            key={player.id}
+                            hoverable={clickable}
+                            className={clickable ? 'cursor-pointer' : ''}
+                            onClick={clickable ? () => onSelectPlayer(player.id) : undefined}
+                          >
+                            <div className="flex items-center gap-3">
+                              <PlayerAvatar
+                                player={player}
+                                shape="circle"
+                                size="w-11 h-11 text-xs"
+                                fallback="initials"
+                                className="border-border bg-background-tertiary shrink-0"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-xs font-semibold text-text-primary" title={player.name}>{player.name}</p>
+                                <p className="mt-0.5 text-xs text-text-secondary">{getPositionLabel(player.position)} · {player.appearances} maç · {formatNumber(player.minutes)} dk</p>
                               </div>
-                            ))}
-                          </div>
-                        </Card>
-                      ))}
+                              <div className="text-right">
+                                <p className="text-xs font-semibold text-text-muted">Reyting /100</p>
+                                <p className="text-xl font-semibold tabular-nums text-text-primary">{formatNumber(player.rating)}</p>
+                              </div>
+                            </div>
+                            <div className="mt-4 grid grid-cols-4 divide-x divide-border-light border-t border-border-light pt-3">
+                              {[
+                                ['Şut pası', player.shot_assists],
+                                ['Şut', player.shots],
+                                ['Asist', player.assists],
+                                ['Gol', player.goals],
+                              ].map(([label, value]) => (
+                                <div key={label} className="px-1 text-center first:pl-0 last:pr-0">
+                                  <p className="text-base font-semibold tabular-nums text-text-primary">{formatNumber(value)}</p>
+                                  <p className="mt-0.5 text-xs text-text-secondary">{label}</p>
+                                </div>
+                              ))}
+                            </div>
+                          </Card>
+                        );
+                      })}
                     </div>
                     <p className="mt-2 text-xs leading-4 text-text-muted">
                       Şut pası, şut olayında doğrudan asist yapan olarak kaydedilen oyuncuyu sayar; bu, tüm yaratılan fırsatların resmi toplamı değildir.

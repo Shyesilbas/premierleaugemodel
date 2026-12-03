@@ -315,19 +315,13 @@ def test_players_compare_data_serves_premier_league_and_competition_profiles():
             (900, 2, "2026_27", 1, "2026-09-15", "18:00", 50, "Real Madrid", 60, "PSG", 2.0, 0.0, "COMPLETED"),
         )
         conn.execute(
-            "INSERT INTO external_competition_payloads (competition_id, season, provider, kind, payload, fetched_at_utc) VALUES (?, ?, ?, ?, ?, ?)",
-            (2, "2026_27", "TheStatsAPI", "squad", json.dumps({
-                "team": {"id": "ts_rm", "name": "Real Madrid"},
-                "data": [{"id": "ts_p1", "name": "Kylian Mbappe", "position": "F", "market_value": 180000000, "current_team": {"jersey_number": 9}}],
-            }), "2026-09-15T00:00:00Z"),
-        )
-        conn.execute(
             "INSERT INTO external_match_payloads (match_id, provider, kind, provider_match_id, payload, fetched_at_utc) VALUES (?, ?, ?, ?, ?, ?)",
-            (900, "TheStatsAPI", "player_stats", "ts_m900", json.dumps({
+            (900, "UEFA", "player_stats", "900", json.dumps({
                 "data": [{
-                    "player_id": "ts_p1", "player_name": "Kylian Mbappe", "team_id": "ts_rm",
-                    "played": True, "started": True, "minutes_played": 90, "rating": 8.4,
-                    "shooting": {"goals": 2, "expected_goals": 1.35, "total_shots": 5, "shots_on_target": 3},
+                    "player_id": "250001", "player_name": "Kylian Mbappe", "team_id": "50", "position": "F", "shirt": 9,
+                    "photo_url": "https://img/250001.jpg",
+                    "played": True, "started": True, "minutes_played": 90, "rating": None,
+                    "shooting": {"goals": 2, "expected_goals": None, "total_shots": 5, "shots_on_target": 3},
                     "passing": {"assists": 0, "key_passes": 2},
                     "general": {"yellow_cards": 0, "red_cards": 0},
                 }],
@@ -359,8 +353,11 @@ def test_players_compare_data_serves_premier_league_and_competition_profiles():
             assert res_ucl.status_code == 200
             body_ucl = res_ucl.json()
             assert body_ucl["competition"] == "champions_league"
-            assert body_ucl["averages"]["ts_p1"]["2026_27"]["expected_goals"] == 1.35
-            assert body_ucl["averages"]["ts_p1"]["2026_27"]["avg_rating"] == 8.4
+            mbappe = body_ucl["averages"]["250001"]["2026_27"]
+            assert mbappe["goals"] == 2 and mbappe["shots"] == 5 and mbappe["key_passes"] == 2
+            assert mbappe["expected_goals"] is None and mbappe["avg_rating"] == 9.1  # central rating engine
+            profile = next(p for p in body_ucl["profiles"] if p["id"] == "250001")
+            assert profile["teamId"] == 50 and profile["shirt"] == 9 and profile["photo_url"] == "https://img/250001.jpg"
         state._player_compare_cache.clear()
 
 

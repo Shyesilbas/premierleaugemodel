@@ -39,3 +39,63 @@ def test_scoring_uses_only_forecasts_made_before_kickoff_and_the_latest_of_them(
     goals = result["goal_market_groups"][0]["markets"]["over_2.5"]
     assert goals["matches"] == 1 and goals["log_loss"] == pytest.approx(-np.log(0.4), abs=1e-4)  # 2-0 stays under 2.5 goals, so an over forecast of 0.6 pays -ln(0.4)
     assert json.loads(target.scorecard.read_text(encoding="utf-8"))["groups"][0]["matches"] == 1
+
+
+def test_snapshot_passes_match_id_respects_horizon_hours_and_upgrades_on_confirmed_xi(tmp_path, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from src.api import state
+    from src.api.routes import predict as predict_mod
+
+    now = datetime.now(timezone.utc)
+    ko_soon_ms = int((now + timedelta(minutes=45)).timestamp() * 1000)
+    ko_later_ms = int((now + timedelta(hours=5)).timestamp() * 1000)
+
+    df = pd.DataFrame([
+        {"match_id": 101, "season": "2026_27", "home_id": 1, "away_id": 2, "home_name": "A", "away_name": "B", "is_played": False, "kickoff_millis": ko_soon_ms},
+        {"match_id": 102, "season": "2026_27", "home_id": 3, "away_id": 4, "home_name": "C", "away_name": "D", "is_played": False, "kickoff_millis": ko_later_ms},
+    ])
+    fake_feat = tmp_path / "features.parquet"
+    fake_model = tmp_path / "outcome.joblib"
+    fake_goals = tmp_path / "goals.joblib"
+    fake_log = tmp_path / "log.jsonl"
+    fake_feat.write_bytes(b"feat")
+    fake_model.write_bytes(b"outcome-bytes")
+    fake_goals.write_bytes(b"goals-bytes")
+
+    monkeypatch.setattr(bench, "FEATURES_PATH", fake_feat)
+    monkeypatch.setattr(bench, "MODEL_PATH", fake_model)
+    monkeypatch.setattr(bench, "GOALS_MODEL_PATH", fake_goals)
+    monkeypatch.setattr(bench, "FORECAST_LOG", fake_log)
+    monkeypatch.setattr(state, "df_features", df)
+    monkeypatch.setattr(state, "goals_artifact", {"base_rates": {"over_2.5": 0.55}})
+
+    seen_match_ids = []
+    official_flag = {"value": False}
+
+    def fake_predict(home_id, away_id, season=None, match_id=None):
+        seen_match_ids.append(match_id)
+        return {
+            "outcome": {"home_win_pct": 50.0, "draw_pct": 25.0, "away_win_pct": 25.0},
+            "goals": {"over_2.5": {"pct": 58.0, "source": "model"}},
+            "lineup_analysis": {"is_official": official_flag["value"]},
+        }
+
+    monkeypatch.setattr(predict_mod, "predict_match", fake_predict)
+
+    # 1. With only_confirmed_lineups=True before XIs drop: 0 saved, only match 101 inspected (102 outside 1.5h)
+    assert bench.snapshot(horizon_hours=1.5, only_confirmed_lineups=True) == 0
+    assert seen_match_ids == [101]
+
+    # 2. Save unconfirmed earlier in the day
+    assert bench.snapshot(horizon_hours=1.5, only_confirmed_lineups=False) == 1
+    rows = bench._read_forecast_log(fake_log)
+    assert len(rows) == 1 and rows[0]["lineup_confirmed"] is False
+
+    # 3. Official XIs drop later the same day -> upgrades with a new confirmed row
+    official_flag["value"] = True
+    assert bench.snapshot(horizon_hours=1.5, only_confirmed_lineups=True) == 1
+    rows = bench._read_forecast_log(fake_log)
+    assert len(rows) == 2 and rows[-1]["lineup_confirmed"] is True
+
+    # 4. Re-running after confirmed row exists -> idempotent (0 duplicates)
+    assert bench.snapshot(horizon_hours=1.5, only_confirmed_lineups=True) == 0

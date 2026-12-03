@@ -5,17 +5,17 @@ import { getTeam } from '../data/teams';
 import { getPlayersCompareData } from '../services/playerService';
 import { formatSeasonLabel } from '../utils/dateFormatters';
 import { handleTeamBadgeError } from '../utils/imageFallbacks';
+import { computePlayerPercentiles } from '../utils/playerPercentiles';
 import { updateUrlRoute } from '../utils/router';
 import PlayerAvatar from './PlayerAvatar';
 import { Badge } from './common/Badge';
 import { Button } from './common/Button';
 import { Card } from './common/Card';
 import EmptyState from './common/EmptyState';
-import { PageHeader } from './common/PageHeader';
-import { Tabs } from './common/Tabs';
 import InlineError from './common/InlineError';
 import { Select } from './common/Select';
 import Skeleton from './common/Skeleton';
+import { Tabs } from './common/Tabs';
 
 const POSITION_LABELS = {
   G: 'Kaleci',
@@ -27,6 +27,8 @@ const POSITION_LABELS = {
   F: 'Forvet',
   FWD: 'Forvet',
 };
+
+const isGoalkeeper = (player) => ['G', 'GK', 'GOALKEEPER'].includes(String(player?.position || '').toUpperCase());
 
 function foldText(s) {
   return String(s || '')
@@ -41,43 +43,55 @@ function foldText(s) {
 const fmtInt = (v) => String(Math.round(v));
 const fmtOne = (v) => Number(v).toFixed(1);
 const fmtTwo = (v) => Number(v).toFixed(2);
-const fmtPct = (v) => `${Number(v).toFixed(1)}%`;
+const fmtPct = (v) => `%${Number(v).toFixed(1)}`;
 const fmtMins = (v) => `${Math.round(v)} dk`;
 const fmtMoney = (v) => (v >= 1000 ? `€${(v / 1000).toFixed(2)}B` : `€${Number(v).toFixed(1)}M`);
 
 const ALL_METRICS = [
-  { key: 'avg_rating', label: 'Ortalama Puan', category: 'impact', higherIsBetter: true, leadCounted: true, format: fmtOne },
+  { key: 'avg_rating', label: 'Ortalama puan', category: 'impact', gk: true, higherIsBetter: true, leadCounted: true, format: fmtOne },
+  { key: 'saves', label: 'Kurtarış', category: 'goalkeeper', gk: true, higherIsBetter: true, leadCounted: true, format: fmtInt },
+  { key: 'saves_per_90', label: 'Kurtarış / 90 dk', mobileLabel: 'Kurt. / 90', category: 'goalkeeper', gk: true, higherIsBetter: true, leadCounted: true, format: fmtTwo },
+  { key: 'save_pct', label: 'Kurtarış yüzdesi', mobileLabel: 'Kurtarış %', category: 'goalkeeper', gk: true, higherIsBetter: true, leadCounted: true, format: fmtPct },
+  { key: 'clean_sheets', label: 'Gol yemeden (CS)', mobileLabel: 'Clean sheet', category: 'goalkeeper', gk: true, higherIsBetter: true, leadCounted: true, format: fmtInt },
+  { key: 'clean_sheet_pct', label: 'Gol yememe %', mobileLabel: 'CS %', category: 'goalkeeper', gk: true, higherIsBetter: true, leadCounted: true, format: fmtPct },
+  { key: 'goals_conceded', label: 'Yenen gol', category: 'goalkeeper', gk: true, higherIsBetter: false, leadCounted: true, format: fmtInt },
+  { key: 'goals_conceded_per_90', label: 'Yenen gol / 90 dk', mobileLabel: 'Yenen / 90', category: 'goalkeeper', gk: true, higherIsBetter: false, leadCounted: true, format: fmtTwo },
+  { key: 'pass_accuracy', label: 'Pas isabeti', mobileLabel: 'Pas %', category: 'goalkeeper', gk: true, higherIsBetter: true, leadCounted: true, format: fmtPct },
+  { key: 'long_ball_accuracy', label: 'Uzun pas isabeti', mobileLabel: 'Uzun pas %', category: 'goalkeeper', gk: true, higherIsBetter: true, leadCounted: true, format: fmtPct },
   { key: 'goals', label: 'Gol', category: 'attack', higherIsBetter: true, leadCounted: true, format: fmtInt },
   { key: 'assists', label: 'Asist', category: 'attack', higherIsBetter: true, leadCounted: true, format: fmtInt },
-  { key: 'goals_plus_assists', label: 'Gol + Asist', category: 'attack', higherIsBetter: true, leadCounted: true, format: fmtInt },
-  { key: 'goals_per_90', label: 'Gol / 90 Dk', mobileLabel: 'Gol / 90', category: 'attack', higherIsBetter: true, leadCounted: true, format: fmtTwo },
-  { key: 'assists_per_90', label: 'Asist / 90 Dk', mobileLabel: 'Asist / 90', category: 'attack', higherIsBetter: true, leadCounted: true, format: fmtTwo },
-  { key: 'ga_per_90', label: 'G+A / 90 Dk', mobileLabel: 'G+A / 90', category: 'attack', higherIsBetter: true, leadCounted: true, format: fmtTwo },
-  { key: 'expected_goals', label: 'Beklenen Gol (xG)', mobileLabel: 'xG', category: 'attack', higherIsBetter: true, leadCounted: true, format: fmtTwo },
-  { key: 'expected_assists', label: 'Beklenen Asist (xA)', mobileLabel: 'xA', category: 'attack', higherIsBetter: true, leadCounted: true, format: fmtTwo },
-  { key: 'shots', label: 'Toplam Şut', category: 'attack', higherIsBetter: true, leadCounted: false, format: fmtInt },
-  { key: 'shots_ontarget', label: 'İsabetli Şut', category: 'attack', higherIsBetter: true, leadCounted: true, format: fmtInt },
-  { key: 'key_passes', label: 'Kilit Pas', category: 'attack', higherIsBetter: true, leadCounted: true, format: fmtInt },
-  { key: 'clean_sheets', label: 'Gol Yemeden', category: 'defense', higherIsBetter: true, leadCounted: true, format: fmtInt },
-  { key: 'saves', label: 'Kurtarış', category: 'defense', higherIsBetter: true, leadCounted: true, format: fmtInt },
-  { key: 'tackles', label: 'Top Çalma', category: 'defense', higherIsBetter: true, leadCounted: true, format: fmtInt },
-  { key: 'interceptions', label: 'Pas Arası', category: 'defense', higherIsBetter: true, leadCounted: true, format: fmtInt },
-  { key: 'win_pct', label: 'Galibiyet %', category: 'impact', higherIsBetter: true, leadCounted: true, format: fmtPct },
-  { key: 'yellow_cards', label: 'Sarı Kart', category: 'defense', higherIsBetter: false, leadCounted: true, format: fmtInt },
-  { key: 'red_cards', label: 'Kırmızı Kart', category: 'defense', higherIsBetter: false, leadCounted: true, format: fmtInt },
-  { key: 'cards_per_90', label: 'Kart / 90 Dk', mobileLabel: 'Kart / 90', category: 'defense', higherIsBetter: false, leadCounted: false, format: fmtTwo },
-  { key: 'appearances', label: 'Oynadığı Maç', category: 'impact', informational: true, higherIsBetter: true, leadCounted: false, format: fmtInt },
-  { key: 'starts', label: 'İlk 11', category: 'impact', informational: true, higherIsBetter: true, leadCounted: false, format: fmtInt },
-  { key: 'minutes', label: 'Toplam Süre', category: 'impact', informational: true, higherIsBetter: true, leadCounted: false, format: fmtMins },
-  { key: 'minutes_per_match', label: 'Maç Başı Dakika', mobileLabel: 'Dk / Maç', category: 'impact', informational: true, higherIsBetter: true, leadCounted: false, format: fmtOne },
-  { key: 'market_value_eur', label: 'Piyasa Değeri', category: 'impact', informational: true, higherIsBetter: true, leadCounted: false, format: fmtMoney },
+  { key: 'goals_plus_assists', label: 'Gol + asist', category: 'attack', higherIsBetter: true, leadCounted: true, format: fmtInt },
+  { key: 'goals_per_90', label: 'Gol / 90 dk', mobileLabel: 'Gol / 90', category: 'attack', higherIsBetter: true, leadCounted: true, format: fmtTwo },
+  { key: 'assists_per_90', label: 'Asist / 90 dk', mobileLabel: 'Asist / 90', category: 'attack', higherIsBetter: true, leadCounted: true, format: fmtTwo },
+  { key: 'ga_per_90', label: 'G+A / 90 dk', mobileLabel: 'G+A / 90', category: 'attack', higherIsBetter: true, leadCounted: true, format: fmtTwo },
+  { key: 'expected_goals', label: 'Beklenen gol (xG)', mobileLabel: 'xG', category: 'attack', higherIsBetter: true, leadCounted: true, format: fmtTwo },
+  { key: 'expected_assists', label: 'Beklenen asist (xA)', mobileLabel: 'xA', category: 'attack', higherIsBetter: true, leadCounted: true, format: fmtTwo },
+  { key: 'shots', label: 'Toplam şut', category: 'attack', higherIsBetter: true, leadCounted: false, format: fmtInt },
+  { key: 'shots_ontarget', label: 'İsabetli şut', category: 'attack', higherIsBetter: true, leadCounted: true, format: fmtInt },
+  { key: 'key_passes', label: 'Kilit pas', category: 'attack', higherIsBetter: true, leadCounted: true, format: fmtInt },
+  { key: 'tackles', label: 'Top çalma', category: 'defense', higherIsBetter: true, leadCounted: true, format: fmtInt },
+  { key: 'interceptions', label: 'Pas arası', category: 'defense', higherIsBetter: true, leadCounted: true, format: fmtInt },
+  { key: 'win_pct', label: 'Galibiyet %', category: 'impact', gk: true, higherIsBetter: true, leadCounted: true, format: fmtPct },
+  { key: 'yellow_cards', label: 'Sarı kart', category: 'defense', gk: true, higherIsBetter: false, leadCounted: true, format: fmtInt },
+  { key: 'red_cards', label: 'Kırmızı kart', category: 'defense', higherIsBetter: false, leadCounted: true, format: fmtInt },
+  { key: 'appearances', label: 'Oynadığı maç', category: 'impact', gk: true, informational: true, higherIsBetter: true, leadCounted: false, format: fmtInt },
+  { key: 'starts', label: 'İlk 11', category: 'impact', gk: true, informational: true, higherIsBetter: true, leadCounted: false, format: fmtInt },
+  { key: 'minutes', label: 'Toplam süre', category: 'impact', gk: true, informational: true, higherIsBetter: true, leadCounted: false, format: fmtMins },
+  { key: 'minutes_per_match', label: 'Dk / maç', category: 'impact', informational: true, higherIsBetter: true, leadCounted: false, format: fmtOne },
+  { key: 'market_value_eur', label: 'Piyasa değeri', category: 'impact', gk: true, informational: true, higherIsBetter: true, leadCounted: false, format: fmtMoney },
 ];
 
-const CATEGORIES = [
+const OUTFIELD_CATEGORIES = [
   { id: 'all', label: 'Tümü' },
-  { id: 'attack', label: 'Hücum & Üretim' },
-  { id: 'impact', label: 'Puan & Katılım' },
-  { id: 'defense', label: 'Savunma & Disiplin' },
+  { id: 'attack', label: 'Hücum' },
+  { id: 'impact', label: 'Puan ve katılım' },
+  { id: 'defense', label: 'Savunma ve disiplin' },
+];
+
+const GK_CATEGORIES = [
+  { id: 'all', label: 'Kaleci özeti' },
+  { id: 'goalkeeper', label: 'Kalecilik ve pas' },
+  { id: 'impact', label: 'Puan ve katılım' },
 ];
 
 function pickLeader(metric, a, b) {
@@ -128,7 +142,7 @@ function PlayerCompareCard({
     for (const p of profiles) {
       if (String(p.id) === String(excludeId)) continue;
       if (terms.length > 0) {
-        const haystack = foldText(`${p.name}  ${p.teamName || ''}`);
+        const haystack = foldText(`${p.name} ${p.teamName || ''}`);
         if (!terms.every((t) => haystack.includes(t))) continue;
       }
       matches.push(p);
@@ -161,106 +175,88 @@ function PlayerCompareCard({
   const teamName = avgs?.team_names?.length ? avgs.team_names[avgs.team_names.length - 1] : player?.teamName;
   const team = teamId ? getTeam(teamId, teamName || 'Kulüp') : null;
   const posLabel = POSITION_LABELS[player?.position] || player?.position || '';
+  const gk = isGoalkeeper(player);
+
+  const summaryText = !avgs
+    ? 'Seçili sezonda maç yok'
+    : gk
+      ? [
+          `${avgs.appearances} maç`,
+          avgs.clean_sheets != null ? `${avgs.clean_sheets} CS` : null,
+          avgs.saves != null ? `${avgs.saves} kurtarış` : null,
+        ].filter(Boolean).join(' · ')
+      : `${avgs.appearances} maç · ${avgs.goals} gol · ${avgs.assists} asist`;
 
   return (
-    <Card ref={wrapRef} padding="sm" className="relative flex flex-col justify-between gap-2.5">
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-3 min-w-0">
+    <Card ref={wrapRef} padding="sm" className="relative">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           {player ? (
-            <PlayerAvatar player={player} size="lg" shape="circle" className="shrink-0" />
+            <PlayerAvatar player={player} size="md" shape="circle" className="h-11 w-11 shrink-0" />
           ) : (
-            <div className="w-14 h-14 rounded-full bg-background-tertiary border border-border flex items-center justify-center shrink-0">
-              <UserRound className="w-6 h-6 text-text-muted" strokeWidth={1.5} aria-hidden="true" />
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-background-tertiary">
+              <UserRound className="h-5 w-5 text-text-muted" strokeWidth={1.5} aria-hidden="true" />
             </div>
           )}
 
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-medium text-text-muted">{slot}</span>
+            <div className="flex items-center gap-1.5">
+              <span className="truncate text-sm font-semibold text-text-primary">{player?.name || slot}</span>
               {isLeadingOverall && <Badge variant="primary" size="sm">Önde</Badge>}
             </div>
-
-            {player ? (
-              <>
-                <p className="text-base font-semibold text-text-primary truncate">{player.name}</p>
-                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-text-secondary">
-                  {team && (
-                    <span className="inline-flex items-center gap-1 min-w-0">
-                      <img
-                        src={team.badge}
-                        alt=""
-                        className="w-4 h-4 object-contain shrink-0"
-                        onError={handleTeamBadgeError}
-                      />
-                      <span className="truncate">{team.short || team.name}</span>
-                    </span>
-                  )}
-                  {posLabel && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span>{posLabel}</span>
-                    </>
-                  )}
-                  {player.shirt ? (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">#{player.shirt}</span>
-                    </>
-                  ) : null}
-                </div>
-              </>
-            ) : (
-              <p className="text-sm text-text-secondary">Oyuncu seçin</p>
-            )}
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-text-secondary">
+              {team && (
+                <span className="inline-flex items-center gap-1">
+                  <img src={team.badge} alt="" className="h-3.5 w-3.5 shrink-0 object-contain" onError={handleTeamBadgeError} />
+                  <span className="truncate">{team.short || team.name}</span>
+                </span>
+              )}
+              {posLabel && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{posLabel}</span>
+                </>
+              )}
+              <span aria-hidden="true">·</span>
+              <span className="tabular-nums text-text-tertiary">{summaryText}</span>
+            </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex shrink-0 items-center gap-1.5">
           {player && onOpenProfile && (
             <button
               type="button"
               onClick={() => onOpenProfile(player.id)}
               title={`${player.name} profilini aç`}
               aria-label={`${player.name} profilini aç`}
-              className="inline-flex h-8 w-8 items-center justify-center rounded border border-border bg-background-primary text-text-secondary hover:bg-background-tertiary hover:text-text-primary transition-colors cursor-pointer"
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded border border-border bg-background-primary text-text-secondary transition-colors hover:bg-background-tertiary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
             >
-              <ArrowUpRight className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+              <ArrowUpRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => (open ? setOpen(false) : openPicker())}
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded border border-border bg-background-primary px-2.5 text-xs font-medium text-text-primary transition-colors hover:bg-background-tertiary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+          >
+            <Search className="h-3.5 w-3.5 text-text-secondary" strokeWidth={1.5} aria-hidden="true" />
+            <span>Seç</span>
+          </button>
         </div>
-      </div>
-
-      <div className="flex items-center justify-between gap-2 pt-2 border-t border-border-light">
-        <div className="text-xs text-text-secondary tabular-nums truncate">
-          {avgs ? (
-            <span>
-              {avgs.appearances} maç · {avgs.goals} gol · {avgs.assists} asist
-            </span>
-          ) : (
-            <span className="text-text-muted">Seçili sezonda maç yok</span>
-          )}
-        </div>
-        <button
-          type="button"
-          onClick={() => (open ? setOpen(false) : openPicker())}
-          className="inline-flex h-8 items-center gap-1.5 rounded border border-border bg-background-primary px-2.5 text-xs font-medium text-text-primary transition-colors hover:bg-background-tertiary cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
-        >
-          <Search className="w-3.5 h-3.5 text-text-secondary" strokeWidth={1.5} aria-hidden="true" />
-          <span>Değiştir</span>
-        </button>
       </div>
 
       {open && (
-        <div className="absolute left-0 right-0 top-full mt-1.5 z-header rounded border border-border-light bg-background-primary shadow-md overflow-hidden">
+        <div className="absolute left-0 right-0 top-full z-header mt-1.5 overflow-hidden rounded border border-border bg-background-primary shadow-md">
           <div className="flex items-center gap-2 border-b border-border px-3 py-2">
-            <Search className="w-4 h-4 text-text-muted shrink-0" strokeWidth={1.5} aria-hidden="true" />
+            <Search className="h-4 w-4 shrink-0 text-text-muted" strokeWidth={1.5} aria-hidden="true" />
             <input
               ref={inputRef}
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Oyuncu veya kulüp ara..."
-              className="flex-1 bg-transparent text-xs sm:text-sm text-text-primary placeholder:text-text-muted outline-none"
+              className="flex-1 bg-transparent text-xs text-text-primary placeholder:text-text-muted outline-none sm:text-sm"
             />
             {query && (
               <button
@@ -269,14 +265,14 @@ function PlayerCompareCard({
                   setQuery('');
                   inputRef.current?.focus();
                 }}
-                className="p-0.5 text-text-muted hover:text-text-primary cursor-pointer"
+                className="cursor-pointer p-0.5 text-text-muted hover:text-text-primary"
                 aria-label="Aramayı temizle"
               >
-                <X className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+                <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
               </button>
             )}
           </div>
-          <ul className="max-h-72 overflow-y-auto p-1.5 space-y-0.5">
+          <ul className="max-h-64 space-y-0.5 overflow-y-auto p-1.5">
             {candidates.length === 0 ? (
               <li className="py-6 text-center text-xs text-text-secondary">Eşleşen oyuncu yok.</li>
             ) : (
@@ -285,9 +281,10 @@ function PlayerCompareCard({
                 const cTeamId = cAvg?.teams?.length ? cAvg.teams[cAvg.teams.length - 1] : candidate.teamId;
                 const cTeam = cTeamId ? getTeam(cTeamId, candidate.teamName || '') : null;
                 const cPos = POSITION_LABELS[candidate.position] || candidate.position;
+                const cIsGk = isGoalkeeper(candidate);
                 const subParts = [
                   cPos,
-                  cAvg ? `${cAvg.goals}G ${cAvg.assists}A` : null,
+                  cAvg ? (cIsGk ? `${cAvg.clean_sheets ?? 0} CS` : `${cAvg.goals}G ${cAvg.assists}A`) : null,
                   cAvg?.avg_rating != null ? `${cAvg.avg_rating.toFixed(1)} puan` : null,
                 ].filter(Boolean);
 
@@ -299,27 +296,22 @@ function PlayerCompareCard({
                         onPick(candidate.id);
                         setOpen(false);
                       }}
-                      className="flex w-full items-center justify-between gap-2.5 rounded-sm px-2.5 py-2 text-left text-sm hover:bg-background-tertiary transition-colors cursor-pointer"
+                      className="flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-sm px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-background-tertiary"
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <PlayerAvatar player={candidate} size="sm" shape="circle" className="w-7 h-7" />
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <PlayerAvatar player={candidate} size="sm" shape="circle" className="h-7 w-7" />
                         <div className="min-w-0">
-                          <p className="font-medium text-text-primary truncate">{candidate.name}</p>
+                          <p className="truncate font-medium text-text-primary">{candidate.name}</p>
                           {subParts.length > 0 && (
-                            <p className="text-xs text-text-secondary tabular-nums truncate">
+                            <p className="truncate text-xs tabular-nums text-text-secondary">
                               {subParts.join(' · ')}
                             </p>
                           )}
                         </div>
                       </div>
                       {cTeam && (
-                        <span className="inline-flex items-center gap-1.5 text-xs text-text-secondary shrink-0">
-                          <img
-                            src={cTeam.badge}
-                            alt=""
-                            className="w-4 h-4 object-contain"
-                            onError={handleTeamBadgeError}
-                          />
+                        <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-text-secondary">
+                          <img src={cTeam.badge} alt="" className="h-4 w-4 object-contain" onError={handleTeamBadgeError} />
                           <span className="hidden sm:inline">{cTeam.short || cTeam.name}</span>
                         </span>
                       )}
@@ -355,19 +347,19 @@ function CompareRow({ metric, s1, s2, lead }) {
   };
 
   return (
-    <div className="grid grid-cols-compare-row items-center gap-2 sm:gap-3 px-3.5 py-2.5 transition-colors hover:bg-background-secondary">
-      <div className="flex items-center justify-end gap-2.5 min-w-0">
+    <div className="grid grid-cols-compare-row items-center gap-2 px-3 py-2 transition-colors hover:bg-background-secondary">
+      <div className="flex min-w-0 items-center justify-end gap-2">
         {showBars && v1 != null && (
-          <div className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-background-tertiary sm:flex sm:justify-end md:w-28 lg:w-36">
+          <div className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-background-tertiary sm:flex sm:justify-end">
             <div
               className={`h-full rounded-full ${lead === 1 ? 'bg-accent-teal' : 'bg-border'}`}
               style={{ width: `${v1 > 0 ? Math.max(6, Math.min(100, Math.round((v1 / max) * 100))) : 0}%` }}
             />
           </div>
         )}
-        <div className="text-right tabular-nums">
-          <span className={`text-sm ${valClass(1, v1)}`}>{v1 == null ? '-' : metric.format(v1)}</span>
-        </div>
+        <span className={`text-right text-sm tabular-nums ${valClass(1, v1)}`}>
+          {v1 == null ? '-' : metric.format(v1)}
+        </span>
       </div>
 
       <div
@@ -380,12 +372,12 @@ function CompareRow({ metric, s1, s2, lead }) {
         </span>
       </div>
 
-      <div className="flex items-center justify-start gap-2.5 min-w-0">
-        <div className="text-left tabular-nums">
-          <span className={`text-sm ${valClass(2, v2)}`}>{v2 == null ? '-' : metric.format(v2)}</span>
-        </div>
+      <div className="flex min-w-0 items-center justify-start gap-2">
+        <span className={`text-left text-sm tabular-nums ${valClass(2, v2)}`}>
+          {v2 == null ? '-' : metric.format(v2)}
+        </span>
         {showBars && v2 != null && (
-          <div className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-background-tertiary sm:flex md:w-28 lg:w-36">
+          <div className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-background-tertiary sm:flex">
             <div
               className={`h-full rounded-full ${lead === 2 ? 'bg-accent-teal' : 'bg-border'}`}
               style={{ width: `${v2 > 0 ? Math.max(6, Math.min(100, Math.round((v2 / max) * 100))) : 0}%` }}
@@ -454,7 +446,7 @@ export default function PlayerCompareTab({
 
     const validIds = new Set(profiles.map((p) => String(p.id)));
     const byComp = pickedIds.competition === competitionKey;
-    let p1 = byComp && pickedIds.p1 && validIds.has(String(pickedIds.p1))
+    const p1 = byComp && pickedIds.p1 && validIds.has(String(pickedIds.p1))
       ? String(pickedIds.p1)
       : (initialP1Id && validIds.has(String(initialP1Id)) ? String(initialP1Id) : String(profiles[0].id));
 
@@ -465,9 +457,13 @@ export default function PlayerCompareTab({
         : null);
 
     if (!p2) {
-      const p1Team = profiles.find((p) => String(p.id) === p1)?.teamId;
-      const diffClub = profiles.find((p) => String(p.id) !== p1 && (!p1Team || p.teamId !== p1Team));
-      const fallback = diffClub || profiles.find((p) => String(p.id) !== p1);
+      const p1Obj = profiles.find((p) => String(p.id) === p1);
+      const p1IsGk = isGoalkeeper(p1Obj);
+      const p1Team = p1Obj?.teamId;
+      const sameRole = p1IsGk
+        ? profiles.find((p) => String(p.id) !== p1 && isGoalkeeper(p) && (!p1Team || p.teamId !== p1Team))
+        : profiles.find((p) => String(p.id) !== p1 && !isGoalkeeper(p) && (!p1Team || p.teamId !== p1Team));
+      const fallback = sameRole || profiles.find((p) => String(p.id) !== p1);
       p2 = fallback ? String(fallback.id) : p1;
     }
 
@@ -494,28 +490,44 @@ export default function PlayerCompareTab({
   const stats1 = resolvedIds.p1 ? (data?.averages?.[resolvedIds.p1]?.[activeSeason] || null) : null;
   const stats2 = resolvedIds.p2 ? (data?.averages?.[resolvedIds.p2]?.[activeSeason] || null) : null;
 
+  const gkMode = Boolean(isGoalkeeper(player1) || isGoalkeeper(player2));
+  const categories = gkMode ? GK_CATEGORIES : OUTFIELD_CATEGORIES;
+  const activeCategory = categories.some((c) => c.id === category) ? category : 'all';
+
+  const applicableMetrics = useMemo(() => {
+    return ALL_METRICS.filter((metric) => {
+      if (gkMode && !metric.gk) return false;
+      if (!gkMode && metric.category === 'goalkeeper' && metric.key !== 'pass_accuracy' && metric.key !== 'clean_sheets') return false;
+      const v1 = stats1?.[metric.key];
+      const v2 = stats2?.[metric.key];
+      if (v1 == null && v2 == null) return false;
+      return true;
+    });
+  }, [gkMode, stats1, stats2]);
+
   const { leads1, leads2 } = useMemo(() => {
     let l1 = 0;
     let l2 = 0;
-    for (const metric of ALL_METRICS) {
+    for (const metric of applicableMetrics) {
       if (!metric.leadCounted) continue;
       const win = pickLeader(metric, stats1?.[metric.key], stats2?.[metric.key]);
       if (win === 1) l1 += 1;
       if (win === 2) l2 += 1;
     }
     return { leads1: l1, leads2: l2 };
-  }, [stats1, stats2]);
+  }, [applicableMetrics, stats1, stats2]);
 
   const visibleMetrics = useMemo(() => {
-    return ALL_METRICS.filter((metric) => {
-      if (category !== 'all' && metric.category !== category) return false;
-      const v1 = stats1?.[metric.key];
-      const v2 = stats2?.[metric.key];
-      if (v1 == null && v2 == null) return false;
-      if (metric.key === 'saves' && (v1 || 0) === 0 && (v2 || 0) === 0) return false;
-      return true;
-    });
-  }, [category, stats1, stats2]);
+    if (activeCategory === 'all') return applicableMetrics;
+    return applicableMetrics.filter((metric) => metric.category === activeCategory);
+  }, [applicableMetrics, activeCategory]);
+
+  const splitIndex = Math.ceil(visibleMetrics.length / 2);
+  const leftMetrics = visibleMetrics.slice(0, splitIndex);
+  const rightMetrics = visibleMetrics.slice(splitIndex);
+
+  const pct1 = useMemo(() => computePlayerPercentiles(player1, data, activeSeason), [player1, data, activeSeason]);
+  const pct2 = useMemo(() => computePlayerPercentiles(player2, data, activeSeason), [player2, data, activeSeason]);
 
   const handleSwap = () => {
     if (!resolvedIds.p1 || !resolvedIds.p2) return;
@@ -525,12 +537,11 @@ export default function PlayerCompareTab({
   if (loading) {
     return (
       <div className="space-y-4" aria-busy="true" aria-label="Oyuncu karşılaştırma yükleniyor">
-        <div className="grid grid-cols-versus items-center gap-3">
-          <Skeleton className="h-32 w-full" />
-          <Skeleton className="h-9 w-20" />
-          <Skeleton className="h-32 w-full" />
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+          <Skeleton className="h-20 w-full" />
+          <Skeleton className="h-20 w-full" />
         </div>
-        <Skeleton className="h-96 w-full" />
+        <Skeleton className="h-80 w-full" />
       </div>
     );
   }
@@ -550,39 +561,11 @@ export default function PlayerCompareTab({
   }
 
   return (
-    <div className="space-y-5 animate-fade-in">
-      {/* Header & Controls */}
-      <PageHeader
-        title="Oyuncu karşılaştırma"
-        subtitle={`${activeCompetition.name} · İstatistik, verimlilik ve sezon liderliği kıyaslaması`}
-        actions={
-          <>
-            <div className="w-40">
-              <Select
-                aria-label="Sezon seçin"
-                value={activeSeason}
-                onChange={(e) => setSelectedSeason?.(e.target.value)}
-                options={seasonsList.map((s) => ({
-                  value: s,
-                  label: s === 'all' ? 'Tüm sezonlar' : formatSeasonLabel(s),
-                }))}
-              />
-            </div>
-            <Button
-              variant="secondary"
-              size="md"
-              leftIcon={<ArrowLeftRight className="w-4 h-4" strokeWidth={1.5} />}
-              onClick={handleSwap}
-              title="Oyuncuların yerini değiştir"
-            >
-              Değiştir
-            </Button>
-          </>
-        }
-      />
+    <div className="space-y-4 animate-fade-in">
+      <h1 className="visually-hidden">Oyuncu karşılaştırma</h1>
 
-      {/* Dual Player Selector Cards */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      {/* Compact Dual Player Selector Row */}
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <PlayerCompareCard
           slot="1. Oyuncu"
           player={player1}
@@ -610,46 +593,151 @@ export default function PlayerCompareTab({
         />
       </div>
 
-      {/* Category Filter + Lead Score Counter */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <Tabs
-          variant="segmented"
-          items={CATEGORIES.map((cat) => ({ id: cat.id, label: cat.label }))}
-          activeKey={category}
-          onChange={setCategory}
-          ariaLabel="İstatistik kategorileri"
-          className="min-w-0"
-        />
+      {/* Category Filter + Controls + Lead Score Counter */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Tabs
+            variant="segmented"
+            items={categories}
+            activeKey={activeCategory}
+            onChange={setCategory}
+            ariaLabel="İstatistik kategorileri"
+            className="min-w-0"
+          />
+          {gkMode && <Badge variant="neutral" size="sm">Kaleci modu</Badge>}
+        </div>
 
-        <div className="inline-flex shrink-0 items-center gap-3 self-start sm:self-auto text-sm tabular-nums" aria-label="Önde olunan metrik sayısı">
-          <span className="font-medium text-text-secondary truncate max-w-28">{player1?.name}</span>
-          <span className="text-base font-semibold text-text-primary">
-            {leads1} - {leads2}
-          </span>
-          <span className="font-medium text-text-secondary truncate max-w-28">{player2?.name}</span>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="inline-flex shrink-0 items-center gap-2 text-sm tabular-nums" aria-label="Önde olunan metrik sayısı">
+            <span className="max-w-24 truncate font-medium text-text-secondary">{player1?.name}</span>
+            <span className="text-base font-semibold text-text-primary">
+              {leads1} - {leads2}
+            </span>
+            <span className="max-w-24 truncate font-medium text-text-secondary">{player2?.name}</span>
+          </div>
+
+          <div className="w-32">
+            <Select
+              aria-label="Sezon seçin"
+              value={activeSeason}
+              onChange={(e) => setSelectedSeason?.(e.target.value)}
+              options={seasonsList.map((s) => ({
+                value: s,
+                label: s === 'all' ? 'Tüm sezonlar' : formatSeasonLabel(s),
+              }))}
+            />
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            leftIcon={<ArrowLeftRight className="h-3.5 w-3.5" strokeWidth={1.5} />}
+            onClick={handleSwap}
+            title="Oyuncuların yerini değiştir"
+          >
+            Yer değiştir
+          </Button>
         </div>
       </div>
 
-      {/* Centered Comparison Table */}
+      {/* 2-Column Compact Comparison Table (fits on one screen on desktop) */}
       <Card padding="none" className="overflow-hidden">
         {visibleMetrics.length === 0 ? (
-          <div className="py-12 text-center text-sm text-text-secondary">
+          <div className="py-10 text-center text-sm text-text-secondary">
             Seçili kategoride veya sezonda her iki oyuncu için ortak istatistik bulunamadı.
           </div>
         ) : (
-          <div className="divide-y divide-border-light">
-            {visibleMetrics.map((metric) => (
-              <CompareRow
-                key={metric.key}
-                metric={metric}
-                s1={stats1}
-                s2={stats2}
-                lead={pickLeader(metric, stats1?.[metric.key], stats2?.[metric.key])}
-              />
-            ))}
+          <div className="grid grid-cols-1 divide-y divide-border-light xl:grid-cols-2 xl:divide-x xl:divide-y-0">
+            <div className="divide-y divide-border-light">
+              {leftMetrics.map((metric) => (
+                <CompareRow
+                  key={metric.key}
+                  metric={metric}
+                  s1={stats1}
+                  s2={stats2}
+                  lead={pickLeader(metric, stats1?.[metric.key], stats2?.[metric.key])}
+                />
+              ))}
+            </div>
+            {rightMetrics.length > 0 && (
+              <div className="divide-y divide-border-light">
+                {rightMetrics.map((metric) => (
+                  <CompareRow
+                    key={metric.key}
+                    metric={metric}
+                    s1={stats1}
+                    s2={stats2}
+                    lead={pickLeader(metric, stats1?.[metric.key], stats2?.[metric.key])}
+                  />
+                ))}
+              </div>
+            )}
           </div>
         )}
       </Card>
+
+      {/* Position-relative Percentile Summary */}
+      {(pct1 || pct2) && (
+        <Card padding="md" className="space-y-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-sm font-semibold text-text-primary">Mevki içi yüzdelik dilim</h2>
+            <span className="text-xs text-text-tertiary">Her oyuncu kendi mevkisindeki lig oyuncuları içinde sıralanır</span>
+          </div>
+          <div className="grid grid-cols-1 gap-6 border-t border-border-light pt-3.5 lg:grid-cols-2">
+            {[
+              { player: player1, pct: pct1 },
+              { player: player2, pct: pct2 },
+            ].map(({ player, pct }, idx) => (
+              <div key={player?.id || idx} className="space-y-2.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="truncate text-xs font-semibold text-text-primary">{player?.name || '—'}</span>
+                  {pct && (
+                    <span className="shrink-0 text-xs tabular-nums text-text-tertiary">
+                      {pct.positionLabel} ({pct.peerCount})
+                    </span>
+                  )}
+                </div>
+                {pct ? (
+                  <div className="space-y-2">
+                    {pct.items.map((item) => (
+                      <div key={item.key} className="space-y-1">
+                        <div className="flex items-baseline justify-between gap-2 text-xs">
+                          <span className="truncate text-text-secondary">{item.label}</span>
+                          <span className="flex shrink-0 items-baseline gap-2 tabular-nums">
+                            <span className="font-medium text-text-primary">{item.display}</span>
+                            <span className={`min-w-8 text-right font-semibold ${
+                              item.percentile >= 75
+                                ? 'text-status-success-text'
+                                : item.percentile < 35
+                                  ? 'text-status-error-text'
+                                  : 'text-text-primary'
+                            }`}>
+                              %{item.percentile}
+                            </span>
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-background-tertiary">
+                          <div
+                            className={`h-full rounded-full ${
+                              item.percentile >= 75
+                                ? 'bg-status-success'
+                                : item.percentile < 35
+                                  ? 'bg-status-error'
+                                  : 'bg-accent-teal'
+                            }`}
+                            style={{ width: `${item.percentile}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-text-tertiary">Bu sezon için yüzdelik hesaplamasına yeterli süre yok.</p>
+                )}
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
     </div>
   );
 }

@@ -120,7 +120,7 @@ def _people_db():
         {"player_id": "pl_2", "player_name": "Someone Else", "team_id": "tm_2", "played": True, "started": True, "minutes_played": 90, "rating": 6.0},
     ]
     for match_id in (1, 2):
-        conn.execute("INSERT INTO external_match_payloads VALUES (?, 'TheStatsAPI', 'player_stats', 'mt', ?, 'now')", (match_id, json.dumps({"data": stats})))
+        conn.execute("INSERT INTO external_match_payloads VALUES (?, 'UEFA', 'player_stats', 'mt', ?, 'now')", (match_id, json.dumps({"data": stats})))
     return conn
 
 

@@ -11,6 +11,7 @@ export function ChartPoint({
   label,
   onActivate,
   onDeactivate,
+  onClick,
   dotClassName = 'bg-accent-teal',
 }) {
   return (
@@ -22,7 +23,10 @@ export function ChartPoint({
       onMouseLeave={onDeactivate}
       onFocus={onActivate}
       onBlur={onDeactivate}
-      onClick={onActivate}
+      onClick={() => {
+        onActivate?.();
+        onClick?.();
+      }}
       className="absolute flex h-8 w-8 -translate-x-1/2 translate-y-1/2 cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
       style={{ left: `${xPct}%`, bottom: `${yPct}%` }}
     >

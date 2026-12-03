@@ -92,18 +92,32 @@ def current_data_version() -> int:
     return max((p.stat().st_mtime_ns for p in _RELOAD_WATCHED if p.exists()), default=0)
 
 
+def _format_pl_photo_url(opta_code: Optional[str]) -> Optional[str]:
+    """Build the current Premier League CDN photo URL from an Opta code like 'p223340'."""
+    if not opta_code:
+        return None
+    numeric = str(opta_code).strip().lstrip("pP")
+    if not numeric.isdigit():
+        return None
+    return f"https://resources.premierleague.com/premierleague25/photos/players/110x140/{numeric}.png"
+
+
 def resolve_player_photo(pid: Any, reg_p: Optional[Dict[str, Any]] = None) -> Optional[str]:
-    """Return verified Premier League CDN photo URL or None if not found in registry."""
+    """Return current Premier League CDN photo URL or None if not found in registry."""
     if not pid:
         return None
     try:
         if reg_p is None:
             reg_p = player_registry_map.get(int(pid), {})
-        if reg_p.get("photo_url"):
-            return reg_p["photo_url"]
         opta_c = reg_p.get("opta_code")
         if opta_c:
-            return f"https://resources.premierleague.com/premierleague/photos/players/250x250/{opta_c}.png"
+            return _format_pl_photo_url(opta_c)
+        raw_url = reg_p.get("photo_url")
+        if raw_url:
+            m = re.search(r"/p?(\d+)\.png$", str(raw_url))
+            if m and "resources.premierleague.com" in str(raw_url):
+                return _format_pl_photo_url(m.group(1))
+            return raw_url
     except Exception:
         pass
     return None
@@ -216,6 +230,10 @@ def reload_runtime_datasets() -> None:
     if players_reg_file.exists():
         with players_reg_file.open("r", encoding="utf-8") as stream:
             all_players = json.load(stream)
+        for p in all_players:
+            fresh = resolve_player_photo(p.get("id"), p)
+            if fresh:
+                p["photo_url"] = fresh
     else:
         all_players = []
     player_registry_map = {int(p["id"]): p for p in all_players if "id" in p}

@@ -142,9 +142,17 @@ def _snapshot_league(horizon_days: int, target: Targets) -> int:
     return len(new_rows)
 
 
-def snapshot(horizon_days: int = 14, competition: str = DEFAULT_COMPETITION) -> int:
+def snapshot(
+    horizon_days: int = 14,
+    competition: str = DEFAULT_COMPETITION,
+    horizon_hours: float | None = None,
+    only_confirmed_lineups: bool = False,
+) -> int:
     """Append current production probabilities for upcoming fixtures."""
-    if horizon_days < 1:
+    if horizon_hours is not None:
+        if horizon_hours <= 0:
+            raise ValueError("horizon-hours must be positive")
+    elif horizon_days < 1:
         raise ValueError("horizon-days must be positive")
     if competition != DEFAULT_COMPETITION:
         return _snapshot_league(horizon_days, targets(competition))
@@ -166,18 +174,19 @@ def snapshot(horizon_days: int = 14, competition: str = DEFAULT_COMPETITION) -> 
         raise KeyError(f"Feature dataset lacks required forecast columns: {sorted(missing)}")
 
     now = datetime.now(timezone.utc)
-    horizon = now + timedelta(days=horizon_days)
+    horizon = now + (timedelta(hours=horizon_hours) if horizon_hours is not None else timedelta(days=horizon_days))
     artifact_hash = _artifact_fingerprint(MODEL_PATH)
     goals_artifact_hash = (
         _artifact_fingerprint(GOALS_MODEL_PATH) if GOALS_MODEL_PATH.exists() else None
     )
-    existing = _read_forecast_log()
+    existing = _read_forecast_log(FORECAST_LOG)
     already_saved_today = {
         (
             str(row.get("match_id")),
             row.get("artifact_sha256"),
             row.get("goal_artifact_sha256"),
             str(row.get("prediction_made_at_utc", ""))[:10],
+            bool(row.get("lineup_confirmed", False)),
         )
         for row in existing
     }
@@ -195,17 +204,27 @@ def snapshot(horizon_days: int = 14, competition: str = DEFAULT_COMPETITION) -> 
     new_rows: List[Dict[str, Any]] = []
     for _, fixture in upcoming.iterrows():
         match_id = int(fixture["match_id"])
-        daily_key = (
-            str(match_id), artifact_hash, goals_artifact_hash, now.date().isoformat()
+        # Skip early if a confirmed-lineup forecast is already logged for this artifact today.
+        confirmed_key = (
+            str(match_id), artifact_hash, goals_artifact_hash, now.date().isoformat(), True
         )
-        if daily_key in already_saved_today:
+        if confirmed_key in already_saved_today:
             continue
         try:
             result = predict_match(
                 home_id=int(fixture["home_id"]),
                 away_id=int(fixture["away_id"]),
                 season=str(fixture["season"]),
+                match_id=match_id,
             )
+            lineup_confirmed = bool((result.get("lineup_analysis") or {}).get("is_official", False))
+            if only_confirmed_lineups and not lineup_confirmed:
+                continue
+            daily_key = (
+                str(match_id), artifact_hash, goals_artifact_hash, now.date().isoformat(), lineup_confirmed
+            )
+            if daily_key in already_saved_today:
+                continue
             outcome = result["outcome"]
             probabilities = np.asarray([
                 float(outcome["home_win_pct"]),
@@ -260,6 +279,7 @@ def snapshot(horizon_days: int = 14, competition: str = DEFAULT_COMPETITION) -> 
                 "artifact_sha256": artifact_hash,
                 "class_order": ["home", "draw", "away"],
                 "probabilities": [round(float(value), 6) for value in probabilities],
+                "lineup_confirmed": lineup_confirmed,
             }
             if goals_artifact_hash:
                 row["goal_artifact_sha256"] = goals_artifact_hash
@@ -275,9 +295,11 @@ def snapshot(horizon_days: int = 14, competition: str = DEFAULT_COMPETITION) -> 
         with FORECAST_LOG.open("a", encoding="utf-8") as stream:
             for row in new_rows:
                 stream.write(json.dumps(row, ensure_ascii=False) + "\n")
+    window_label = f"{horizon_hours:g} hours" if horizon_hours is not None else f"{horizon_days} days"
+    confirmed_count = sum(1 for r in new_rows if r.get("lineup_confirmed"))
     print(
-        f"Saved {len(new_rows)} pre-kickoff forecasts within {horizon_days} days; "
-        f"log: {FORECAST_LOG}; artifact: {artifact_hash[:12]}"
+        f"Saved {len(new_rows)} pre-kickoff forecasts ({confirmed_count} with confirmed XI) "
+        f"within {window_label}; log: {FORECAST_LOG}; artifact: {artifact_hash[:12]}"
     )
     return len(new_rows)
 
@@ -491,6 +513,17 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     snapshot_parser = commands.add_parser("snapshot", help="save upcoming API forecasts before kickoff")
     snapshot_parser.add_argument("--horizon-days", type=int, default=14)
+    snapshot_parser.add_argument(
+        "--horizon-hours",
+        type=float,
+        default=None,
+        help="lookahead window in hours (overrides --horizon-days; ideal for 30-90m pre-kickoff runs)",
+    )
+    snapshot_parser.add_argument(
+        "--only-confirmed-lineups",
+        action="store_true",
+        help="only save forecasts when both official starting XIs are confirmed",
+    )
     score_parser = commands.add_parser("score", help="score saved forecasts for matches with completed results")
     for sub in (snapshot_parser, score_parser):
         sub.add_argument("--competition", default=DEFAULT_COMPETITION, help="competition key from config/competitions.yaml (default: premier_league)")
@@ -498,7 +531,12 @@ def main() -> None:
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     if args.command == "snapshot":
-        snapshot(args.horizon_days, args.competition)
+        snapshot(
+            args.horizon_days,
+            args.competition,
+            horizon_hours=args.horizon_hours,
+            only_confirmed_lineups=args.only_confirmed_lineups,
+        )
     else:
         score(args.competition)
 

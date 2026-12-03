@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
+import { ArrowUpRight, X } from 'lucide-react';
 import { handleTeamBadgeError } from '../../utils/imageFallbacks';
 import PlayerAvatar from '../PlayerAvatar';
 import { BallIcon, RedCardIcon, YellowCardIcon } from './eventIcons';
@@ -29,7 +29,7 @@ function StatGroup({ title, rows, wide = false }) {
   );
 }
 
-export default function PlayerMatchPanel({ selectedPlayer, onClose, isCompleted, formatPosition }) {
+export default function PlayerMatchPanel({ selectedPlayer, onClose, onSelectPlayer, isCompleted, formatPosition }) {
   const panelRef = useRef(null);
   const [coords, setCoords] = useState(null);
 
@@ -219,6 +219,22 @@ export default function PlayerMatchPanel({ selectedPlayer, onClose, isCompleted,
             </>
           )}
         </div>
+
+        {onSelectPlayer && p?.id != null && (
+          <div className="shrink-0 border-t border-border-light px-3 py-2">
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onSelectPlayer(p.id);
+              }}
+              className="inline-flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded text-sm font-medium text-text-link transition-colors hover:bg-background-tertiary hover:text-text-linkHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+            >
+              <span>Oyuncu profilini aç</span>
+              <ArrowUpRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+            </button>
+          </div>
+        )}
       </aside>
     </>,
     document.body

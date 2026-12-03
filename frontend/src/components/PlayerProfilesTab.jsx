@@ -2,19 +2,19 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { UserSearch } from 'lucide-react';
 import { useCompetition } from '../context/competitionState';
 import { getTeam } from '../data/teams';
-import { getPlayerProfile, getPlayersCompareData, searchPlayers } from '../services/playerService';
+import { getPlayerProfile, getPlayersCompareData } from '../services/playerService';
 import { kickoffSortKey } from '../utils/dateFormatters';
+import { pushRecentHistory } from '../utils/recentHistory';
 import { updateUrlRoute } from '../utils/router';
 import PlayerMarketValueHistoryModal from './PlayerMarketValueHistoryModal';
 import EmptyState from './common/EmptyState';
 import InlineError from './common/InlineError';
-import { PageHeader } from './common/PageHeader';
 import Skeleton from './common/Skeleton';
 import PlayerDiscoveryGrid from './player-profile/PlayerDiscoveryGrid';
 import PlayerFormTrend from './player-profile/PlayerFormTrend';
-import PlayerMatchHistory from './player-profile/PlayerMatchHistory';
+import PlayerMatchHistory, { PlayerMatchPerformanceModal } from './player-profile/PlayerMatchHistory';
+import PlayerPercentileCard from './player-profile/PlayerPercentileCard';
 import PlayerProfileHeader from './player-profile/PlayerProfileHeader';
-import PlayerSearchPanel from './player-profile/PlayerSearchPanel';
 
 function getPositionMeta(position) {
   const neutralClass = 'bg-background-tertiary text-text-primary border-border';
@@ -45,14 +45,13 @@ export default function PlayerProfilesTab({
   selectedSeason,
   setSelectedSeason,
   onSelectMatch,
+  onSelectTeam,
   initialPlayerId = null,
   onSelectPlayer,
   onBackToDiscovery,
   onComparePlayer,
 }) {
-  const { activeCompetition, competitionKey } = useCompetition();
-  const [searchByComp, setSearchByComp] = useState({ competition: competitionKey, value: '' });
-  const [searchResult, setSearchResult] = useState({ key: '', players: [] });
+  const { competitionKey } = useCompetition();
   const [compareState, setCompareState] = useState({ competition: '', data: null, error: false, seq: 0 });
   const [playerOverride, setPlayerOverride] = useState({
     competition: competitionKey,
@@ -60,12 +59,9 @@ export default function PlayerProfilesTab({
   });
   const [profileResult, setProfileResult] = useState({ key: '', data: null, error: false, seq: 0 });
   const [seasonOverride, setSeasonOverride] = useState({ prop: selectedSeason, value: selectedSeason });
-  const [gwFilter, setGwFilter] = useState({ scope: '', value: 'all' });
   const [compFilter, setCompFilter] = useState({ scope: '', value: 'all' });
   const [showMarketValueModal, setShowMarketValueModal] = useState(false);
-
-  const searchTerm = searchByComp.competition === competitionKey ? searchByComp.value : '';
-  const setSearchTerm = (value) => setSearchByComp({ competition: competitionKey, value });
+  const [perfModalState, setPerfModalState] = useState({ scope: '', match: null });
 
   const playerSeason = seasonOverride.prop === selectedSeason
     ? (seasonOverride.value || '2026_27')
@@ -110,28 +106,6 @@ export default function PlayerProfilesTab({
     };
   }, [competitionKey, compareKey]);
 
-  const trimmedSearch = searchTerm.trim();
-  const searchKey = `${trimmedSearch}:${playerSeason}:${competitionKey}`;
-  const playerList = trimmedSearch && searchResult.key === searchKey ? searchResult.players : [];
-
-  useEffect(() => {
-    if (!trimmedSearch) return undefined;
-    let cancelled = false;
-    searchPlayers({
-      search: trimmedSearch,
-      season: playerSeason && playerSeason !== 'all' ? playerSeason : undefined,
-      competition: competitionKey,
-      limit: 15,
-    })
-      .then((data) => {
-        if (!cancelled) setSearchResult({ key: searchKey, players: data.players || [] });
-      })
-      .catch((error) => console.error('Error searching players:', error));
-    return () => {
-      cancelled = true;
-    };
-  }, [trimmedSearch, playerSeason, competitionKey, searchKey]);
-
   const profileKey = `${selectedPlayerId}:${playerSeason}:${competitionKey}:${profileResult.seq}`;
   const loadingProfile = Boolean(selectedPlayerId && profileResult.key !== profileKey);
   const profileError = Boolean(selectedPlayerId && profileResult.key === profileKey && profileResult.error);
@@ -159,6 +133,16 @@ export default function PlayerProfilesTab({
 
   const player = playerProfile?.player;
   const stats = playerProfile?.season_stats || {};
+
+  useEffect(() => {
+    if (!player?.id || !player?.name) return;
+    pushRecentHistory({
+      type: 'player',
+      id: player.id,
+      label: player.name,
+      subtitle: player.teamName || 'Oyuncu',
+    });
+  }, [player?.id, player?.name, player?.teamName]);
   const leagueMatches = useMemo(
     () => (playerProfile?.matches || []).filter((match) => Number(match.minutes_played) > 0),
     [playerProfile?.matches],
@@ -179,34 +163,17 @@ export default function PlayerProfilesTab({
   const teamName = lastPlayedMatch?.team_name ?? player?.teamName;
   const team = teamId ? getTeam(teamId, teamName) : (player ? getTeam(player.teamId, player.teamName) : null);
 
-  const playedGameweeks = useMemo(() => {
-    const weeks = new Set();
-    leagueMatches.forEach((match) => {
-      const week = Math.round(Number(match.gameweek));
-      if (!Number.isNaN(week) && week > 0) weeks.add(week);
-    });
-    return [...weeks].sort((a, b) => a - b);
-  }, [leagueMatches]);
-
   const filterScope = `${selectedPlayerId}:${playerSeason}`;
-  const selectedMatchGameweek = gwFilter.scope === filterScope ? gwFilter.value : 'all';
-  const setSelectedMatchGameweek = (value) => setGwFilter({ scope: filterScope, value });
   const selectedCompetition = compFilter.scope === filterScope ? compFilter.value : 'all';
   const setSelectedCompetition = (value) => setCompFilter({ scope: filterScope, value });
+  const selectedPerfMatch = perfModalState.scope === filterScope ? perfModalState.match : null;
+  const openPerfModal = (match) => setPerfModalState({ scope: filterScope, match });
+  const closePerfModal = () => setPerfModalState({ scope: filterScope, match: null });
 
   const filteredMatches = useMemo(() => {
-    let list = playedMatches;
-    if (selectedCompetition !== 'all') {
-      list = list.filter((match) => (match.competition?.key || competitionKey) === selectedCompetition);
-    }
-    if (selectedMatchGameweek !== 'all') {
-      list = list.filter(
-        (match) => (match.competition?.key || competitionKey) === competitionKey
-          && Math.round(Number(match.gameweek)) === Number(selectedMatchGameweek),
-      );
-    }
-    return list;
-  }, [playedMatches, selectedMatchGameweek, selectedCompetition, competitionKey]);
+    if (selectedCompetition === 'all') return playedMatches;
+    return playedMatches.filter((match) => (match.competition?.key || competitionKey) === selectedCompetition);
+  }, [playedMatches, selectedCompetition, competitionKey]);
 
   const handleSeasonChange = (season) => {
     setSeasonOverride({ prop: selectedSeason, value: season });
@@ -221,21 +188,7 @@ export default function PlayerProfilesTab({
 
   return (
     <div className="space-y-6 pb-12">
-      {!selectedPlayerId && (
-        <PageHeader
-          title="Oyuncu profilleri"
-          subtitle={`${activeCompetition?.name || 'Turnuva'} oyuncularını arayın, sezon liderlerini ve form trendlerini inceleyin.`}
-        />
-      )}
-      <PlayerSearchPanel
-        searchTerm={searchTerm}
-        onSearchChange={setSearchTerm}
-        players={playerList}
-        directoryPlayers={compareData?.profiles || []}
-        selectedPlayerId={selectedPlayerId}
-        onSelectPlayer={selectPlayer}
-        onBackToDiscovery={() => selectPlayer(null)}
-      />
+      {!selectedPlayerId && <h1 className="visually-hidden">Oyuncu profilleri</h1>}
 
       {!selectedPlayerId ? (
         <PlayerDiscoveryGrid
@@ -274,16 +227,18 @@ export default function PlayerProfilesTab({
             onSeasonChange={handleSeasonChange}
             onOpenMarketValue={() => setShowMarketValueModal(true)}
             onCompare={onComparePlayer}
+            onBack={() => selectPlayer(null)}
+            onSelectTeam={onSelectTeam}
           />
 
-          <PlayerFormTrend matches={playedMatches} />
+          <PlayerFormTrend matches={playedMatches} position={player.position} onSelectMatch={openPerfModal} />
+
+          <PlayerPercentileCard player={player} compareData={compareData} season={playerSeason} />
 
           <PlayerMatchHistory
+            player={player}
             matches={filteredMatches}
             playedMatchCount={playedMatches.length}
-            weeks={playedGameweeks}
-            selectedWeek={selectedMatchGameweek}
-            onWeekChange={setSelectedMatchGameweek}
             hasEuropean={europeanMatches.length > 0}
             europeanStats={playerProfile?.european?.stats}
             selectedCompetition={selectedCompetition}
@@ -291,8 +246,19 @@ export default function PlayerProfilesTab({
             loading={false}
             season={playerSeason}
             onSelectMatch={handleSelectMatch}
+            onOpenMatchPerformance={openPerfModal}
           />
         </>
+      )}
+
+      {player && (
+        <PlayerMatchPerformanceModal
+          match={selectedPerfMatch}
+          player={player}
+          competitionKey={competitionKey}
+          onClose={closePerfModal}
+          onGoToMatch={handleSelectMatch}
+        />
       )}
 
       {showMarketValueModal && player && (

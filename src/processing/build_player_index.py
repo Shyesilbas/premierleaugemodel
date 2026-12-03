@@ -131,7 +131,7 @@ def _extract_details_for_matches(
                         "teamName": tname,
                         "country": p_entry.get("nationalTeam", {}).get("country", ""),
                         "opta_code": opta,
-                        "photo_url": f"https://resources.premierleague.com/premierleague/photos/players/250x250/{opta}.png" if opta else None,
+                        "photo_url": f"https://resources.premierleague.com/premierleague25/photos/players/110x140/{str(opta).lstrip('pP')}.png" if opta else None,
                         "total_goals": 0,
                         "total_assists": 0,
                         "total_appearances": 0,
@@ -140,7 +140,7 @@ def _extract_details_for_matches(
                 else:
                     if not players[pid_val].get("opta_code") and opta:
                         players[pid_val]["opta_code"] = opta
-                        players[pid_val]["photo_url"] = f"https://resources.premierleague.com/premierleague/photos/players/250x250/{opta}.png"
+                        players[pid_val]["photo_url"] = f"https://resources.premierleague.com/premierleague25/photos/players/110x140/{str(opta).lstrip('pP')}.png"
                     if not players[pid_val].get("shirt") and shirt_val:
                         players[pid_val]["shirt"] = shirt_val
                 return pid_val

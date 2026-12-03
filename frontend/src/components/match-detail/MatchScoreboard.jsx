@@ -1,4 +1,5 @@
 import { ArrowLeft, RotateCw } from 'lucide-react';
+import { formatShortDay, parseKickoff } from '../../utils/dateFormatters';
 import { handleTeamBadgeError } from '../../utils/imageFallbacks';
 import TeamForm from '../TeamForm';
 import { RedCardIcon } from './eventIcons';
@@ -18,22 +19,55 @@ function RedCardBadge({ count, teamName }) {
   );
 }
 
-function TeamBlock({ team, manager, form, redCards, side }) {
+function TeamBlock({ team, teamId, manager, form, redCards, side, onSelectTeam }) {
   const isAway = side === 'away';
+  const canNavigate = Boolean(onSelectTeam && teamId != null);
+
   return (
     <div className={`flex flex-1 min-w-0 items-center gap-3 ${isAway ? 'flex-row-reverse text-right' : ''}`}>
-      <img
-        src={team.badge}
-        alt=""
-        className="w-10 h-10 object-contain shrink-0"
-        onError={handleTeamBadgeError}
-      />
+      {canNavigate ? (
+        <button
+          type="button"
+          onClick={() => onSelectTeam(teamId)}
+          className="shrink-0 cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+          aria-label={`${team.name} takım profilini aç`}
+          title={`${team.name} takım profilini aç`}
+        >
+          <img
+            src={team.badge}
+            alt=""
+            className="w-10 h-10 object-contain"
+            onError={handleTeamBadgeError}
+          />
+        </button>
+      ) : (
+        <img
+          src={team.badge}
+          alt=""
+          className="w-10 h-10 object-contain shrink-0"
+          onError={handleTeamBadgeError}
+        />
+      )}
       <div className="min-w-0">
         <div className={`flex items-center gap-2 ${isAway ? 'justify-end' : ''}`}>
-          <h2 className="text-lg font-semibold text-text-primary leading-tight truncate">
-            <span className="sm:hidden">{team.short || team.name}</span>
-            <span className="hidden sm:inline">{team.name}</span>
-          </h2>
+          {canNavigate ? (
+            <button
+              type="button"
+              onClick={() => onSelectTeam(teamId)}
+              className="min-w-0 cursor-pointer rounded text-left transition-colors hover:text-accent-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+              title={`${team.name} takım profilini aç`}
+            >
+              <h2 className="text-lg font-semibold leading-tight truncate text-current">
+                <span className="sm:hidden">{team.short || team.name}</span>
+                <span className="hidden sm:inline">{team.name}</span>
+              </h2>
+            </button>
+          ) : (
+            <h2 className="text-lg font-semibold text-text-primary leading-tight truncate">
+              <span className="sm:hidden">{team.short || team.name}</span>
+              <span className="hidden sm:inline">{team.name}</span>
+            </h2>
+          )}
           <RedCardBadge count={redCards} teamName={team.name} />
         </div>
         {manager && <p className="hidden truncate text-sm text-text-tertiary sm:block">{manager}</p>}
@@ -47,13 +81,16 @@ function TeamBlock({ team, manager, form, redCards, side }) {
   );
 }
 
-export default function MatchScoreboard({ match, homeTeam, awayTeam, homeManager, awayManager, isCompleted, loading, meta, homeRedCards, awayRedCards, homeGoals, awayGoals, recentForm, onBack, onRefresh }) {
+export default function MatchScoreboard({ match, homeTeam, awayTeam, homeManager, awayManager, isCompleted, loading, meta, homeRedCards, awayRedCards, homeGoals, awayGoals, recentForm, onBack, backLabel = 'Fikstür', onRefresh, onSelectTeam }) {
   const homeXg = match.home_xg ?? meta.home_xg;
   const awayXg = match.away_xg ?? meta.away_xg;
   const hasXg = homeXg != null || awayXg != null;
   const halfTime = meta.halfTimeScore;
   const hasHalfTime = isCompleted && halfTime?.homeScore != null && halfTime?.awayScore != null;
   const hasGoals = isCompleted && (homeGoals.length > 0 || awayGoals.length > 0);
+  const kickoffRaw = match.kickoff_label || meta.kickoff_label || match.time_label || '';
+  const { time: kickoffTime } = parseKickoff(kickoffRaw);
+  const kickoffDay = formatShortDay(kickoffRaw);
 
   const contextItems = [
     match.gameweek ? `${match.gameweek}. Hafta` : null,
@@ -73,7 +110,7 @@ export default function MatchScoreboard({ match, homeTeam, awayTeam, homeManager
           className="-ml-2 inline-flex h-9 cursor-pointer items-center gap-2 rounded px-2 text-sm font-medium text-text-secondary transition-colors hover:bg-background-tertiary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
         >
           <ArrowLeft className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
-          <span>Fikstür</span>
+          <span>{backLabel}</span>
         </button>
 
         <div className="flex items-center gap-3">
@@ -98,10 +135,12 @@ export default function MatchScoreboard({ match, homeTeam, awayTeam, homeManager
         <div className="flex items-center justify-between gap-3">
           <TeamBlock
             team={homeTeam}
+            teamId={match?.home_id}
             manager={homeManager}
             form={recentForm[String(match?.home_id)] || []}
             redCards={homeRedCards}
             side="home"
+            onSelectTeam={onSelectTeam}
           />
 
           <div className="flex flex-col items-center shrink-0 text-center min-w-20">
@@ -109,6 +148,11 @@ export default function MatchScoreboard({ match, homeTeam, awayTeam, homeManager
               <span className="text-3xl font-semibold tabular-nums text-text-primary leading-none">
                 {match.home_score} - {match.away_score}
               </span>
+            ) : kickoffTime ? (
+              <>
+                <span className="text-2xl font-semibold tabular-nums leading-none text-text-primary">{kickoffTime}</span>
+                {kickoffDay && <span className="mt-1 text-xs tabular-nums text-text-tertiary">{kickoffDay}</span>}
+              </>
             ) : (
               <span className="text-xl font-medium leading-none text-text-tertiary">vs</span>
             )}
@@ -126,10 +170,12 @@ export default function MatchScoreboard({ match, homeTeam, awayTeam, homeManager
 
           <TeamBlock
             team={awayTeam}
+            teamId={match?.away_id}
             manager={awayManager}
             form={recentForm[String(match?.away_id)] || []}
             redCards={awayRedCards}
             side="away"
+            onSelectTeam={onSelectTeam}
           />
         </div>
 

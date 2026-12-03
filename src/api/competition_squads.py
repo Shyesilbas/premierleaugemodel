@@ -1,4 +1,11 @@
-"""Squad, market value and player season totals for UEFA clubs, read from stored TheStatsAPI payloads."""
+"""Squad, player season totals and managers for clubs of a competition without PulseLive data.
+
+UEFA cups read the per-match payloads stored by ``sync_uefa_match_stats`` (provider ``UEFA``): the squad of a club is
+everyone named in its matchday squads that season, with the shirt, photo and age of the latest one, and the manager is
+the coach of its latest lineup. UEFA team ids are the local team ids. A national league keeps reading the TheStatsAPI
+files stored earlier (squads and managers as competition payloads, team ids matched by club name). UEFA publishes no
+market values or player ratings, so those stay empty for the cups.
+"""
 
 from __future__ import annotations
 
@@ -6,16 +13,73 @@ import json
 import sqlite3
 from typing import Any, Dict, List, Optional, Tuple
 
-from src.ingest.sync_thestatsapi_competition import club_similarity
+from src.analytics.player_ratings import score_external_player_entry
+from src.ingest.club_names import club_similarity
 
-PROVIDER = "TheStatsAPI"
+UEFA_PROVIDER = "UEFA"
+LEGACY_PROVIDER = "TheStatsAPI"
 MATCH_THRESHOLD = 0.95
 
 
+def _is_uefa(comp_id: int) -> bool:
+    from src.competitions.registry import get_competition
+    return get_competition(comp_id).provider == "uefa"
+
+
+def provider_for(comp_id: int) -> str:
+    """Provider name of the stored per-match payloads of a competition."""
+    return UEFA_PROVIDER if _is_uefa(comp_id) else LEGACY_PROVIDER
+
+
+def _uefa_player_payloads(conn: sqlite3.Connection, comp_id: int, season: str) -> List[Tuple[sqlite3.Row, Dict[str, Any]]]:
+    rows = conn.execute(
+        "SELECT m.match_id, m.home_id, m.home_name, m.away_id, m.away_name, p.payload FROM external_match_payloads p "
+        "JOIN matches m ON m.match_id = p.match_id WHERE m.competition_id = ? AND m.season = ? AND p.provider = ? "
+        "AND p.kind = 'player_stats' ORDER BY m.match_date, m.match_id",
+        (comp_id, season, UEFA_PROVIDER),
+    ).fetchall()
+    return [(r, json.loads(r["payload"])) for r in rows]
+
+
+def _uefa_squads(conn: sqlite3.Connection, comp_id: int, season: str) -> List[Dict[str, Any]]:
+    """One squad payload per club, in the stored squad layout, from everyone named in its matchday squads."""
+    names: Dict[str, str] = {}
+    players: Dict[str, Dict[str, Dict[str, Any]]] = {}
+    for row, payload in _uefa_player_payloads(conn, comp_id, season):
+        names[str(row["home_id"])], names[str(row["away_id"])] = row["home_name"], row["away_name"]
+        for e in payload.get("data") or []:
+            team_id = str(e.get("team_id") or "")
+            if not team_id or not e.get("player_id"):
+                continue
+            players.setdefault(team_id, {})[e["player_id"]] = {  # later matches overwrite: the latest shirt, age and photo win
+                "id": e["player_id"], "name": e.get("player_name"), "position": e.get("position") or "M",
+                "age": e.get("age"), "nationality": e.get("country"), "market_value": None,
+                "current_team": {"jersey_number": e.get("shirt")}, "photo_url": e.get("photo_url"),
+            }
+    return [{"team": {"id": tid, "name": names.get(tid, "")}, "data": list(squad.values())} for tid, squad in players.items()]
+
+
+def _uefa_managers(conn: sqlite3.Connection, comp_id: int, season: str) -> Dict[str, Any]:
+    names: Dict[str, str] = {}
+    managers: Dict[str, Dict[str, str]] = {}
+    for row, payload in _uefa_player_payloads(conn, comp_id, season):
+        names[str(row["home_id"])], names[str(row["away_id"])] = row["home_name"], row["away_name"]
+        for team_id, coach in (payload.get("coaches") or {}).items():
+            managers[team_id] = {"name": coach, "team": names.get(team_id, "")}
+    return {"managers": managers}
+
+
 def _competition_payloads(conn: sqlite3.Connection, comp_id: int, season: str, kind: str) -> List[Dict[str, Any]]:
+    if _is_uefa(comp_id):
+        if kind == "squad":
+            return _uefa_squads(conn, comp_id, season)
+        if kind == "managers":
+            managers = _uefa_managers(conn, comp_id, season)
+            return [managers] if managers["managers"] else []
+        return []
     rows = conn.execute(
         "SELECT payload FROM external_competition_payloads WHERE competition_id = ? AND season = ? AND provider = ? AND kind = ?",
-        (comp_id, season, PROVIDER, kind),
+        (comp_id, season, LEGACY_PROVIDER, kind),
     ).fetchall()
     return [json.loads(r["payload"]) for r in rows]
 
@@ -29,14 +93,44 @@ def find_club_payload(conn: sqlite3.Connection, comp_id: int, season: str, kind:
     return best if best_score >= MATCH_THRESHOLD else None
 
 
+def _uefa_photo_fallback(comp_id: int, season: str, player_id: Any) -> Optional[str]:
+    """Synthesize a UEFA CDN portrait URL when a numeric UEFA player id is present."""
+    pid = str(player_id or "").strip()
+    if not pid.isdigit() or not _is_uefa(comp_id):
+        return None
+    comp_code = 1 if comp_id == 2 else 14
+    parts = str(season or "").split("_")
+    year = f"20{parts[1]}" if len(parts) == 2 and parts[1].isdigit() else "2027"
+    return f"https://img.uefa.com/imgml/TP/players/{comp_code}/{year}/324x324/{pid}.jpg"
+
+
+def _newest_photo(current: Optional[str], candidate: Optional[str]) -> Optional[str]:
+    """Prefer the photo URL carrying the newest season year (e.g. /2027/ over /2023/)."""
+    if not candidate:
+        return current
+    if not current:
+        return candidate
+    import re
+    m_cur = re.search(r"/(\d{4})/", str(current))
+    m_can = re.search(r"/(\d{4})/", str(candidate))
+    if m_cur and m_can:
+        return candidate if int(m_can.group(1)) >= int(m_cur.group(1)) else current
+    return candidate
+
+
 def _season_totals(conn: sqlite3.Connection, comp_id: int, season: str, provider_team_id: str) -> Dict[str, Dict[str, Any]]:
+    teams = _local_team_ids(conn, comp_id, season)
+    local_team_id, _ = teams.get(provider_team_id, (None, None))
     rows = conn.execute(
-        "SELECT p.payload FROM external_match_payloads p JOIN matches m ON m.match_id = p.match_id "
+        "SELECT m.home_id, m.home_score, m.away_score, p.payload FROM external_match_payloads p JOIN matches m ON m.match_id = p.match_id "
         "WHERE m.competition_id = ? AND m.season = ? AND p.provider = ? AND p.kind = 'player_stats'",
-        (comp_id, season, PROVIDER),
+        (comp_id, season, provider_for(comp_id)),
     ).fetchall()
     totals: Dict[str, Dict[str, Any]] = {}
     for row in rows:
+        is_home = local_team_id is not None and row["home_id"] == local_team_id
+        team_score = row["home_score"] if is_home else row["away_score"]
+        opp_score = row["away_score"] if is_home else row["home_score"]
         for entry in json.loads(row["payload"]).get("data") or []:
             if entry.get("team_id") != provider_team_id or not entry.get("played"):
                 continue
@@ -48,8 +142,9 @@ def _season_totals(conn: sqlite3.Connection, comp_id: int, season: str, provider
             t["assists"] += (entry.get("passing") or {}).get("assists") or 0
             t["yellow"] += (entry.get("general") or {}).get("yellow_cards") or 0
             t["red"] += (entry.get("general") or {}).get("red_cards") or 0
-            if entry.get("rating") is not None:
-                t["ratings"].append(entry["rating"])
+            scored = score_external_player_entry(entry, team_score, opp_score, entry.get("position"))
+            if scored is not None:
+                t["ratings"].append(scored["overall"])
     return totals
 
 
@@ -58,7 +153,7 @@ def _money(eur: float) -> str:
 
 
 def _is_past_season(comp_id: int, season: str) -> bool:
-    """The provider's squad endpoint returns today's registered players, so it only describes the current season."""
+    """A stored TheStatsAPI squad is today's registered players, so it only describes the current season (UEFA squads are per season)."""
     from src.competitions.registry import get_competition
     return season != get_competition(comp_id).default_season
 
@@ -102,7 +197,7 @@ def build_squad_profile(conn: sqlite3.Connection, comp_id: int, season: str, tea
             "red_cards": t.get("red", 0),
             "avg_rating": round(sum(ratings) / len(ratings), 2) if ratings else None,
             "captain": False,
-            "photo_url": None,
+            "photo_url": p.get("photo_url") or _uefa_photo_fallback(comp_id, season, p.get("id")),
         })
     past = _is_past_season(comp_id, season)
     if past:
@@ -117,7 +212,8 @@ def build_squad_profile(conn: sqlite3.Connection, comp_id: int, season: str, tea
                 "country": None, "age": None, "contract_until": None, "market_value_eur": None, "market_value_formatted": None,
                 "appearances": t.get("appearances", 0), "starts": t.get("starts", 0), "minutes": t.get("minutes", 0),
                 "goals": t.get("goals", 0), "assists": t.get("assists", 0), "yellow_cards": t.get("yellow", 0), "red_cards": t.get("red", 0),
-                "avg_rating": round(sum(ratings) / len(ratings), 2) if ratings else None, "captain": False, "photo_url": None,
+                "avg_rating": round(sum(ratings) / len(ratings), 2) if ratings else None, "captain": False,
+                "photo_url": _uefa_photo_fallback(comp_id, season, player_id),
             })
         squad = [p for p in squad if p["appearances"] > 0]
     squad.sort(key=lambda p: -(p["market_value_eur"] or 0))
@@ -137,10 +233,12 @@ def build_squad_profile(conn: sqlite3.Connection, comp_id: int, season: str, tea
 
 
 def _local_team_ids(conn: sqlite3.Connection, comp_id: int, season: str) -> Dict[str, Tuple[int, str]]:
-    """Map provider team ids to the local (UEFA) team id and name by matching club names."""
+    """Map provider team ids to the local team id and name: identity for UEFA, by club name for TheStatsAPI files."""
     local: Dict[int, str] = {}
     for row in conn.execute("SELECT home_id, home_name, away_id, away_name FROM matches WHERE competition_id = ? AND season = ?", (comp_id, season)):
         local[row["home_id"]], local[row["away_id"]] = row["home_name"], row["away_name"]
+    if _is_uefa(comp_id):
+        return {str(team_id): (team_id, name) for team_id, name in local.items()}
     mapping: Dict[str, Tuple[int, str]] = {}
     for payload in _competition_payloads(conn, comp_id, season, "squad"):
         name = payload["team"]["name"]
@@ -162,7 +260,7 @@ def stats_roster(conn: sqlite3.Connection, comp_id: int, season: str) -> Dict[st
     rows = conn.execute(
         "SELECT p.payload FROM external_match_payloads p JOIN matches m ON m.match_id = p.match_id "
         "WHERE m.competition_id = ? AND m.season = ? AND p.provider = ? AND p.kind = 'player_stats'",
-        (comp_id, season, PROVIDER),
+        (comp_id, season, provider_for(comp_id)),
     ).fetchall()
     roster: Dict[str, Dict[str, Any]] = {}
     for row in rows:
@@ -176,7 +274,7 @@ def _appeared_player_ids(conn: sqlite3.Connection, comp_id: int, season: str) ->
     rows = conn.execute(
         "SELECT p.payload FROM external_match_payloads p JOIN matches m ON m.match_id = p.match_id "
         "WHERE m.competition_id = ? AND m.season = ? AND p.provider = ? AND p.kind = 'player_stats'",
-        (comp_id, season, PROVIDER),
+        (comp_id, season, provider_for(comp_id)),
     ).fetchall()
     return {e["player_id"] for r in rows for e in json.loads(r["payload"]).get("data") or [] if e.get("played")}
 
@@ -200,6 +298,7 @@ def list_squad_players(conn: sqlite3.Connection, comp_id: int, season: str, team
                 "id": p["id"], "teamId": local_id, "teamName": local_name, "name": p.get("name"),
                 "position": p.get("position"), "age": p.get("age"), "nationality": p.get("nationality"),
                 "market_value": p.get("market_value"), "market_value_eur": value["market_value_eur"] if value else None,
+                "photo_url": p.get("photo_url"),
             })
     if appeared is not None:
         listed = {p["id"] for p in players}
@@ -235,7 +334,7 @@ def build_player_profile(conn: sqlite3.Connection, comp_id: int, season: str, pl
     rows = conn.execute(
         "SELECT m.*, p.payload FROM external_match_payloads p JOIN matches m ON m.match_id = p.match_id "
         "WHERE m.competition_id = ? AND m.season = ? AND p.provider = ? AND p.kind = 'player_stats' ORDER BY m.match_date, m.match_id",
-        (comp_id, season, PROVIDER),
+        (comp_id, season, provider_for(comp_id)),
     ).fetchall()
     for row in rows:
         entry = next((e for e in json.loads(row["payload"]).get("data") or [] if e["player_id"] == player_id), None)
@@ -243,10 +342,12 @@ def build_player_profile(conn: sqlite3.Connection, comp_id: int, season: str, pl
             continue
         is_home = row["home_id"] == local_id
         shooting, passing = entry.get("shooting") or {}, entry.get("passing") or {}
-        if entry.get("rating") is not None:
-            ratings.append(entry["rating"])
         team_score = row["home_score"] if is_home else row["away_score"]
         opp_score = row["away_score"] if is_home else row["home_score"]
+        scored = score_external_player_entry(entry, team_score, opp_score, entry.get("position") or found.get("position"))
+        rating_val = scored["overall"] if scored is not None else None
+        if rating_val is not None:
+            ratings.append(rating_val)
         matches.append({
             "match_id": row["match_id"], "gameweek": row["gameweek"], "season": row["season"], "kickoff": row["kickoff_label"],
             "is_home": is_home, "team_id": local_id, "team_name": local_name,
@@ -257,7 +358,7 @@ def build_player_profile(conn: sqlite3.Connection, comp_id: int, season: str, pl
             "started": bool(entry.get("started")), "minutes_played": entry.get("minutes_played") or 0,
             "goals": shooting.get("goals") or 0, "assists": passing.get("assists") or 0,
             "expected_goals": shooting.get("expected_goals"), "expected_assists": shooting.get("expected_assists"),
-            "rating": entry.get("rating"),
+            "rating": rating_val,
         })
     return {
         "player": {
@@ -267,6 +368,7 @@ def build_player_profile(conn: sqlite3.Connection, comp_id: int, season: str, pl
             "shirt": (found.get("current_team") or {}).get("jersey_number"),
             "contract_until": found.get("contract_until"), "preferred_foot": found.get("preferred_foot"),
             "height_cm": found.get("height_cm"),
+            "photo_url": found.get("photo_url"),
             "market_value": _market_value(found.get("market_value")),
         },
         "season": season,
@@ -306,6 +408,19 @@ def _finalize_compare_bucket(acc: Dict[str, Any], market_value_eur: Optional[flo
     ratings = acc["ratings"]
     per90 = lambda v: round((v * 90.0) / mins, 2) if mins > 0 else None
     opt_round = lambda v, dp=2: round(v, dp) if v is not None else None
+    goals_conceded = acc.get("goals_conceded")
+    saves = acc.get("saves")
+    save_pct = (
+        round((saves / (saves + goals_conceded)) * 100.0, 1)
+        if saves is not None and goals_conceded is not None and (saves + goals_conceded) > 0
+        else None
+    )
+    tot_passes = acc.get("total_passes") or 0
+    acc_passes = acc.get("accurate_passes") or 0
+    pass_accuracy = round((acc_passes / tot_passes) * 100.0, 1) if tot_passes > 0 else None
+    tot_long = acc.get("total_long_balls") or 0
+    acc_long = acc.get("accurate_long_balls") or 0
+    long_ball_accuracy = round((acc_long / tot_long) * 100.0, 1) if tot_long > 0 else None
     return {
         "appearances": apps,
         "starts": acc["starts"],
@@ -318,6 +433,9 @@ def _finalize_compare_bucket(acc: Dict[str, Any], market_value_eur: Optional[flo
         "assists_per_90": per90(assists),
         "ga_per_90": per90(goals + assists),
         "clean_sheets": acc["clean_sheets"],
+        "clean_sheet_pct": round((acc["clean_sheets"] / apps) * 100.0, 1) if apps > 0 else None,
+        "goals_conceded": goals_conceded,
+        "goals_conceded_per_90": per90(goals_conceded) if goals_conceded is not None else None,
         "win_pct": round((acc["wins"] / apps) * 100.0, 1) if apps > 0 else None,
         "yellow_cards": acc["yellow"],
         "red_cards": acc["red"],
@@ -329,9 +447,13 @@ def _finalize_compare_bucket(acc: Dict[str, Any], market_value_eur: Optional[flo
         "shots": acc.get("shots"),
         "shots_ontarget": acc.get("shots_on_target"),
         "key_passes": acc.get("key_passes"),
+        "pass_accuracy": pass_accuracy,
+        "long_ball_accuracy": long_ball_accuracy,
         "tackles": acc.get("tackles"),
         "interceptions": acc.get("interceptions"),
-        "saves": acc.get("saves"),
+        "saves": saves,
+        "saves_per_90": per90(saves) if saves is not None else None,
+        "save_pct": save_pct,
         "teams": acc["teams"],
         "team_names": acc["team_names"],
     }
@@ -345,6 +467,7 @@ def _new_compare_bucket(with_rich: bool = True) -> Dict[str, Any]:
         "goals": 0,
         "assists": 0,
         "clean_sheets": 0,
+        "goals_conceded": 0,
         "wins": 0,
         "yellow": 0,
         "red": 0,
@@ -353,8 +476,11 @@ def _new_compare_bucket(with_rich: bool = True) -> Dict[str, Any]:
         "team_names": [],
     }
     if with_rich:
-        bucket.update(xg=0.0, xa=0.0, has_xg=False, has_xa=False, shots=0, shots_on_target=0,
-                      key_passes=0, tackles=0, interceptions=0, saves=0)
+        bucket.update(
+            xg=0.0, xa=0.0, has_xg=False, has_xa=False, shots=0, shots_on_target=0,
+            key_passes=0, accurate_passes=0, total_passes=0, accurate_long_balls=0, total_long_balls=0,
+            tackles=0, interceptions=0, saves=0,
+        )
     return bucket
 
 
@@ -383,13 +509,8 @@ def build_compare_data(conn: sqlite3.Connection, comp_id: int, comp_key: str, de
         local_teams_by_season[s] = _local_team_ids(conn, comp_id, s)
 
     profiles_map: Dict[str, Dict[str, Any]] = {}
-    squad_rows = conn.execute(
-        "SELECT season, payload FROM external_competition_payloads WHERE competition_id = ? AND provider = ? AND kind = 'squad' ORDER BY season ASC",
-        (comp_id, PROVIDER),
-    ).fetchall()
-    for r in squad_rows:
-        s = r["season"]
-        payload = json.loads(r["payload"])
+    squad_rows = [(s, payload) for s in sorted(seasons) for payload in _competition_payloads(conn, comp_id, s, "squad")]
+    for s, payload in squad_rows:
         p_team = payload.get("team") or {}
         local_id, local_name = local_teams_by_season.get(s, {}).get(p_team.get("id", ""), (None, p_team.get("name", "")))
         for p in payload.get("data") or []:
@@ -408,7 +529,7 @@ def build_compare_data(conn: sqlite3.Connection, comp_id: int, comp_key: str, de
                 "shirt": (p.get("current_team") or {}).get("jersey_number") or existing.get("shirt"),
                 "country": p.get("nationality") or existing.get("country"),
                 "age": p.get("age") or existing.get("age"),
-                "photo_url": None,
+                "photo_url": _newest_photo(existing.get("photo_url"), p.get("photo_url") or _uefa_photo_fallback(comp_id, s, pid)),
                 "market_value_eur": mv["market_value_eur"] if mv else existing.get("market_value_eur"),
                 "market_value_formatted": mv["formatted"] if mv else existing.get("market_value_formatted"),
             }
@@ -417,7 +538,7 @@ def build_compare_data(conn: sqlite3.Connection, comp_id: int, comp_key: str, de
         "SELECT m.season, m.home_id, m.home_name, m.home_score, m.away_id, m.away_name, m.away_score, p.payload "
         "FROM external_match_payloads p JOIN matches m ON m.match_id = p.match_id "
         "WHERE m.competition_id = ? AND p.provider = ? AND p.kind = 'player_stats' ORDER BY m.match_date ASC, m.match_id ASC",
-        (comp_id, PROVIDER),
+        (comp_id, provider_for(comp_id)),
     ).fetchall()
 
     raw_acc: Dict[str, Dict[str, Dict[str, Any]]] = {}
@@ -441,10 +562,14 @@ def build_compare_data(conn: sqlite3.Connection, comp_id: int, comp_key: str, de
                     "shirt": None,
                     "country": None,
                     "age": None,
-                    "photo_url": None,
+                    "photo_url": e.get("photo_url") or _uefa_photo_fallback(comp_id, s, pid),
                     "market_value_eur": None,
                     "market_value_formatted": None,
                 }
+            else:
+                cand_photo = e.get("photo_url") or _uefa_photo_fallback(comp_id, s, pid)
+                if cand_photo:
+                    profiles_map[pid]["photo_url"] = _newest_photo(profiles_map[pid].get("photo_url"), cand_photo)
 
             is_home = local_id is not None and local_id == row["home_id"]
             is_away = local_id is not None and local_id == row["away_id"]
@@ -470,10 +595,13 @@ def build_compare_data(conn: sqlite3.Connection, comp_id: int, comp_key: str, de
                 b["red"] += int(general.get("red_cards") or 0)
                 if opp_score is not None and float(opp_score) == 0.0 and mins >= 60:
                     b["clean_sheets"] += 1
+                if opp_score is not None and mins > 0:
+                    b["goals_conceded"] += int(float(opp_score))
                 if team_score is not None and opp_score is not None and float(team_score) > float(opp_score):
                     b["wins"] += 1
-                if e.get("rating") is not None:
-                    b["ratings"].append(float(e["rating"]))
+                scored = score_external_player_entry(e, team_score, opp_score, e.get("position"))
+                if scored is not None:
+                    b["ratings"].append(float(scored["overall"]))
                 if shooting.get("expected_goals") is not None:
                     b["has_xg"] = True
                     b["xg"] += float(shooting["expected_goals"])
@@ -483,6 +611,10 @@ def build_compare_data(conn: sqlite3.Connection, comp_id: int, comp_key: str, de
                 b["shots"] += int(shooting.get("total_shots") or 0)
                 b["shots_on_target"] += int(shooting.get("shots_on_target") or 0)
                 b["key_passes"] += int(passing.get("key_passes") or 0)
+                b["accurate_passes"] += int(passing.get("accurate_passes") or 0)
+                b["total_passes"] += int(passing.get("total_passes") or 0)
+                b["accurate_long_balls"] += int(passing.get("accurate_long_balls") or 0)
+                b["total_long_balls"] += int(passing.get("total_long_balls") or 0)
                 b["tackles"] += int(defending.get("tackles") or 0)
                 b["interceptions"] += int(defending.get("interceptions") or 0)
                 b["saves"] += int(gk.get("saves") or 0)

@@ -657,7 +657,7 @@ def _build_team_squad(
 def _build_competition_team_profile(team_id: int, season: str, comp_id: int) -> Dict[str, Any]:
     """Team profile for non-Premier-League competitions, built only from stored match rows.
 
-    Squad, market value and player totals come from stored TheStatsAPI payloads and stay empty
+    Squad and player totals come from the stored UEFA match payloads (no market values) and stay empty
     (never estimated) for clubs that have not been synced.
     """
     conn = get_db()
@@ -746,7 +746,7 @@ def _build_competition_team_profile(team_id: int, season: str, comp_id: int) -> 
     squad_season = season if season and season != "all" else first["season"]
     conn = get_db()
     try:
-        squad, market_value, provider_stats = build_squad_profile(conn, comp_id, squad_season, team_id, team_info["name"])
+        squad, market_value, _ = build_squad_profile(conn, comp_id, squad_season, team_id, team_info["name"])
     finally:
         conn.close()
     team_info["market_value"] = market_value
@@ -759,7 +759,6 @@ def _build_competition_team_profile(team_id: int, season: str, comp_id: int) -> 
         "matches": matches_list,
         "next_match": next_match,
         "squad": squad,
-        "provider_season_stats": (provider_stats or {}).get("data"),
     }
 
 

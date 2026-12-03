@@ -45,7 +45,7 @@ Bir turnuvanın eğitimi yalnızca kendi klasörlerini okur ve yazar. `train_mat
 
 ## 1c. Çoklu turnuva altyapısı
 
-`config/competitions.yaml` turnuvaları (Premier League, Champions League, Europa League) ve sağlayıcılarını tanımlar. UCL/UEL fikstür ve sonuçları UEFA'nın herkese açık, anahtarsız maç API'sinden gelir; `python3 -m src.ingest.sync_competition_data --competition champions_league` (veya `europa_league`) `matches` tablosuna yalnızca o turnuvanın satırlarını yazar. Veri yoksa arayüz boş durum gösterir. Maç istatistikleri, xG, oyuncu ve oran verisi TheStatsAPI'den gelir (`python3 -m src.ingest.sync_thestatsapi_competition`); tahmin modeli bu turnuvalar için yoktur (denendi, sızıntısız sınamada ülke öncüllü Elo'dan ayırt edilemedi ve piyasadan kötüydü).
+`config/competitions.yaml` turnuvaları (Premier League, Champions League, Europa League) ve sağlayıcılarını tanımlar. UCL/UEL fikstür ve sonuçları UEFA'nın herkese açık, anahtarsız maç API'sinden gelir; `python3 -m src.ingest.sync_competition_data --competition champions_league` (veya `europa_league`) `matches` tablosuna yalnızca o turnuvanın satırlarını yazar. Veri yoksa arayüz boş durum gösterir. Maç istatistikleri, kadro, oyuncu ve olay verisi `python3 -m src.ingest.sync_uefa_match_stats` ile eşitlenir; tahmin modeli bu turnuvalar için yoktur (denendi, sızıntısız sınamada ülke öncüllü Elo'dan ayırt edilemedi ve piyasadan kötüydü).
 
 | Dosya | Ne yapar |
 |---|---|
@@ -67,10 +67,11 @@ Bir turnuvanın eğitimi yalnızca kendi klasörlerini okur ve yazar. `train_mat
 | `tests/test_knockout.py` | Eleme eşleşmesi toplama ve ağaç sıralamasının çevrimdışı testleri. |
 | `src/api/uefa_match_details.py` | UCL/UEL maç detayı: UEFA kadro ve olay akışından kadro, gol/kart/değişiklik zaman akışı ve olay sayımına dayalı takım istatistikleri (şut, korner, faul, ofsayt, kurtarış, kart) üretir; xG, pas ve topa sahip olma bu akışta yoktur. |
 | `tests/test_uefa_match_details.py` | UEFA maç detayı üreticisinin çevrimdışı testleri. |
-| `src/ingest/sync_thestatsapi_competition.py` | UCL/UEL için TheStatsAPI'den (`THESTATSAPI_API_KEY`, yalnızca ortam değişkeninden; dakikada 100 istek) oynanmış maçların takım istatistiklerini, kadrolarını, oyuncu istatistiklerini, olay akışını, şut haritasını ve oranlarını ham olarak `external_match_payloads` tablosuna, xG'yi `external_match_xg`'ye, toplamları `matches` satırına yazar; ayrıca puan durumu ve kadroları `external_competition_payloads`'a alır. Yeniden çalıştırılabilir: kayıtlı veriler atlanır, `--refresh` ile yeniden çeker. **Oranlar 2024/25'ten itibaren çekilir, 2023/24 ve öncesinde atlanır** (`--include-odds` ile açılır). |
-| `tests/test_statsapi_competition_sync.py` | TheStatsAPI senkronunun ve maç detayı katmanının çevrimdışı testleri. |
+| `src/ingest/sync_uefa_match_stats.py` | UCL/UEL oynanmış maçları için UEFA maç istatistikleri, kadro, oyuncu istatistikleri ve olay verisini eşitler ve `external_match_payloads` / `matches` tablolarını günceller. |
+| `src/ingest/club_names.py` | Turnuvalar arası kulüp adı normalizasyonu ve eşleme yardımcıları. |
+| `src/ingest/statsapi_store.py` | Harici maç/turnuva payload kayıt ve okuma katmanı (`external_match_payloads`, `external_competition_payloads`). |
+| `tests/test_uefa_competition_data.py` | UEFA turnuva verisi, kadro, puan durumu ve maç detayı çevrimdışı testleri. |
 | `src/ingest/providers/thestatsapi_league.py` | TheStatsAPI'yi ulusal liglerin fikstür kaynağı yapar: sağlayıcı kimliklerini yerel tamsayı aralıklarına kaydırır (`match_id` +100.000.000, `team_id` +10.000.000), Londra saatiyle etiket üretir, 3 harfli kısaltma ve rozet yolunu bulur. |
-| `src/ingest/fetch_thestatsapi_league.py` | Bir ulusal ligin fikstür listesini, bitmiş maçların 7 türdeki yanıtlarını (maç, istatistik, kadro, oyuncu istatistiği, zaman akışı, şut haritası, oran) ve kulüp kadro/sezon istatistiklerini `data/competitions/<anahtar>/raw/thestatsapi/` altına indirir. Var olanı atlar, 100 istek/dakika sınırını aşmaz; oranlar yalnızca 2024/25'ten itibaren (`--old-extras` eski sezonlar için de çeker); şut haritası hiçbir sezon için çekilmez. Anahtar yalnızca ortam değişkeninden. |
 | `src/ingest/fetch_openfootball_schedule.py` | Ligin tam sezon takvimini openfootball'dan (kamu malı, anahtarsız) `raw/openfootball/` altına indirir. TheStatsAPI yalnızca yaklaşık 4 hafta ilerisini yayınladığı için, yayınlanmamış haftalar bu takvimden yer tutucu maç olarak eklenir; sağlayıcı o maçı yayınlayınca yer tutucu gerçeğiyle değişir (`schedule_source` alanı `competitions.yaml`'da). |
 | `src/ingest/load_thestatsapi_league.py` | Yukarıdaki ham dosyaları ağ kullanmadan ortak veritabanına yükler: maç satırları, ham yanıt kayıtları, maç toplamları (korner, şut, kart, xG), oranlar, kadro/takım istatistikleri ve teknik direktörler. Tekrar çalıştırılabilir. |
 | `src/ingest/sync_competition.py` | "Veri güncelle" düğmesinin Premier League dışındaki turnuvalar için çalıştırdığı boru hattı: TheStatsAPI ligi için eksik dosyaları indirir ve yükler; UEFA kupası için fikstür, sonuç ve resmi tabloyu UEFA'dan tazeler; `THESTATSAPI_API_KEY` varsa yeni oynanan maçların istatistik, kadro, oyuncu istatistiği, olay akışı ve şut haritasını çeker, yeni veri geldiyse kulüplerin sezon toplamlarını (`team_stats`) ve teknik direktörleri yeniler. Anahtar yoksa skorlar yine güncellenir ama oyuncu istatistikleri güncellenmez; bu durum `SYNC_RESULT` içindeki `warnings` ile bildirilir ve Fikstür sayfasında uyarı satırı olarak görünür. Anahtar varken hâlâ oyuncu istatistiği olmayan oynanmış maçlar da `warnings`'e yazılır. Turnuva başına kilit kullanır; son satırda `SYNC_RESULT` (`matches`, `failed_downloads`, `warnings`) yazar. |
@@ -116,8 +117,6 @@ Bir turnuvanın eğitimi yalnızca kendi klasörlerini okur ve yazar. `train_mat
 | `sync_prematch_lineups.py` | Maç öncesi **resmi ilk 11'i** çeker, `data/competitions/premier_league/raw/matches/*_details.json` önbelleğini günceller, özellik tablosundaki ilk 11 reytinglerini yazar ve "son maç 11'i" ile "resmi 11" tahminlerini yan yana yazdırır. `--match-id`, `--team`, `--gameweek`, `--hours-ahead` seçenekleri var. |
 | `fetch_team_staff.py` | Takımların kadro ve teknik ekip (görevli) bilgisini çeker, `data/competitions/premier_league/processed/team_staff.json`'a yazar. |
 | `fetch_transfermarkt_market_values.py` | Transfermarkt'tan Premier League takım ve oyuncu piyasa değerlerini çeker, SQLite'a (`team_market_values`, `player_market_values`; ortak şema `src/db/database.py` `ensure_market_value_tables`) ve JSON'a yazar. Diğer ulusal ligler için `fetch_transfermarkt_league.py`. |
-| `import_thestatsapi_odds.py` | TheStatsAPI'den açılış/kapanış bahis oranlarını (1X2, O/U 2.5, BTTS, köşe, kart) içe aktarır. Hız sınırı: ~5.2 sn/istek. |
-| `import_thestatsapi_xg.py` | TheStatsAPI'den maç bazlı xG'yi, mevcut alanların üzerine yazmadan, ayrı bir kaynak tablosuna aktarır. Anahtar `THESTATSAPI_API_KEY` ortam değişkeninden okunur. |
 
 ## 3. `src/processing/` — ham veriyi tabloya çevirme
 
@@ -205,7 +204,6 @@ Bir turnuvanın eğitimi yalnızca kendi klasörlerini okur ve yazar. `train_mat
 | `test_team_tactics.py` | Takım taktik özetleri. |
 | `test_pipeline_health.py` | Sağlık kontrolü (xG boşluğu, eksik ham dosya) ve `fetch_season_data` çıkış kodu. |
 | `test_config.py`, `test_rebuild.py` | Yapılandırma (`PLM_DATA_DIR`, `PLM_SEASON`) ve tek yeniden-kur zinciri, aşama seçimi. |
-| `test_stats_api_imports.py` | xG ve oran içe aktarıcıları (sahte API istemcisiyle): tavansız xG, 404 dayanıklılığı, kayıtlı maçları atlama. |
 | `test_database.py` | `populate_db_from_sources`: maç/yaklaşan fikstür/hakem özetleri, ikinci çalıştırmada değişmeme, xG tablosunun korunması. |
 | `test_sync_helpers.py` | `sync_season_data` saf yardımcıları: tamamlanma, skor, takım adı eşleme, hakem. |
 | `test_evaluate_goal_models.py` | Gol kapıları (sabit Poisson, KG, piyasa) sentetik veriyle, piyasa marjı temizleme. |

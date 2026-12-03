@@ -363,7 +363,6 @@ def main() -> None:
     parser.add_argument("--team", type=str, help="Team name filter (e.g. Everton, Chelsea)")
     parser.add_argument("--gameweek", type=int, help="Specific gameweek number (e.g. 7)")
     parser.add_argument("--hours-ahead", type=float, default=12.0, help="Lookahead window in hours when no filter is given")
-    parser.add_argument("--refresh-odds", action="store_true", help="Refresh live odds from TheStatsAPI if THESTATSAPI_KEY is set")
     args = parser.parse_args()
 
     df_features = pd.read_parquet(FEATURES_PATH)
@@ -381,15 +380,6 @@ def main() -> None:
     if targets.empty:
         print("Eşleşen yaklaşan maç bulunamadı.")
         return
-
-    if args.refresh_odds:
-        import os
-        api_key = os.environ.get("THESTATSAPI_KEY", "").strip()
-        if api_key:
-            from src.ingest.import_thestatsapi_odds import import_odds
-            import_odds(api_key=api_key, season=args.season, only_played=False)
-        else:
-            print("[WARN] --refresh-odds verildi ancak THESTATSAPI_KEY ortam degiskeni tanimli degil; mevcut veritabani oranlari kullaniliyor.")
 
     player_history, last_xi_pids, last_xi_ratings = build_player_history_and_last_xi(df_features)
     session = build_session()

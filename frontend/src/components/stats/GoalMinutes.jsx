@@ -1,26 +1,26 @@
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { StatsCard } from './statsParts';
 import { SegmentedControl } from '../common/Tabs';
+import { StatsCard } from './statsParts';
 
 function Bars({ labels, scored, conceded, max }) {
   return (
     <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${labels.length}, minmax(0, 1fr))` }}>
       {labels.map((label, index) => (
-        <div key={label} className="flex flex-col items-center gap-2 min-w-0">
-          <div className="flex items-end justify-center gap-1 h-36 w-full">
-            <div className="flex flex-col items-center justify-end h-full w-5 sm:w-7">
-              <span className="mb-1 text-xs font-medium text-text-primary tabular-nums">{scored[index]}</span>
-              <div className="w-full rounded-sm bg-primary" style={{ height: `${max ? (scored[index] / max) * 100 : 0}%` }} />
+        <div key={label} className="flex min-w-0 flex-col items-center gap-2">
+          <div className="flex h-36 w-full items-end justify-center gap-1">
+            <div className="flex h-full w-5 flex-col items-center justify-end sm:w-7">
+              <span className="mb-1 text-xs font-medium tabular-nums text-text-primary">{scored[index]}</span>
+              <div className="w-full rounded-sm bg-accent-teal" style={{ height: `${max ? (scored[index] / max) * 100 : 0}%` }} />
             </div>
             {conceded && (
-              <div className="flex flex-col items-center justify-end h-full w-5 sm:w-7">
-                <span className="mb-1 text-xs text-text-secondary tabular-nums">{conceded[index]}</span>
+              <div className="flex h-full w-5 flex-col items-center justify-end sm:w-7">
+                <span className="mb-1 text-xs tabular-nums text-text-secondary">{conceded[index]}</span>
                 <div className="w-full rounded-sm bg-text-muted" style={{ height: `${max ? (conceded[index] / max) * 100 : 0}%` }} />
               </div>
             )}
           </div>
-          <span className="text-xs text-text-secondary tabular-nums">{label}</span>
+          <span className="text-xs tabular-nums text-text-secondary">{label}</span>
         </div>
       ))}
     </div>
@@ -32,7 +32,7 @@ export default function GoalMinutes({ data, isWeek, gameweek, cumulativeLabel })
   const [view, setView] = useState('scope');
   const showScope = isWeek && view === 'scope';
   const labels = data?.labels || [];
-  const team = data?.teams?.find(entry => String(entry.team.id) === String(teamId));
+  const team = data?.teams?.find((entry) => String(entry.team.id) === String(teamId));
 
   let scored = showScope ? data?.league_scope || [] : data?.league || [];
   let conceded = null;
@@ -46,43 +46,46 @@ export default function GoalMinutes({ data, isWeek, gameweek, cumulativeLabel })
 
   return (
     <StatsCard title="Gol dakikaları" meta={showScope ? `Hafta ${gameweek}` : cumulativeLabel}>
-      <div className="p-4 flex flex-col gap-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="flex flex-col gap-1">
-              <label htmlFor="goal-minutes-team" className="text-xs text-text-secondary">Takım</label>
-              <div className="relative">
-                <select
-                  id="goal-minutes-team"
-                  value={teamId}
-                  onChange={event => setTeamId(event.target.value)}
-                  className="appearance-none h-10 min-w-48 pl-3 pr-9 rounded border border-border bg-background-primary text-sm font-medium text-text-primary cursor-pointer transition-colors duration-150 ease-out hover:border-card-border-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
-                >
-                  <option value="all">Tüm lig</option>
-                  {(data?.teams || []).map(entry => (
-                    <option key={entry.team.id} value={entry.team.id}>{entry.team.name}</option>
-                  ))}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-tertiary" strokeWidth={1.5} aria-hidden="true" />
-              </div>
+      <div className="flex flex-col gap-4 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <select
+                id="goal-minutes-team"
+                aria-label="Takım seçimi"
+                value={teamId}
+                onChange={(event) => setTeamId(event.target.value)}
+                className="h-9 min-w-44 cursor-pointer appearance-none rounded border border-border bg-background-primary pl-3 pr-8 text-sm font-medium text-text-primary transition-colors duration-150 ease-out hover:border-card-border-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+              >
+                <option value="all">Tüm lig</option>
+                {(data?.teams || []).map((entry) => (
+                  <option key={entry.team.id} value={entry.team.id}>{entry.team.name}</option>
+                ))}
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text-tertiary" strokeWidth={1.5} aria-hidden="true" />
             </div>
 
             {isWeek && (
-              <div className="flex flex-col gap-1">
-                <span className="text-xs text-text-secondary">Dönem</span>
-                <SegmentedControl
-                  ariaLabel="Dönem"
-                  value={view}
-                  onChange={setView}
-                  items={[{ id: 'scope', label: 'Bu hafta' }, { id: 'cumulative', label: `Hafta ${gameweek} itibarıyla` }]}
-                />
-              </div>
+              <SegmentedControl
+                ariaLabel="Dönem"
+                value={view}
+                onChange={setView}
+                items={[{ id: 'scope', label: 'Bu hafta' }, { id: 'cumulative', label: `Hafta ${gameweek} itibarıyla` }]}
+              />
             )}
           </div>
 
           <div className="flex items-center gap-4 text-xs text-text-secondary">
-            <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="w-2.5 h-2.5 rounded-sm bg-primary" />Atılan gol</span>
-            {conceded && <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="w-2.5 h-2.5 rounded-sm bg-text-muted" />Yenen gol</span>}
+            <span className="inline-flex items-center gap-1.5">
+              <span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm bg-accent-teal" />
+              Atılan gol
+            </span>
+            {conceded && (
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm bg-text-muted" />
+                Yenen gol
+              </span>
+            )}
             <span className="tabular-nums">Toplam {total}{conceded ? ` / ${concededTotal}` : ''}</span>
           </div>
         </div>

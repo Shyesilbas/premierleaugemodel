@@ -1,8 +1,3 @@
-const fairOdds = (prob) => {
-  const p = Number(prob);
-  return p > 0 ? (100 / p).toFixed(2) : '-';
-};
-const odds = (value) => (value ? Number(value).toFixed(2) : '-');
 const signed = (value) => (value > 0 ? `+${value}` : `${value}`);
 
 function StatusDot({ tone }) {
@@ -76,8 +71,8 @@ function ValueLine({ primary, secondary, meta }) {
   );
 }
 
-/** Market-by-market breakdown of one audited match: model, closing market, outcome and hit status. */
-export default function AuditMarketDetail({ match: m }) {
+/** Prediction-by-prediction breakdown of one audited match: model, outcome and hit status. */
+export default function AuditMatchDetail({ match: m }) {
   const modelOverPick = m.prob_over_25 >= 50.0 ? '2.5 üst' : '2.5 alt';
   const modelOverProb = m.prob_over_25 >= 50.0 ? m.prob_over_25 : (100 - m.prob_over_25).toFixed(1);
   const played = m.is_played !== false;
@@ -98,19 +93,9 @@ export default function AuditMarketDetail({ match: m }) {
         <ThreeWay
           highlight={m.predicted_winner}
           items={[
-            { key: 'home', label: '1', value: `%${m.prob_home}`, sub: fairOdds(m.prob_home) },
-            { key: 'draw', label: 'X', value: `%${m.prob_draw}`, sub: fairOdds(m.prob_draw) },
-            { key: 'away', label: '2', value: `%${m.prob_away}`, sub: fairOdds(m.prob_away) },
-          ]}
-        />
-      ),
-      market: (
-        <ThreeWay
-          highlight={played ? m.actual_result : null}
-          items={[
-            { key: 'home', label: '1', value: odds(m.market_home_odds) },
-            { key: 'draw', label: 'X', value: odds(m.market_draw_odds) },
-            { key: 'away', label: '2', value: odds(m.market_away_odds) },
+            { key: 'home', label: '1', value: `%${m.prob_home}` },
+            { key: 'draw', label: 'X', value: `%${m.prob_draw}` },
+            { key: 'away', label: '2', value: `%${m.prob_away}` },
           ]}
         />
       ),
@@ -121,8 +106,7 @@ export default function AuditMarketDetail({ match: m }) {
       key: 'ou25',
       title: '2.5 alt / üst',
       sub: `Beklenen gol: ${m.expected_goals}`,
-      model: <ValueLine primary={modelOverPick} secondary={`%${modelOverProb}`} meta={`Adil oran ${fairOdds(modelOverProb)}`} />,
-      market: <ValueLine primary={odds(m.market_over_25_odds)} meta="Üst kapanış" />,
+      model: <ValueLine primary={modelOverPick} secondary={`%${modelOverProb}`} />,
       actual: played ? <ValueLine primary={`${actualTotalGoals} gol`} secondary={actualOverResult} /> : <ValueLine primary="-" />,
       status: <HitStatus hit={m.hit_over_25} />,
     },
@@ -130,8 +114,7 @@ export default function AuditMarketDetail({ match: m }) {
       key: 'btts',
       title: 'Karşılıklı gol',
       sub: 'İki takım da atar mı',
-      model: <ValueLine primary={modelBttsPick} secondary={`%${modelBttsProb}`} meta={`Adil oran ${fairOdds(modelBttsProb)}`} />,
-      market: <ValueLine primary={odds(m.market_btts_odds)} meta="KG var kapanış" />,
+      model: <ValueLine primary={modelBttsPick} secondary={`%${modelBttsProb}`} />,
       actual: played ? <ValueLine primary={actualBttsResult} /> : <ValueLine primary="-" />,
       status: <HitStatus hit={m.hit_btts} />,
     },
@@ -140,7 +123,6 @@ export default function AuditMarketDetail({ match: m }) {
       title: 'Toplam korner',
       sub: 'Model beklentisi',
       model: <ValueLine primary={`${m.expected_corners} korner`} />,
-      market: <ValueLine primary="9.5" meta="Standart çizgi" />,
       actual: <ValueLine primary={`${m.actual_corners ?? '-'} korner`} />,
       status: <DeviationStatus error={m.corner_error} tolerance={2} />,
     },
@@ -149,7 +131,6 @@ export default function AuditMarketDetail({ match: m }) {
       title: 'Toplam kart',
       sub: 'Disiplin',
       model: <ValueLine primary={`${m.expected_cards} kart`} />,
-      market: <ValueLine primary="3.5 / 4.5" meta="Standart çizgi" />,
       actual: <ValueLine primary={`${m.actual_cards ?? '-'} kart`} />,
       status: <DeviationStatus error={m.card_error} tolerance={1} />,
     },
@@ -160,9 +141,8 @@ export default function AuditMarketDetail({ match: m }) {
       <table className="w-full text-left text-sm">
         <thead>
           <tr className="border-b border-border-light text-xs text-text-tertiary">
-            <th scope="col" className="py-2 pr-3 font-medium">Pazar</th>
+            <th scope="col" className="py-2 pr-3 font-medium">Tahmin</th>
             <th scope="col" className="px-3 py-2 font-medium">Model</th>
-            <th scope="col" className="px-3 py-2 font-medium">Piyasa ({m.bookmaker || 'Bet365'})</th>
             <th scope="col" className="px-3 py-2 font-medium">{played ? 'Gerçekleşen' : 'Sonuç'}</th>
             <th scope="col" className="py-2 pl-3 text-right font-medium">Durum</th>
           </tr>
@@ -175,7 +155,6 @@ export default function AuditMarketDetail({ match: m }) {
                 <span className="block whitespace-nowrap text-xs tabular-nums text-text-tertiary">{row.sub}</span>
               </th>
               <td className="px-3 py-2 align-middle">{row.model}</td>
-              <td className="px-3 py-2 align-middle">{row.market}</td>
               <td className="px-3 py-2 align-middle">{row.actual}</td>
               <td className="py-2 pl-3 text-right align-middle">{row.status}</td>
             </tr>

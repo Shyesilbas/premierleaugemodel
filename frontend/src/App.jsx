@@ -9,6 +9,8 @@ import ThemeToggle from './components/common/ThemeToggle';
 import { CompetitionProvider } from './context/CompetitionContext';
 import { useCompetition } from './context/competitionState';
 import { ThemeProvider } from './context/ThemeContext';
+import { getTeam } from './data/teams';
+import { pushRecentHistory } from './utils/recentHistory';
 import { navigateTo, parseUrlRoute } from './utils/router';
 
 const FixturesTab = lazy(() => import('./components/FixturesTab'));
@@ -19,6 +21,7 @@ const RefereesTab = lazy(() => import('./components/RefereesTab'));
 const MatchDetailPage = lazy(() => import('./components/MatchDetailPage'));
 const ModelAuditTab = lazy(() => import('./components/ModelAuditTab'));
 const StatsTab = lazy(() => import('./components/StatsTab'));
+const FavoritesTab = lazy(() => import('./components/FavoritesTab'));
 
 function RouteSkeleton() {
   return (
@@ -59,6 +62,7 @@ function AppInner() {
   });
   const [currentGameweek, setCurrentGameweek] = useState(1);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [matchReturn, setMatchReturn] = useState(null);
 
   const { activeCompetition, hasAudit } = useCompetition();
   // The audit tab belongs to competitions whose model has an audit page (Premier League only).
@@ -106,6 +110,35 @@ function AppInner() {
   }, []);
 
   const handleSelectMatch = (match, gw = null) => {
+    if (match) {
+      const returnTab = visibleTab || 'fixtures';
+      const returnLabels = {
+        fixtures: 'Fikstür',
+        teams: 'Takım profili',
+        players: selectedPlayerId ? 'Oyuncu profili' : 'Oyuncular',
+        'player-compare': 'Karşılaştırma',
+        favorites: 'Takip listesi',
+        stats: 'İstatistikler',
+        referees: 'Hakemler',
+        audit: 'Model denetimi',
+      };
+      setMatchReturn({
+        tab: returnTab,
+        label: returnLabels[returnTab] || 'Fikstür',
+        team: returnTab === 'teams' ? selectedTeamId : null,
+        playerId: returnTab === 'players' ? selectedPlayerId : null,
+      });
+      const home = match.home_name || (match.home_id ? getTeam(match.home_id)?.short : null);
+      const away = match.away_name || (match.away_id ? getTeam(match.away_id)?.short : null);
+      if (home && away) {
+        pushRecentHistory({
+          type: 'match',
+          id: match.match_id,
+          label: `${home} - ${away}`,
+          subtitle: match.home_score != null && match.away_score != null ? `${match.home_score}-${match.away_score}` : (match.kickoff_label || 'Maç'),
+        });
+      }
+    }
     setSelectedMatch(match);
     if (gw) setCurrentGameweek(gw);
     if (match) {
@@ -114,13 +147,23 @@ function AppInner() {
     }
   };
 
-  const handleBackToFixtures = () => {
+  const handleBackFromMatch = () => {
+    const target = matchReturn || { tab: 'fixtures' };
     setSelectedMatch(null);
-    navigateTo({ tab: 'fixtures', matchId: null });
+    setMatchReturn(null);
+    setActiveTab(target.tab || 'fixtures');
+    if (target.tab === 'teams' && target.team) {
+      navigateTo({ tab: 'teams', team: target.team, matchId: null });
+    } else if (target.tab === 'players' && target.playerId) {
+      navigateTo({ tab: 'players', playerId: target.playerId, matchId: null });
+    } else {
+      navigateTo({ tab: target.tab || 'fixtures', matchId: null });
+    }
   };
 
   const handleTabChange = (tab) => {
     setSelectedMatch(null);
+    setMatchReturn(null);
     if (tab === 'players') {
       setSelectedPlayerId(null);
     }
@@ -130,19 +173,33 @@ function AppInner() {
 
   const handleSelectTeamGlobal = (teamId) => {
     const id = Number(teamId);
+    const t = getTeam(id);
+    if (t?.name) {
+      pushRecentHistory({ type: 'team', id, label: t.name, subtitle: 'Kulüp' });
+    }
     setSelectedMatch(null);
+    setMatchReturn(null);
     setSelectedTeamId(id);
     setActiveTab('teams');
     navigateTo({ tab: 'teams', team: id });
   };
 
-  const handleSelectPlayerGlobal = (playerId) => {
+  const handleSelectPlayerGlobal = (playerId, meta = null) => {
     setSelectedMatch(null);
+    setMatchReturn(null);
     if (playerId == null) {
       setSelectedPlayerId(null);
       setActiveTab('players');
       navigateTo({ tab: 'players', playerId: null });
       return;
+    }
+    if (meta?.name) {
+      pushRecentHistory({
+        type: 'player',
+        id: String(playerId),
+        label: meta.name,
+        subtitle: meta.teamName || 'Oyuncu',
+      });
     }
     setSelectedPlayerId(String(playerId));
     setActiveTab('players');
@@ -219,7 +276,10 @@ function AppInner() {
               {selectedMatch ? (
                 <MatchDetailPage
                   match={selectedMatch}
-                  onBack={handleBackToFixtures}
+                  onBack={handleBackFromMatch}
+                  backLabel={matchReturn?.label || 'Fikstür'}
+                  onSelectTeam={handleSelectTeamGlobal}
+                  onSelectPlayer={handleSelectPlayerGlobal}
                   currentGameweek={currentGameweek}
                   selectedSeason={selectedSeason}
                 />
@@ -239,6 +299,7 @@ function AppInner() {
                       selectedSeason={selectedSeason}
                       setSelectedSeason={setSelectedSeason}
                       onSelectMatch={handleSelectMatch}
+                      onSelectPlayer={handleSelectPlayerGlobal}
                       selectedTeamId={selectedTeamId}
                       onSelectTeam={setSelectedTeamId}
                     />
@@ -250,6 +311,7 @@ function AppInner() {
                       selectedSeason={selectedSeason}
                       setSelectedSeason={setSelectedSeason}
                       onSelectMatch={handleSelectMatch}
+                      onSelectTeam={handleSelectTeamGlobal}
                       initialPlayerId={selectedPlayerId}
                       onSelectPlayer={handleSelectPlayerGlobal}
                       onBackToDiscovery={handleClearPlayer}
@@ -279,6 +341,8 @@ function AppInner() {
                       selectedSeason={selectedSeason}
                       setSelectedSeason={setSelectedSeason}
                       onSelectMatch={handleSelectMatch}
+                      onSelectTeam={handleSelectTeamGlobal}
+                      onSelectPlayer={handleSelectPlayerGlobal}
                     />
                   )}
 
@@ -286,6 +350,18 @@ function AppInner() {
                     <ModelAuditTab
                       selectedSeason={selectedSeason}
                       onSelectMatch={handleSelectMatch}
+                    />
+                  )}
+
+                  {visibleTab === 'favorites' && (
+                    <FavoritesTab
+                      selectedSeason={selectedSeason}
+                      setSelectedSeason={setSelectedSeason}
+                      onSelectTeam={handleSelectTeamGlobal}
+                      onSelectPlayer={handleSelectPlayerGlobal}
+                      onSelectMatch={handleSelectMatch}
+                      onComparePlayer={handleComparePlayer}
+                      onNavigateTab={handleTabChange}
                     />
                   )}
                 </>
@@ -301,6 +377,8 @@ function AppInner() {
         onClose={() => setPaletteOpen(false)}
         onSelectTeam={handleSelectTeamGlobal}
         onSelectPlayer={handleSelectPlayerGlobal}
+        onSelectMatch={handleSelectMatch}
+        onNavigateTab={handleTabChange}
       />
     </div>
   );

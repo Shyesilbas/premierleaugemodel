@@ -144,7 +144,7 @@ def list_pending_matches(season: str = DEFAULT_SEASON, competition: str = "premi
             payload_rows = conn.execute(
                 "SELECT p.match_id, p.kind FROM external_match_payloads p "
                 "JOIN matches m ON m.match_id = p.match_id "
-                "WHERE m.competition_id = ? AND m.season = ?",
+                "WHERE m.competition_id = ? AND m.season = ? AND p.provider = 'UEFA'",
                 (comp.id, season),
             ).fetchall()
             for pr in payload_rows:
@@ -165,9 +165,8 @@ def list_pending_matches(season: str = DEFAULT_SEASON, competition: str = "premi
         if comp.provider == "pulselive":
             if any(not (MATCHES_RAW_DIR / f"{mid}_{kind}.json").exists() for kind in ("stats", "stream", "details")):
                 pending_ids.append(mid)
-        elif comp.provider == "thestatsapi":
-            kinds = existing_payloads.get(mid, set())
-            if "stats" not in kinds or "timeline" not in kinds:
+        elif comp.provider == "uefa":
+            if "player_stats" not in existing_payloads.get(mid, set()):
                 pending_ids.append(mid)
 
     return {

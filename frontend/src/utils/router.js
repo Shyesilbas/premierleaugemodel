@@ -5,16 +5,20 @@ export function parseUrlRoute() {
   const rawTab = params.get('tab') || 'fixtures';
   const legacyHashMatch = /^#match-(\d+)$/.exec(window.location.hash || '');
   const matchId = params.get('matchId') || (legacyHashMatch ? legacyHashMatch[1] : null);
+  const matchTab = params.get('matchTab');
   const playerId = params.get('playerId');
   const team = params.get('team');
+  const teamTab = params.get('teamTab');
   const compareP1 = params.get('p1');
   const compareP2 = params.get('p2');
 
   return {
     tab: rawTab,
     matchId: matchId ? String(matchId) : null,
+    matchTab: matchTab ? String(matchTab) : null,
     playerId: playerId ? String(playerId) : null,
     team: team && !Number.isNaN(Number(team)) ? Number(team) : null,
+    teamTab: teamTab ? String(teamTab) : null,
     compareP1: compareP1 ? String(compareP1) : null,
     compareP2: compareP2 ? String(compareP2) : null,
   };
@@ -32,13 +36,20 @@ export function navigateTo(target = {}, replace = false) {
 
   if (nextTab === 'fixtures') {
     const matchId = target.matchId !== undefined ? target.matchId : isSameTab ? current.matchId : null;
-    if (matchId != null) params.set('matchId', String(matchId));
+    if (matchId != null) {
+      params.set('matchId', String(matchId));
+      const sameMatch = String(matchId) === String(current.matchId);
+      const matchTab = target.matchTab !== undefined ? target.matchTab : sameMatch ? current.matchTab : null;
+      if (matchTab != null) params.set('matchTab', String(matchTab));
+    }
   } else if (nextTab === 'players') {
     const playerId = target.playerId !== undefined ? target.playerId : isSameTab ? current.playerId : null;
     if (playerId != null) params.set('playerId', String(playerId));
   } else if (nextTab === 'teams') {
     const team = target.team !== undefined ? target.team : isSameTab ? current.team : null;
     if (team != null) params.set('team', String(team));
+    const teamTab = target.teamTab !== undefined ? target.teamTab : isSameTab ? current.teamTab : null;
+    if (teamTab != null) params.set('teamTab', String(teamTab));
   } else if (nextTab === 'player-compare') {
     const p1 = target.compareP1 !== undefined ? target.compareP1 : isSameTab ? current.compareP1 : null;
     const p2 = target.compareP2 !== undefined ? target.compareP2 : isSameTab ? current.compareP2 : null;

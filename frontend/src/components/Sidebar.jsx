@@ -8,12 +8,16 @@ import {
   PanelLeftClose,
   Scale,
   Shield,
+  Star,
   UserCircle,
 } from 'lucide-react';
 import { useCompetition } from '../context/competitionState';
+import { useFavorites } from '../utils/favorites';
 
 function useNavSections() {
   const { hasAudit } = useCompetition();
+  const { teams, players } = useFavorites();
+  const favCount = teams.length + players.length;
   return [
     {
       title: 'Turnuva',
@@ -22,6 +26,7 @@ function useNavSections() {
         { id: 'teams', label: 'Takım profilleri', icon: Shield },
         { id: 'players', label: 'Oyuncu profilleri', icon: UserCircle },
         { id: 'player-compare', label: 'Oyuncu karşılaştırma', icon: ArrowLeftRight },
+        { id: 'favorites', label: 'Takip listesi', icon: Star, count: favCount },
       ],
     },
     {
@@ -85,7 +90,10 @@ export default function Sidebar({ activeTab, setActiveTab, collapsed, setCollaps
                     } ${collapsed ? 'justify-center px-0' : ''}`}
                   >
                     <Icon size={16} strokeWidth={1.5} aria-hidden="true" className="shrink-0" />
-                    {!collapsed && <span className="truncate">{item.label}</span>}
+                    {!collapsed && <span className="min-w-0 flex-1 truncate text-left">{item.label}</span>}
+                    {!collapsed && item.count > 0 && (
+                      <span className="shrink-0 text-xs tabular-nums text-text-muted">{item.count}</span>
+                    )}
                   </button>
                 );
               })}
