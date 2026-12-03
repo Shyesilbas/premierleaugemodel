@@ -11,3 +11,6 @@ pyarrow==24.0.0
 lightgbm==4.6.0
 tqdm==4.67.3
 urllib3==2.2.1
+PyYAML==6.0.3
+beautifulsoup4==4.15.0
+Pillow==11.0.0
