@@ -280,3 +280,10 @@ Tek seferlik analizler; üretim pipeline'ında kullanılmaz. Çoğu 1.200 maçl�
 - Sürekli çalışması gerekenler: `sync_season_data` (hakem + biten maç), `sync_prematch_lineups` (kadro).
 - `prospective_1x2_benchmark.py snapshot` periyodik çalışmalı, aksi halde ileriye dönük test kaydı boş kalır. `deploy/crontab`'a eklendi: `snapshot` 06:30 UTC, `score` 23:15 UTC. Script bir maç için günde yalnızca 1 tahmin kaydeder, bu yüzden kayıt maç günü sabahki (resmi kadro öncesi) tahmin olur.
 - `run_full_pipeline.py` ağırdır, haftalık yeterli.
+
+## GitHub Pages demo (`scripts/ops/`, `.github/workflows/pages.yml`)
+
+Public static demo: the frontend is built with `VITE_STATIC_DATA=1` and every `/api/*` GET is read from JSON files exported by `scripts/ops/build_static_site.py` (no server runs).
+- `build_static_site.py --out site [--season S] [--entity-seasons 2] [--competitions k] [--keep-existing]`: calls the real FastAPI app in-process and writes each read as `api/<path>/<sorted_query>.json`. Season-wide documents (teams, standings, fixtures, referees, stats, model audit) cover every stored season of every competition; match, team and referee documents the newest `--entity-seasons` seasons; player profiles the Premier League only. `--keep-existing` keeps details and predictions of finished matches already exported.
+- `publish_pages_data.sh [--full]`: uploads `data-lake.tar.gz` (`football.db` + `data/competitions`) to the `demo-data` release and dispatches `pages.yml`; `--full` also uploads a complete `static-api.tar.gz`. Run it where the data is synced after it changed; the first run needs `--full`.
+- `pages.yml`: on pushes to `frontend/**`, `src/api/**` or the export script, manually, and every 6 hours. Restores the lake and previous export from the release, re-exports the current season, saves the export back, builds the frontend with `VITE_BASE_PATH=/<repo>/` and deploys. One-time setup: repo Settings > Pages > Source = GitHub Actions.

@@ -118,16 +118,18 @@ export default function MatchScoreboard({ match, homeTeam, awayTeam, homeManager
             <span className={`h-1.5 w-1.5 rounded-full ${isCompleted ? 'bg-text-muted' : 'bg-status-success'}`} aria-hidden="true" />
             {isCompleted ? 'Tamamlandı' : 'Oynanmadı'}
           </span>
-          <button
-            type="button"
-            onClick={onRefresh}
-            disabled={loading}
-            aria-label="Maç verilerini yenile"
-            title="Maç verilerini yenile"
-            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded text-text-secondary transition-colors hover:bg-background-tertiary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus disabled:cursor-default disabled:opacity-50"
-          >
-            <RotateCw className={`w-4 h-4 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} strokeWidth={1.5} aria-hidden="true" />
-          </button>
+          {onRefresh && (
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={loading}
+              aria-label="Maç verilerini yenile"
+              title="Maç verilerini yenile"
+              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded text-text-secondary transition-colors hover:bg-background-tertiary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus disabled:cursor-default disabled:opacity-50"
+            >
+              <RotateCw className={`w-4 h-4 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} strokeWidth={1.5} aria-hidden="true" />
+            </button>
+          )}
         </div>
       </div>
 

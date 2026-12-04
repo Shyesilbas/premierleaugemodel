@@ -43,6 +43,7 @@ import {
 } from '../services/competitionService';
 import { getTeamManagers } from '../services/teamService';
 import { useCompetition } from '../context/competitionState';
+import { STATIC_DATA } from '../utils/staticData';
 
 // The opening phase is a 36-team league (2024/25 on) or eight groups of four (until 2023/24).
 const isFirstPhase = stage => stage === 'league' || stage === 'group';
@@ -600,7 +601,7 @@ export default function FixturesTab({ selectedSeason, setSelectedSeason, onSelec
                 ).map(season => ({ value: season, label: formatSeasonLabel(season) }))}
               />
 
-              {(pendingMatchIds.size > 0 || batchStatus.status === 'running') && (
+              {!STATIC_DATA && (pendingMatchIds.size > 0 || batchStatus.status === 'running') && (
                 <Button
                   variant="secondary"
                   onClick={handleBatchPendingRefresh}
@@ -616,7 +617,7 @@ export default function FixturesTab({ selectedSeason, setSelectedSeason, onSelec
                 </Button>
               )}
 
-              <div className="relative">
+              {!STATIC_DATA && <div className="relative">
                 <Button
                   variant="secondary"
                   onClick={() => setIsSyncMenuOpen(open => !open)}
@@ -649,7 +650,7 @@ export default function FixturesTab({ selectedSeason, setSelectedSeason, onSelec
                     </div>
                   </>
                 )}
-              </div>
+              </div>}
             </>
           </div>
         </div>
@@ -821,7 +822,7 @@ export default function FixturesTab({ selectedSeason, setSelectedSeason, onSelec
           teamForms={teamForms}
           pendingMatchIds={pendingMatchIds}
           refreshingMatchId={refreshingMatchId}
-          onRefreshMatch={handleSingleMatchRefresh}
+          onRefreshMatch={STATIC_DATA ? undefined : handleSingleMatchRefresh}
           onMatchClick={handleMatchClick}
           onSelectTeam={onSelectTeam}
         />

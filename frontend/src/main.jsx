@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
 import { syncDataVersion } from './utils/teamProfileCache'
+import { installStaticApi } from './utils/staticData'
+
+installStaticApi()
 
 // Check before the first render so no tab reads a cache made from data the API has since replaced.
 syncDataVersion().finally(() => {

@@ -3,6 +3,7 @@ import { AlertCircle, BarChart3, Clock, Sparkles, Users } from 'lucide-react';
 import { useCompetition } from '../context/competitionState';
 import { getTeam } from '../data/teams';
 import { invalidateApiCache } from '../services/apiClient';
+import { STATIC_DATA } from '../utils/staticData';
 import { getSingleMatchRefreshStatus, startSingleMatchRefresh } from '../services/competitionService';
 import { getMatchDetails, getMatchPrediction, getRecentMatchForm } from '../services/matchService';
 import { getTeamManagers } from '../services/teamService';
@@ -340,7 +341,7 @@ export default function MatchDetailPage({ match, onBack, backLabel = 'Fikstür',
         recentForm={recentForm}
         onBack={onBack}
         backLabel={backLabel}
-        onRefresh={handleServerMatchRefresh}
+        onRefresh={STATIC_DATA ? undefined : handleServerMatchRefresh}
         onSelectTeam={onSelectTeam}
       />
 
