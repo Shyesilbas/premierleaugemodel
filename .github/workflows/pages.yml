@@ -26,7 +26,9 @@ on:
       - "scripts/ops/build_static_site.py"
       - ".github/workflows/pages.yml"
   schedule:
-    - cron: "41 */6 * * *"
+    # Check every 30 minutes with a 5-second zero-dependency fast-exit:
+    # skips install/build/deploy unless a PL/UCL/UEL match finished, a PL kickoff is within 90m, or 12h elapsed.
+    - cron: "*/30 * * * *"
 
 permissions:
   contents: write
@@ -41,30 +43,172 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      should_deploy: ${{ steps.gate.outputs.needs_run }}
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       PL_COMP_SEASON_ID: "841"
+      UEFA_SEASON_YEAR: "2027"
       ARROW_IO_THREADS: "1"
       OMP_NUM_THREADS: "1"
       OPENBLAS_NUM_THREADS: "1"
     steps:
+      - name: Fast match-completion and lineup check (zero-dependency)
+        id: gate
+        shell: python3 {0}
+        run: |
+          import json, os, subprocess, urllib.request
+          from datetime import datetime, timedelta, timezone
+
+          event_name = os.environ.get("GITHUB_EVENT_NAME", "")
+          out_path = os.environ["GITHUB_OUTPUT"]
+
+          def emit(needs_run: bool, reason: str, state: dict | None = None) -> None:
+              print(f"Gate decision: needs_run={needs_run} ({reason})")
+              with open(out_path, "a", encoding="utf-8") as fh:
+                  fh.write(f"needs_run={'true' if needs_run else 'false'}\n")
+                  if state is not None:
+                      fh.write(f"state_json={json.dumps(state, separators=(',', ':'))}\n")
+
+          def fetch_json(url: str, headers: dict) -> object:
+              req = urllib.request.Request(url, headers=headers)
+              with urllib.request.urlopen(req, timeout=15) as resp:
+                  return json.loads(resp.read().decode("utf-8"))
+
+          now = datetime.now(timezone.utc)
+          pl_season_id = os.environ.get("PL_COMP_SEASON_ID", "841")
+          uefa_year = os.environ.get("UEFA_SEASON_YEAR", "2027")
+
+          pl_completed = None
+          pl_lineup_window = False
+          ucl_completed = None
+          uel_completed = None
+
+          try:
+              pl_data = fetch_json(
+                  f"https://footballapi.pulselive.com/football/fixtures?comps=1&compSeasons={pl_season_id}&pageSize=500&sort=asc",
+                  {
+                      "Origin": "https://www.premierleague.com",
+                      "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36",
+                      "Accept": "*/*",
+                  },
+              )
+              fixtures = pl_data.get("content", []) if isinstance(pl_data, dict) else []
+              pl_completed = sum(1 for fx in fixtures if fx.get("status") == "C")
+              cutoff = now + timedelta(minutes=90)
+              for fx in fixtures:
+                  if fx.get("status") == "C":
+                      continue
+                  millis = (fx.get("kickoff") or {}).get("millis")
+                  if not millis:
+                      continue
+                  ko = datetime.fromtimestamp(float(millis) / 1000.0, tz=timezone.utc)
+                  if now - timedelta(minutes=15) <= ko <= cutoff:
+                      pl_lineup_window = True
+                      break
+          except Exception as exc:
+              print(f"[WARN] PL fast check failed: {exc}")
+
+          uefa_headers = {"Accept": "application/json", "User-Agent": "Mozilla/5.0 PremierLeagueModelApp/1.0"}
+          for label, comp_id in (("ucl", 1), ("uel", 14)):
+              try:
+                  total = 0
+                  offset = 0
+                  while True:
+                      page = fetch_json(
+                          f"https://match.uefa.com/v5/matches?competitionId={comp_id}&seasonYear={uefa_year}&limit=200&offset={offset}",
+                          uefa_headers,
+                      )
+                      if not isinstance(page, list):
+                          break
+                      total += sum(1 for m in page if m.get("status") == "FINISHED")
+                      if len(page) < 200:
+                          break
+                      offset += 200
+                  if label == "ucl":
+                      ucl_completed = total
+                  else:
+                      uel_completed = total
+              except Exception as exc:
+                  print(f"[WARN] UEFA {label} fast check failed: {exc}")
+
+          live_state = {
+              "pl_completed": pl_completed,
+              "ucl_completed": ucl_completed,
+              "uel_completed": uel_completed,
+              "last_full_sync_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+          }
+
+          if event_name != "schedule":
+              emit(True, f"triggered by {event_name}", live_state)
+              raise SystemExit(0)
+
+          prev_state = None
+          try:
+              res = subprocess.run(
+                  ["gh", "release", "download", "demo-data", "-p", "sync-state.json", "-O", "-"],
+                  capture_output=True,
+                  text=True,
+                  timeout=15,
+                  check=False,
+              )
+              if res.returncode == 0 and res.stdout.strip():
+                  prev_state = json.loads(res.stdout)
+          except Exception as exc:
+              print(f"[WARN] Could not read sync-state.json: {exc}")
+
+          if not isinstance(prev_state, dict):
+              emit(True, "no previous sync-state.json", live_state)
+              raise SystemExit(0)
+
+          for key in ("pl_completed", "ucl_completed", "uel_completed"):
+              if live_state[key] is not None and live_state[key] != prev_state.get(key):
+                  emit(True, f"{key} changed ({prev_state.get(key)} -> {live_state[key]})", live_state)
+                  raise SystemExit(0)
+
+          if pl_lineup_window:
+              emit(True, "upcoming PL kickoff within 90m (official XI window)", live_state)
+              raise SystemExit(0)
+
+          last_ts = prev_state.get("last_full_sync_utc")
+          if last_ts:
+              try:
+                  last_dt = datetime.strptime(last_ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+                  if (now - last_dt) >= timedelta(hours=12):
+                      emit(True, "12h periodic refresh due", live_state)
+                      raise SystemExit(0)
+              except ValueError:
+                  emit(True, "invalid last_full_sync_utc", live_state)
+                  raise SystemExit(0)
+          else:
+              emit(True, "missing last_full_sync_utc", live_state)
+              raise SystemExit(0)
+
+          emit(False, "no new finished matches, no imminent PL kickoff, <12h since last sync", live_state)
+
       - uses: actions/checkout@v4
+        if: ${{ steps.gate.outputs.needs_run == 'true' }}
       - uses: actions/setup-python@v5
+        if: ${{ steps.gate.outputs.needs_run == 'true' }}
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements.txt
-      - run: pip install -r requirements.txt httpx
+      - if: ${{ steps.gate.outputs.needs_run == 'true' }}
+        run: pip install -r requirements.txt httpx
       - uses: actions/setup-node@v4
+        if: ${{ steps.gate.outputs.needs_run == 'true' }}
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - run: npm ci
+      - if: ${{ steps.gate.outputs.needs_run == 'true' }}
+        run: npm ci
         working-directory: frontend
 
       - name: Restore the data lake and the previous export
+        if: ${{ steps.gate.outputs.needs_run == 'true' }}
         run: |
           gh release download demo-data -p data-lake.tar.gz -p static-api.tar.gz -D "$RUNNER_TEMP/demo"
           tar -xzf "$RUNNER_TEMP/demo/data-lake.tar.gz"
@@ -73,7 +217,7 @@ jobs:
 
       - name: Sync current-season PL, UCL, and UEL data
         id: sync
-        if: ${{ github.event_name != 'workflow_dispatch' || inputs.skip_sync != true }}
+        if: ${{ steps.gate.outputs.needs_run == 'true' && (github.event_name != 'workflow_dispatch' || inputs.skip_sync != true) }}
         run: |
           season=$(PYTHONPATH=. python3 -c "from src.config import DEFAULT_SEASON; print(DEFAULT_SEASON)")
           echo "season=$season" >> "$GITHUB_OUTPUT"
@@ -123,22 +267,26 @@ jobs:
           fi
 
       - name: Persist updated data lake to demo-data release
-        if: ${{ steps.sync.outputs.data_changed == 'true' }}
+        if: ${{ steps.gate.outputs.needs_run == 'true' && steps.sync.outputs.data_changed == 'true' }}
         run: |
           tar --exclude='.*cache.json' --exclude='.team_tactics*' -czf "$RUNNER_TEMP/data-lake.tar.gz" data/football.db data/competitions
           gh release upload demo-data "$RUNNER_TEMP/data-lake.tar.gz" --clobber
 
       - name: Export the static API
+        if: ${{ steps.gate.outputs.needs_run == 'true' }}
         run: |
           season=$(PYTHONPATH=. python3 -c "from src.config import DEFAULT_SEASON; print(DEFAULT_SEASON)")
           PYTHONPATH=. python3 scripts/ops/build_static_site.py --out site --season "$season" --keep-existing
 
-      - name: Save the export for the next run
+      - name: Save the export and sync state for the next run
+        if: ${{ steps.gate.outputs.needs_run == 'true' }}
         run: |
           tar -czf "$RUNNER_TEMP/static-api.tar.gz" -C site api
-          gh release upload demo-data "$RUNNER_TEMP/static-api.tar.gz" --clobber
+          printf '%s\n' '${{ steps.gate.outputs.state_json }}' > "$RUNNER_TEMP/sync-state.json"
+          gh release upload demo-data "$RUNNER_TEMP/static-api.tar.gz" "$RUNNER_TEMP/sync-state.json" --clobber
 
       - name: Build the frontend
+        if: ${{ steps.gate.outputs.needs_run == 'true' }}
         working-directory: frontend
         env:
           VITE_STATIC_DATA: "1"
@@ -148,11 +296,13 @@ jobs:
           cp -R ../site/api dist/api
 
       - uses: actions/upload-pages-artifact@v3
+        if: ${{ steps.gate.outputs.needs_run == 'true' }}
         with:
           path: frontend/dist
 
   deploy:
     needs: build
+    if: ${{ needs.build.outputs.should_deploy == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
