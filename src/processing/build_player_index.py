@@ -38,10 +38,11 @@ def _extract_details_for_matches(
     players: Dict[int, Dict[str, Any]] = {}
     player_logs: Dict[int, List[Dict[str, Any]]] = {}
 
+    from src.ingest.files import read_json_file
+
     for fp in tqdm(detail_paths, desc=f"Parsing player logs ({season_label})"):
         try:
-            with open(fp, "r", encoding="utf-8") as f:
-                d = json.load(f)
+            d = read_json_file(fp)
         except Exception:
             continue
 
@@ -260,14 +261,20 @@ def parse_player_data(force: bool = False):
                     "away_score": a_score,
                 }
 
+    from src.ingest.files import iter_match_files, match_id_from_filename
+
     known_mids = set(match_meta)
-    detail_files = sorted(matches_dir.glob("*_details.json"))
+    detail_files = iter_match_files(matches_dir, "details")
     orphan_details: List[Path] = []
     season_details: Dict[str, List[Path]] = {s: [] for s in SEASONS}
     for fp in detail_files:
-        stem_id = fp.stem.replace("_details", "")
-        if stem_id.isdigit() and int(stem_id) in known_mids:
-            season_details[match_meta[int(stem_id)]["season"]].append(fp)
+        try:
+            mid_int = match_id_from_filename(fp, "details")
+        except ValueError:
+            orphan_details.append(fp)
+            continue
+        if mid_int in known_mids:
+            season_details[match_meta[mid_int]["season"]].append(fp)
         else:
             orphan_details.append(fp)
 

@@ -8,7 +8,6 @@ this module translates the stored payloads into that shape. Provider ratings are
 
 from __future__ import annotations
 
-import json
 import sqlite3
 from datetime import datetime
 from typing import Any, Dict, List, Optional
@@ -36,12 +35,14 @@ def _kickoff_ms(row: Dict[str, Any]) -> float:
 
 
 def _payloads(conn: sqlite3.Connection, comp_id: int, season: str, kind: str) -> Dict[int, Dict[str, Any]]:
+    from src.db.database import decode_payload
+
     rows = conn.execute(
         "SELECT p.match_id, p.payload FROM external_match_payloads p JOIN matches m ON m.match_id = p.match_id "
         "WHERE m.competition_id = ? AND m.season = ? AND p.provider = ? AND p.kind = ?",
         (comp_id, season, provider_for(comp_id), kind),
     ).fetchall()
-    return {r["match_id"]: json.loads(r["payload"]) for r in rows}
+    return {r["match_id"]: decode_payload(r["payload"]) for r in rows}
 
 
 def build_competition_stats(conn: sqlite3.Connection, comp_id: int, season: str, scope: str, gameweek: Optional[int]) -> Dict[str, Any]:

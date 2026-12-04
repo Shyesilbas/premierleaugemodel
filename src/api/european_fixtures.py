@@ -114,7 +114,6 @@ def european_matches(conn: sqlite3.Connection, club_name: str, season: Optional[
 # People: referees and players appear under slightly different spellings in the two sources
 # ---------------------------------------------------------------------------
 
-import json
 import re
 
 
@@ -198,7 +197,9 @@ def player_european_log(conn: sqlite3.Connection, player_name: str, clubs_by_sea
                 ).fetchone()
                 if payload is None:
                     continue
-                entry = next((e for e in json.loads(payload["payload"]).get("data") or []
+                from src.db.database import decode_payload
+
+                entry = next((e for e in (decode_payload(payload["payload"]) or {}).get("data") or []
                               if e.get("played") and same_person(player_name, e.get("player_name") or "")), None)
                 if entry is None:
                     continue

@@ -12,7 +12,6 @@ The same helpers (team states, strength states, prior filling, interaction featu
 to build the training dataset and to build live prediction rows in the API (see build_prediction_row).
 """
 
-import json
 import logging
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union
@@ -574,11 +573,13 @@ def load_official_match_starters(match_id: Optional[int]) -> Dict[int, List[Tupl
     """Reads official starting XIs (team_id -> [(player_id, position), ...]) from cached match details JSON."""
     if not match_id:
         return {}
-    path = MATCHES_RAW_DIR / f"{int(match_id)}_details.json"
-    if not path.exists():
+    from src.ingest.files import read_json_file, resolve_match_file
+
+    path = resolve_match_file(MATCHES_RAW_DIR, int(match_id), "details")
+    if path is None:
         return {}
     try:
-        d = json.loads(path.read_text(encoding="utf-8"))
+        d = read_json_file(path)
     except Exception:
         return {}
     result: Dict[int, List[Tuple[int, str]]] = {}

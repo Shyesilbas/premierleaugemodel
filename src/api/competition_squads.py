@@ -9,11 +9,11 @@ market values or player ratings, so those stay empty for the cups.
 
 from __future__ import annotations
 
-import json
 import sqlite3
 from typing import Any, Dict, List, Optional, Tuple
 
 from src.analytics.player_ratings import score_external_player_entry
+from src.db.database import decode_payload
 from src.ingest.club_names import club_similarity
 
 UEFA_PROVIDER = "UEFA"
@@ -38,7 +38,7 @@ def _uefa_player_payloads(conn: sqlite3.Connection, comp_id: int, season: str) -
         "AND p.kind = 'player_stats' ORDER BY m.match_date, m.match_id",
         (comp_id, season, UEFA_PROVIDER),
     ).fetchall()
-    return [(r, json.loads(r["payload"])) for r in rows]
+    return [(r, decode_payload(r["payload"])) for r in rows]
 
 
 def _uefa_squads(conn: sqlite3.Connection, comp_id: int, season: str) -> List[Dict[str, Any]]:
@@ -81,7 +81,7 @@ def _competition_payloads(conn: sqlite3.Connection, comp_id: int, season: str, k
         "SELECT payload FROM external_competition_payloads WHERE competition_id = ? AND season = ? AND provider = ? AND kind = ?",
         (comp_id, season, LEGACY_PROVIDER, kind),
     ).fetchall()
-    return [json.loads(r["payload"]) for r in rows]
+    return [decode_payload(r["payload"]) for r in rows]
 
 
 def find_club_payload(conn: sqlite3.Connection, comp_id: int, season: str, kind: str, club_name: str) -> Optional[Dict[str, Any]]:
@@ -131,7 +131,7 @@ def _season_totals(conn: sqlite3.Connection, comp_id: int, season: str, provider
         is_home = local_team_id is not None and row["home_id"] == local_team_id
         team_score = row["home_score"] if is_home else row["away_score"]
         opp_score = row["away_score"] if is_home else row["home_score"]
-        for entry in json.loads(row["payload"]).get("data") or []:
+        for entry in (decode_payload(row["payload"]) or {}).get("data") or []:
             if entry.get("team_id") != provider_team_id or not entry.get("played"):
                 continue
             t = totals.setdefault(entry["player_id"], {"appearances": 0, "starts": 0, "minutes": 0, "goals": 0, "assists": 0, "yellow": 0, "red": 0, "ratings": []})
@@ -264,7 +264,7 @@ def stats_roster(conn: sqlite3.Connection, comp_id: int, season: str) -> Dict[st
     ).fetchall()
     roster: Dict[str, Dict[str, Any]] = {}
     for row in rows:
-        for e in json.loads(row["payload"]).get("data") or []:
+        for e in (decode_payload(row["payload"]) or {}).get("data") or []:
             if e.get("played") and e.get("player_id"):
                 roster.setdefault(e["player_id"], {"name": e.get("player_name"), "position": e.get("position"), "provider_team_id": e.get("team_id")})
     return roster
@@ -276,7 +276,7 @@ def _appeared_player_ids(conn: sqlite3.Connection, comp_id: int, season: str) ->
         "WHERE m.competition_id = ? AND m.season = ? AND p.provider = ? AND p.kind = 'player_stats'",
         (comp_id, season, provider_for(comp_id)),
     ).fetchall()
-    return {e["player_id"] for r in rows for e in json.loads(r["payload"]).get("data") or [] if e.get("played")}
+    return {e["player_id"] for r in rows for e in (decode_payload(r["payload"]) or {}).get("data") or [] if e.get("played")}
 
 
 def list_squad_players(conn: sqlite3.Connection, comp_id: int, season: str, team_id: Optional[int], search: Optional[str], limit: int) -> Dict[str, Any]:
@@ -337,7 +337,7 @@ def build_player_profile(conn: sqlite3.Connection, comp_id: int, season: str, pl
         (comp_id, season, provider_for(comp_id)),
     ).fetchall()
     for row in rows:
-        entry = next((e for e in json.loads(row["payload"]).get("data") or [] if e["player_id"] == player_id), None)
+        entry = next((e for e in (decode_payload(row["payload"]) or {}).get("data") or [] if e["player_id"] == player_id), None)
         if not entry or not entry.get("played"):
             continue
         is_home = row["home_id"] == local_id
@@ -545,7 +545,7 @@ def build_compare_data(conn: sqlite3.Connection, comp_id: int, comp_key: str, de
     for row in stats_rows:
         s = row["season"]
         teams_map = local_teams_by_season.get(s, {})
-        for e in json.loads(row["payload"]).get("data") or []:
+        for e in (decode_payload(row["payload"]) or {}).get("data") or []:
             if not e.get("played") or not e.get("player_id"):
                 continue
             pid = str(e["player_id"])

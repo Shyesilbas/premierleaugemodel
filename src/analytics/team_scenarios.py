@@ -13,7 +13,7 @@ from src.analytics.team_tactics import normalize_season
 
 
 from src.config import MATCHES_RAW_DIR as RAW_MATCHES, PROCESSED_DIR
-from src.ingest.files import atomic_write_json
+from src.ingest.files import atomic_write_json, iter_match_files, read_json_file
 
 SCENARIOS_CACHE_PATH = PROCESSED_DIR / ".team_scenarios_cache.json"
 _SCENARIOS_CACHE_VERSION = 1
@@ -117,7 +117,7 @@ def _scenarios_source_fingerprint() -> list[int]:
     max_mtime = 0
     total_size = 0
     if RAW_MATCHES.exists():
-        for path in RAW_MATCHES.glob("*_stream.json"):
+        for path in iter_match_files(RAW_MATCHES, "stream"):
             try:
                 st = path.stat()
             except OSError:
@@ -148,10 +148,9 @@ def load_team_match_scenarios() -> tuple[dict[int, list[dict[str, Any]]], dict[i
     names: dict[int, str] = {}
     audit: Counter[str] = Counter()
 
-    for path in sorted(RAW_MATCHES.glob("*_stream.json")):
+    for path in iter_match_files(RAW_MATCHES, "stream"):
         try:
-            with path.open("r", encoding="utf-8") as handle:
-                payload = json.load(handle)
+            payload = read_json_file(path)
         except (OSError, json.JSONDecodeError):
             audit["unreadable_streams"] += 1
             continue

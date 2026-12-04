@@ -47,12 +47,13 @@ def build_session(retries: int = 5, backoff_factor: float = 0.5) -> requests.Ses
 
 
 def is_valid_json_file(file_path: Path) -> bool:
-    """Checks if a file exists, is non-empty, and contains valid JSON."""
+    """Checks if a file exists, is non-empty, and contains valid JSON (plain or .json.gz)."""
     if not file_path.exists() or file_path.stat().st_size == 0:
         return False
     try:
-        with open(file_path, "r", encoding="utf-8") as f:
-            json.load(f)
+        from src.ingest.files import read_json_file
+
+        read_json_file(file_path)
         return True
     except Exception:
         return False
@@ -207,14 +208,16 @@ def run_pipeline(
             return None
         match_id = int(raw_match_id)
 
-        stats_file = matches_dir / f"{match_id}_stats.json"
-        stream_file = matches_dir / f"{match_id}_stream.json"
-        details_file = matches_dir / f"{match_id}_details.json"
+        from src.ingest.files import atomic_write_json, resolve_match_file
+
+        existing_stats = resolve_match_file(matches_dir, match_id, "stats")
+        existing_stream = resolve_match_file(matches_dir, match_id, "stream")
+        existing_details = resolve_match_file(matches_dir, match_id, "details")
 
         is_completed = (fix.get("status") == "C") or (fix.get("outcome") is not None)
-        need_stats = is_completed and (force or not is_valid_json_file(stats_file))
-        need_stream = is_completed and (force or not is_valid_json_file(stream_file))
-        need_details = force or not is_valid_json_file(details_file)
+        need_stats = is_completed and (force or existing_stats is None or not is_valid_json_file(existing_stats))
+        need_stream = is_completed and (force or existing_stream is None or not is_valid_json_file(existing_stream))
+        need_details = force or existing_details is None or not is_valid_json_file(existing_details)
 
         if not (need_stats or need_stream or need_details):
             return {"match_id": match_id, "cached": True}
@@ -224,24 +227,24 @@ def run_pipeline(
             if need_stats:
                 s_data = fetch_match_stats(session, match_id)
                 if s_data:
-                    with open(stats_file, "w", encoding="utf-8") as f:
-                        json.dump(s_data, f, ensure_ascii=False)
+                    atomic_write_json(matches_dir / f"{match_id}_stats.json.gz", s_data, compress=True)
+                    (matches_dir / f"{match_id}_stats.json").unlink(missing_ok=True)
                     res["stats"] = 1
                 time.sleep(delay)
 
             if need_stream:
                 st_data = fetch_match_stream(session, match_id)
                 if st_data:
-                    with open(stream_file, "w", encoding="utf-8") as f:
-                        json.dump(st_data, f, ensure_ascii=False)
+                    atomic_write_json(matches_dir / f"{match_id}_stream.json.gz", st_data, compress=True)
+                    (matches_dir / f"{match_id}_stream.json").unlink(missing_ok=True)
                     res["stream"] = 1
                 time.sleep(delay)
 
             if need_details:
                 d_data = fetch_match_details(session, match_id)
                 if d_data:
-                    with open(details_file, "w", encoding="utf-8") as f:
-                        json.dump(d_data, f, ensure_ascii=False)
+                    atomic_write_json(matches_dir / f"{match_id}_details.json.gz", d_data, compress=True)
+                    (matches_dir / f"{match_id}_details.json").unlink(missing_ok=True)
                     res["details"] = 1
                 time.sleep(delay)
 

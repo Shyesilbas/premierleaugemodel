@@ -1,6 +1,5 @@
 """Match detail and odds routes."""
 
-import json
 import logging
 from contextlib import closing
 from pathlib import Path
@@ -100,11 +99,12 @@ def _parse_stream_events(
     saves: Dict[int, int] = {}
 
     stream_events: List[Dict[str, Any]] = []
-    if raw_stream.exists():
+    if raw_stream is not None and raw_stream.exists():
         try:
-            with open(raw_stream, "r", encoding="utf-8") as f:
-                st = json.load(f)
-                stream_events = st.get("events", {}).get("content", [])
+            from src.ingest.files import read_json_file
+
+            st = read_json_file(raw_stream)
+            stream_events = st.get("events", {}).get("content", [])
         except Exception:
             stream_events = []
 
@@ -370,9 +370,10 @@ def _build_comparative_team_stats(
     a_xg: Optional[float],
 ) -> List[Dict[str, Any]]:
     """Build comparative team statistics across 5 tactical categories."""
-    if raw_stats.exists():
-        with open(raw_stats, "r", encoding="utf-8") as f:
-            s_data = json.load(f)
+    if raw_stats is not None and raw_stats.exists():
+        from src.ingest.files import read_json_file
+
+        s_data = read_json_file(raw_stats)
 
         t_data = s_data.get("data", {})
         teams_info = d.get("teams", [])
@@ -787,13 +788,15 @@ def _find_non_premier_league_match(match_id: int) -> Optional[Dict[str, Any]]:
 
 
 def _load_match_payloads(match_id: int, provider: str) -> Dict[str, Dict[str, Any]]:
+    from src.db.database import decode_payload
+
     conn = get_db()
     try:
         rows = conn.execute("SELECT kind, payload FROM external_match_payloads WHERE match_id = ? AND provider = ?", (match_id, provider)).fetchall()
     finally:
         conn.close()
-    payloads = {row["kind"]: json.loads(row["payload"]) for row in rows}
-    return {kind: data for kind, data in payloads.items() if not data.get("unavailable")}
+    payloads = {row["kind"]: decode_payload(row["payload"]) for row in rows}
+    return {kind: data for kind, data in payloads.items() if isinstance(data, dict) and not data.get("unavailable")}
 
 
 def _database_match_details(match: Dict[str, Any]) -> Dict[str, Any]:
@@ -867,9 +870,11 @@ def get_match_full_details(match_id: int):
     if uefa_match is not None:
         return _database_match_details(uefa_match)
 
-    raw_details = MATCHES_RAW_DIR / f"{match_id}_details.json"
-    raw_stream = MATCHES_RAW_DIR / f"{match_id}_stream.json"
-    raw_stats = MATCHES_RAW_DIR / f"{match_id}_stats.json"
+    from src.ingest.files import read_json_file, resolve_match_file
+
+    raw_details = resolve_match_file(MATCHES_RAW_DIR, match_id, "details")
+    raw_stream = resolve_match_file(MATCHES_RAW_DIR, match_id, "stream")
+    raw_stats = resolve_match_file(MATCHES_RAW_DIR, match_id, "stats")
 
     h_xg, a_xg, tot_xg, xg_source, xg_quality = _fetch_match_xg_info(match_id)
 
@@ -892,9 +897,8 @@ def get_match_full_details(match_id: int):
     }
     is_match_completed = False
 
-    if raw_details.exists():
-        with open(raw_details, "r", encoding="utf-8") as f:
-            d = json.load(f)
+    if raw_details is not None and raw_details.exists():
+        d = read_json_file(raw_details)
 
         metadata = {
             "match_id": match_id,

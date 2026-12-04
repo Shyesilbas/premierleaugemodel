@@ -84,12 +84,13 @@ def scores(fixture: Optional[Dict[str, Any]]) -> Tuple[Any, Any]:
     return teams[0].get("score"), teams[1].get("score")
 
 
-def details_have_main_referee(path: Path) -> bool:
-    if not path.exists():
+def details_have_main_referee(path: Optional[Path]) -> bool:
+    if path is None or not path.exists():
         return False
     try:
-        with path.open("r", encoding="utf-8") as stream:
-            details = json.load(stream)
+        from src.ingest.files import read_json_file
+
+        details = read_json_file(path)
     except (OSError, json.JSONDecodeError):
         return False
     for official in details.get("matchOfficials") or []:
@@ -248,8 +249,9 @@ def fetch_one(session, match_id: int, kind: str) -> bool:
         if not result:
             logger.warning("No %s data returned for match %s", kind, match_id)
             return False
-        path = MATCHES_RAW_DIR / f"{match_id}_{kind}.json"
-        atomic_write_json(path, result)
+        path = MATCHES_RAW_DIR / f"{match_id}_{kind}.json.gz"
+        atomic_write_json(path, result, compress=True)
+        (MATCHES_RAW_DIR / f"{match_id}_{kind}.json").unlink(missing_ok=True)
         return True
     except Exception:
         logger.exception("Could not fetch %s for match %s", kind, match_id)
@@ -330,14 +332,16 @@ def sync_season(
         if force_match_refresh:
             completed_changes.append(match_id)
 
+        from src.ingest.files import resolve_match_file
+
         missing = []
         for kind in ("stats", "stream", "details"):
-            cached_path = matches_dir / f"{match_id}_{kind}.json"
-            missing_file = not cached_path.exists()
+            cached_path = resolve_match_file(matches_dir, match_id, kind)
+            missing_file = cached_path is None
             missing_referee = (
                 kind == "details"
                 and not details_have_main_referee(cached_path)
-                and (not cached_path.exists() or time.time() - cached_path.stat().st_mtime >= 6 * 60 * 60)
+                and (cached_path is None or time.time() - cached_path.stat().st_mtime >= 6 * 60 * 60)
             )
             if (force_match_refresh and kind in ("stats", "stream", "details")) or missing_file or missing_referee:
                 missing.append(kind)

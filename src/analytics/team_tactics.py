@@ -15,7 +15,7 @@ from typing import Any
 
 
 from src.config import DB_PATH, MATCHES_RAW_DIR as RAW_MATCHES, PROCESSED_DIR
-from src.ingest.files import atomic_write_json
+from src.ingest.files import atomic_write_json, iter_match_files, read_json_file
 
 TACTICS_CACHE_PATH = PROCESSED_DIR / ".team_tactics_rows_cache.json"
 _TACTICS_CACHE_VERSION = 1
@@ -228,7 +228,7 @@ def _tactics_source_fingerprint() -> list[int]:
     max_mtime = 0
     total_size = 0
     if RAW_MATCHES.exists():
-        for path in RAW_MATCHES.glob("*_stats.json"):
+        for path in iter_match_files(RAW_MATCHES, "stats"):
             try:
                 st = path.stat()
             except OSError:
@@ -263,10 +263,9 @@ def load_team_match_rows() -> tuple[dict[int, list[dict[str, Any]]], dict[int, s
     by_team: dict[int, list[dict[str, Any]]] = defaultdict(list)
     team_names: dict[int, str] = {}
 
-    for path in sorted(RAW_MATCHES.glob("*_stats.json")):
+    for path in iter_match_files(RAW_MATCHES, "stats"):
         try:
-            with path.open("r", encoding="utf-8") as handle:
-                payload = json.load(handle)
+            payload = read_json_file(path)
         except (OSError, json.JSONDecodeError):
             continue
 

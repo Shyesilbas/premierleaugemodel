@@ -9,7 +9,6 @@ The current season is reported separately from completed seasons.
 
 from __future__ import annotations
 
-import json
 import re
 from datetime import date
 from collections import Counter, defaultdict
@@ -76,9 +75,10 @@ def load_stats() -> tuple[dict[str, dict[str, Any]], dict[str, Counter[str]], Co
     metric_names_by_season: dict[str, Counter[str]] = defaultdict(Counter)
     all_metric_names: Counter[str] = Counter()
 
-    for path in sorted(RAW_MATCHES.glob("*_stats.json")):
-        with path.open("r", encoding="utf-8") as handle:
-            payload = json.load(handle)
+    from src.ingest.files import iter_match_files, read_json_file
+
+    for path in iter_match_files(RAW_MATCHES, "stats"):
+        payload = read_json_file(path)
 
         entity = payload.get("entity", {})
         gameweek = entity.get("gameweek", {})
@@ -130,9 +130,10 @@ def build_report() -> str:
     seasons, metric_names_by_season, all_metric_names = load_stats()
     ordered_seasons = sorted(seasons)
     shot_split = Counter()
-    for path in sorted(RAW_MATCHES.glob("*_stats.json")):
-        with path.open("r", encoding="utf-8") as handle:
-            payload = json.load(handle)
+    from src.ingest.files import iter_match_files, read_json_file
+
+    for path in iter_match_files(RAW_MATCHES, "stats"):
+        payload = read_json_file(path)
         for team_stats in payload.get("data", {}).values():
             metrics = {
                 item.get("name"): item.get("value")

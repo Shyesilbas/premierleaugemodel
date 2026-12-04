@@ -42,14 +42,16 @@ def _completed(fixture: dict[str, Any]) -> bool:
 def _raw_metric_coverage(fixtures: list[dict[str, Any]]) -> tuple[dict[str, int], int]:
     counts = {metric: 0 for metric in TRACKED_METRICS.values()}
     denominator = 0
+    from src.ingest.files import read_json_file, resolve_match_file
+
     for fixture in fixtures:
         if not _completed(fixture):
             continue
         denominator += 2
-        stats_path = RAW / "matches" / f"{int(fixture['id'])}_stats.json"
-        if not stats_path.exists():
+        stats_path = resolve_match_file(RAW / "matches", int(fixture["id"]), "stats")
+        if stats_path is None:
             continue
-        payload = json.loads(stats_path.read_text(encoding="utf-8"))
+        payload = read_json_file(stats_path)
         stats = payload.get("data") or {}
         for team in fixture["teams"][:2]:
             team_id = str(int(team.get("team", {}).get("id", 0)))
@@ -81,16 +83,18 @@ def build_report() -> str:
             duplicate_ids += int(match_id in seen_ids)
             seen_ids.add(match_id)
         all_fixtures.extend(fixtures)
+        from src.ingest.files import resolve_match_file
+
         stats_count = sum(
-            (RAW / "matches" / f"{int(fixture['id'])}_stats.json").exists()
+            resolve_match_file(RAW / "matches", int(fixture["id"]), "stats") is not None
             for fixture in fixtures if _completed(fixture)
         )
         stream_count = sum(
-            (RAW / "matches" / f"{int(fixture['id'])}_stream.json").exists()
+            resolve_match_file(RAW / "matches", int(fixture["id"]), "stream") is not None
             for fixture in fixtures if _completed(fixture)
         )
         details_count = sum(
-            (RAW / "matches" / f"{int(fixture['id'])}_details.json").exists()
+            resolve_match_file(RAW / "matches", int(fixture["id"]), "details") is not None
             for fixture in fixtures if _completed(fixture)
         )
         season_rows.append((season, len(fixtures), completed, stats_count, stream_count, details_count, len(fixtures) - completed))

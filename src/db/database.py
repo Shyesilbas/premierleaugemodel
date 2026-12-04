@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import sqlite3
+import zlib
 from contextlib import closing
 from typing import Any, Dict, List, Optional
 
@@ -16,6 +17,35 @@ import pandas as pd
 logger = logging.getLogger("db_layer")
 
 from src.config import DATA_DIR, DB_PATH, DEFAULT_SEASON, MATCHES_SUMMARY_PATH, RAW_DIR, SEASONS
+
+
+def encode_payload(payload: Any) -> bytes:
+    """Serialize a JSON payload and zlib-compress it for compact SQLite storage."""
+    if isinstance(payload, (bytes, memoryview)):
+        raw = bytes(payload)
+        try:
+            zlib.decompress(raw)
+            return raw
+        except zlib.error:
+            return zlib.compress(raw, level=6)
+    text = payload if isinstance(payload, str) else json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    return zlib.compress(text.encode("utf-8"), level=6)
+
+
+def decode_payload(raw: Any) -> Any:
+    """Decode a payload stored in SQLite as either zlib-compressed BLOB or legacy plain JSON TEXT."""
+    if raw is None:
+        return None
+    if isinstance(raw, (bytes, memoryview)):
+        blob = bytes(raw)
+        try:
+            text = zlib.decompress(blob).decode("utf-8")
+        except zlib.error:
+            text = blob.decode("utf-8")
+        return json.loads(text)
+    if isinstance(raw, str):
+        return json.loads(raw)
+    return raw
 
 
 def get_db(db_path: Optional[Any] = None):

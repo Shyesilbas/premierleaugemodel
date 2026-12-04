@@ -100,10 +100,29 @@ def kickoff(match_date: Optional[str], time_label: Optional[str]) -> pd.Timestam
     return pd.Timestamp(local.astimezone(ZoneInfo("UTC")).replace(tzinfo=None))
 
 
+def _register_decode_json(conn: sqlite3.Connection) -> None:
+    import zlib
+
+    def _decode_json_text(raw: object) -> Optional[str]:
+        if raw is None:
+            return None
+        if isinstance(raw, (bytes, memoryview)):
+            blob = bytes(raw)
+            try:
+                return zlib.decompress(blob).decode("utf-8")
+            except zlib.error:
+                return blob.decode("utf-8")
+        return str(raw)
+
+    conn.create_function("decode_json", 1, _decode_json_text)
+
+
 def load_league_matches(conn: sqlite3.Connection, competition_id: int) -> pd.DataFrame:
     """Matches of one competition with the statistics both teams recorded, ordered by kick-off."""
+    _register_decode_json(conn)
     columns = ", ".join(
-        f"json_extract(p.payload, '{path}.home') AS home_{name}, json_extract(p.payload, '{path}.away') AS away_{name}"
+        f"json_extract(decode_json(p.payload), '{path}.home') AS home_{name}, "
+        f"json_extract(decode_json(p.payload), '{path}.away') AS away_{name}"
         for name, path in STAT_PATHS.items()
     )
     frame = pd.read_sql_query(
@@ -123,15 +142,17 @@ def load_league_matches(conn: sqlite3.Connection, competition_id: int) -> pd.Dat
 
 def load_player_lines(conn: sqlite3.Connection, competition_id: int) -> pd.DataFrame:
     """One row per player and match from the provider's player statistics: rating, minutes, position and whether he started."""
+    _register_decode_json(conn)
     lines = pd.read_sql_query(
-        """SELECT m.match_id, json_extract(mp.payload, '$.data.home_team.id') AS home_provider, json_extract(j.value, '$.team_id') AS team_provider,
+        """SELECT m.match_id, json_extract(decode_json(mp.payload), '$.data.home_team.id') AS home_provider,
+                  json_extract(j.value, '$.team_id') AS team_provider,
                   json_extract(j.value, '$.player_id') AS player_id, json_extract(j.value, '$.position') AS position,
                   json_extract(j.value, '$.rating') AS rating, json_extract(j.value, '$.started') AS started,
                   json_extract(j.value, '$.minutes_played') AS minutes
            FROM matches m
            JOIN external_match_payloads ps ON ps.match_id = m.match_id AND ps.provider = 'TheStatsAPI' AND ps.kind = 'player_stats'
            JOIN external_match_payloads mp ON mp.match_id = m.match_id AND mp.provider = 'TheStatsAPI' AND mp.kind = 'match'
-           JOIN json_each(ps.payload, '$.data') j
+           JOIN json_each(decode_json(ps.payload), '$.data') j
            WHERE m.competition_id = ?""",
         conn, params=(competition_id,),
     )

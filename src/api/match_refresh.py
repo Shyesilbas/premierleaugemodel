@@ -164,7 +164,9 @@ def list_pending_matches(season: str = DEFAULT_SEASON, competition: str = "premi
             continue
 
         if comp.provider == "pulselive":
-            if any(not (MATCHES_RAW_DIR / f"{mid}_{kind}.json").exists() for kind in ("stats", "stream", "details")):
+            from src.ingest.files import resolve_match_file
+
+            if any(resolve_match_file(MATCHES_RAW_DIR, mid, kind) is None for kind in ("stats", "stream", "details")):
                 pending_ids.append(mid)
         elif comp.provider == "uefa":
             if "player_stats" not in existing_payloads.get(mid, set()):
@@ -333,11 +335,14 @@ def _refresh_pl_match_sync(match_id: int, season: str, session: Any) -> Dict[str
     stats_data = fetch_match_stats(session, match_id)
     stream_data = fetch_match_stream(session, match_id)
 
-    atomic_write_json(MATCHES_RAW_DIR / f"{match_id}_details.json", details_data)
+    atomic_write_json(MATCHES_RAW_DIR / f"{match_id}_details.json.gz", details_data, compress=True)
+    (MATCHES_RAW_DIR / f"{match_id}_details.json").unlink(missing_ok=True)
     if isinstance(stats_data, dict):
-        atomic_write_json(MATCHES_RAW_DIR / f"{match_id}_stats.json", stats_data)
+        atomic_write_json(MATCHES_RAW_DIR / f"{match_id}_stats.json.gz", stats_data, compress=True)
+        (MATCHES_RAW_DIR / f"{match_id}_stats.json").unlink(missing_ok=True)
     if isinstance(stream_data, dict):
-        atomic_write_json(MATCHES_RAW_DIR / f"{match_id}_stream.json", stream_data)
+        atomic_write_json(MATCHES_RAW_DIR / f"{match_id}_stream.json.gz", stream_data, compress=True)
+        (MATCHES_RAW_DIR / f"{match_id}_stream.json").unlink(missing_ok=True)
 
     fixture_path = RAW_DIR / f"fixtures_{season}.json"
     fixtures = load_fixture_file(fixture_path)

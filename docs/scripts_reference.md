@@ -214,6 +214,7 @@ Bir turnuvanın eğitimi yalnızca kendi klasörlerini okur ve yazar. `train_mat
 | `test_api_security.py` | Yönetim jetonu (`PLM_ADMIN_TOKEN`) ve CORS kökenleri; mini uygulamayla, veri gerektirmez. |
 | `test_count_models.py` | Beş sayım eğiticisinin ortak yardımcıları ve her eğiticinin sentetik veriyle uçtan uca çalışması. |
 | `test_ingest_files.py` | `atomic_write_json`. |
+| `test_compact_storage.py` | Şeffaf `.json`/`.json.gz` ham maç okuyucuları ve SQLite `zlib` payload kodlama/çözme uyumluluk testleri. |
 | `test_start.py` | `start.py` port mantığı, süreç grubu kapanışı, başlangıç git senkronu ve backend açılış eksik-maç kontrolü. |
 | `test_telegram_notifier.py` | `telegram_notifier.py` mesaj biçimlendirme (TSİ, HTML kaçış, bölme), haftalık özet ve kimlik bilgisi koruma testleri. |
 | `test_train_serve_parity.py` | Eğitim ve çıkarım özelliklerinin (ilk 11 hücum/savunma farkları dahil) birebir eşleşmesi, koşullu NB2 dispersiyonu ve dış sezon kapı izolasyonu. |
@@ -272,6 +273,7 @@ Tek seferlik analizler; üretim pipeline'ında kullanılmaz. Çoğu 1.200 maçl�
 | `scripts/check_no_emoji.py` | Kod, doküman ve yapılandırma dosyalarında sıfır emoji kuralını denetler. |
 | `scripts/check_docs.py` | `docs/README.md` kapsamını, kırık linkleri, sembol eşleşmesini, kelime bütçelerini ve eski yolları denetler. |
 | `scripts/check_api_endpoints.py` | `src/api/` FastAPI rotaları ile `frontend/src/` çağrılarının birebir eşleşmesini doğrular. |
+| `scripts/compact_data_storage.py` | Ham maç JSON arşivlerini `.json.gz` yapar, SQLite `external_match_payloads` satırlarını `zlib` ile sıkıştırıp `VACUUM` çalıştırır (`--dry-run` destekli). |
 
 ## Zamanlama için notlar
 

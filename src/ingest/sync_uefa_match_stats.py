@@ -19,7 +19,6 @@ Needs:  nothing. Runs are resumable: matches that already have both payloads are
 from __future__ import annotations
 
 import argparse
-import json
 import logging
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -234,10 +233,12 @@ def store_match(conn: sqlite3.Connection, comp_key: str, match_id: int, payloads
     for kind, payload in payloads.items():
         if payload is None:
             continue
+        from src.db.database import encode_payload
+
         write_json(match_payload_path(comp_key, "uefa", match_id, kind), payload)
         conn.execute(
             "INSERT OR REPLACE INTO external_match_payloads (match_id, provider, kind, provider_match_id, payload, fetched_at_utc) VALUES (?,?,?,?,?,?)",
-            (match_id, PROVIDER, kind, str(match_id), json.dumps(payload, ensure_ascii=False), _now()),
+            (match_id, PROVIDER, kind, str(match_id), encode_payload(payload), _now()),
         )
         stored += 1
     team = payloads.get("team_stats")

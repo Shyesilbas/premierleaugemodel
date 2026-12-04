@@ -391,11 +391,16 @@ def main() -> None:
         mid = int(fx["match_id"])
         details = fetch_match_details(session, mid)
         if details:
-            atomic_write_json(MATCHES_RAW_DIR / f"{mid}_details.json", details)
+            atomic_write_json(MATCHES_RAW_DIR / f"{mid}_details.json.gz", details, compress=True)
+            plain = MATCHES_RAW_DIR / f"{mid}_details.json"
+            if plain.exists():
+                plain.unlink(missing_ok=True)
         else:
-            cached = MATCHES_RAW_DIR / f"{mid}_details.json"
-            if cached.exists():
-                details = json.loads(cached.read_text(encoding="utf-8"))
+            from src.ingest.files import read_json_file, resolve_match_file
+
+            cached = resolve_match_file(MATCHES_RAW_DIR, mid, "details")
+            if cached is not None:
+                details = read_json_file(cached)
 
         xi_updates = print_match_report(
             fx=fx,

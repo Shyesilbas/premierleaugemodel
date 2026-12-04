@@ -123,14 +123,16 @@ def _extract_main_referee(officials: Any) -> Optional[str]:
 def _load_match_details_json(match_id: Any, matches_raw_dir: Path = MATCHES_RAW_DIR) -> Dict[str, Any]:
     if not match_id:
         return {}
+    from src.ingest.files import read_json_file, resolve_match_file
+
     try:
-        details_path = matches_raw_dir / f"{int(match_id)}_details.json"
+        details_path = resolve_match_file(matches_raw_dir, int(match_id), "details")
     except (TypeError, ValueError):
         return {}
-    if not details_path.exists():
+    if details_path is None:
         return {}
     try:
-        data = json.loads(details_path.read_text(encoding="utf-8"))
+        data = read_json_file(details_path)
         return data if isinstance(data, dict) else {}
     except (OSError, json.JSONDecodeError):
         return {}

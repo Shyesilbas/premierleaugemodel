@@ -413,26 +413,17 @@ def process_season(season_name: str) -> Tuple[pd.DataFrame, pd.DataFrame]:
     events_rows = []
     matches_dir = raw_dir / "matches"
 
+    from src.ingest.files import read_json_file, resolve_match_file
+
     for fix in tqdm(fixtures, desc=f"Parsing {season_name}"):
         match_id = int(fix["id"])
-        stats_file = matches_dir / f"{match_id}_stats.json"
-        stream_file = matches_dir / f"{match_id}_stream.json"
-        details_file = matches_dir / f"{match_id}_details.json"
+        stats_file = resolve_match_file(matches_dir, match_id, "stats")
+        stream_file = resolve_match_file(matches_dir, match_id, "stream")
+        details_file = resolve_match_file(matches_dir, match_id, "details")
 
-        stats_data = None
-        if stats_file.exists():
-            with open(stats_file, "r", encoding="utf-8") as f:
-                stats_data = json.load(f)
-
-        details_data = None
-        if details_file.exists():
-            with open(details_file, "r", encoding="utf-8") as f:
-                details_data = json.load(f)
-
-        stream_data = None
-        if stream_file.exists():
-            with open(stream_file, "r", encoding="utf-8") as f:
-                stream_data = json.load(f)
+        stats_data = read_json_file(stats_file) if stats_file is not None else None
+        details_data = read_json_file(details_file) if details_file is not None else None
+        stream_data = read_json_file(stream_file) if stream_file is not None else None
 
         match_record = parse_match(fix, stats_data, details_data, stream_data)
         if match_record:

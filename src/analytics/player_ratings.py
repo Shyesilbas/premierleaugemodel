@@ -60,15 +60,14 @@ def get_match_bookings_map() -> Dict[int, Dict[int, Dict[str, int]]]:
     # Incrementally parse any raw match details newer than the cache (or all files on cold build).
     updated = False
     if MATCHES_RAW_DIR.exists():
-        for f in MATCHES_RAW_DIR.glob("*_details.json"):
+        from src.ingest.files import iter_match_files, match_id_from_filename, read_json_file
+
+        for f in iter_match_files(MATCHES_RAW_DIR, "details"):
             try:
-                mid_str = f.stem.replace("_details", "")
-                if not mid_str.isdigit():
-                    continue
+                mid = match_id_from_filename(f, "details")
                 if cache_mtime > 0.0 and f.stat().st_mtime <= cache_mtime:
                     continue
-                mid = int(mid_str)
-                d = json.loads(f.read_text(encoding="utf-8"))
+                d = read_json_file(f)
                 b_map: Dict[int, Dict[str, int]] = {}
                 for e in d.get("events", []):
                     if e.get("type") == "B":
@@ -546,10 +545,12 @@ def get_team_starting_xi(
     Otherwise returns (False, projected_starting_xi) computed from most frequent starters.
     """
     if match_id:
-        path = MATCHES_RAW_DIR / f"{match_id}_details.json"
-        if path.exists():
+        from src.ingest.files import read_json_file, resolve_match_file
+
+        path = resolve_match_file(MATCHES_RAW_DIR, match_id, "details")
+        if path is not None:
             try:
-                d = json.loads(path.read_text(encoding="utf-8"))
+                d = read_json_file(path)
                 teams_info = d.get("teams", [])
                 for idx, tl in enumerate(d.get("teamLists") or []):
                     if not tl or not isinstance(tl, dict):

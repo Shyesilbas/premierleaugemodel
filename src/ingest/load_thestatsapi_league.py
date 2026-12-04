@@ -59,9 +59,11 @@ def load_match_payloads(conn, comp_key: str, comp_id: int, season: str, fixtures
                 continue
             found = True
             db_kind = kind
+            from src.db.database import encode_payload
+
             conn.execute(
                 "INSERT OR REPLACE INTO external_match_payloads (match_id, provider, kind, provider_match_id, payload, fetched_at_utc) VALUES (?,?,?,?,?,?)",
-                (match_id, PROVIDER, db_kind, fixture["id"], json.dumps(payload, ensure_ascii=False), _now()),
+                (match_id, PROVIDER, db_kind, fixture["id"], encode_payload(payload), _now()),
             )
             counts["payloads"] += 1
             if payload.get("unavailable"):

@@ -36,12 +36,14 @@ def export_database_payloads(conn) -> dict:
            FROM external_match_payloads p JOIN matches m ON m.match_id = p.match_id
            WHERE m.competition_id IN (2, 3)"""
     )
+    from src.db.database import decode_payload
+
     for match_id, provider, kind, payload, competition_id in rows:
         path = match_payload_path(COMPETITIONS[competition_id], provider, match_id, kind)
         if path.exists():
             counts["skipped"] += 1
             continue
-        write_json(path, json.loads(payload))
+        write_json(path, decode_payload(payload))
         counts["match_payloads"] += 1
     rows = conn.execute(
         "SELECT competition_id, season, provider, kind, ref, payload FROM external_competition_payloads WHERE competition_id IN (2, 3)"
