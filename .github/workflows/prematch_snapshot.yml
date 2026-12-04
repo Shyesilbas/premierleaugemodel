@@ -60,14 +60,16 @@ jobs:
             echo "force_sync=${{ inputs.force_sync }}" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Fast PulseLive kickoff check (zero-dependency)
+      - name: Fast PulseLive kickoff and result check (zero-dependency)
         id: check_kickoffs
         if: ${{ steps.ctx.outputs.run_mode == 'prematch' && steps.ctx.outputs.force_sync != 'true' }}
         shell: python3 {0}
         env:
           HORIZON_HOURS: ${{ steps.ctx.outputs.horizon_hours }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
-          import json, os, urllib.request
+          import base64, json, os, urllib.request
           from datetime import datetime, timedelta, timezone
 
           horizon_h = float(os.environ.get("HORIZON_HOURS", "0.95"))
@@ -83,38 +85,65 @@ jobs:
           )
           now = datetime.now(timezone.utc)
           cutoff = now + timedelta(hours=horizon_h)
+          recent_cutoff = now - timedelta(hours=36)
           upcoming = []
+          recent_completed = []
           try:
               with urllib.request.urlopen(req, timeout=15) as resp:
                   fixtures = json.loads(resp.read().decode("utf-8")).get("content", [])
               for fx in fixtures:
-                  if fx.get("status") == "C":
-                      continue
                   millis = (fx.get("kickoff") or {}).get("millis")
                   if not millis:
                       continue
                   ko = datetime.fromtimestamp(float(millis) / 1000.0, tz=timezone.utc)
-                  if now < ko <= cutoff:
-                      teams = fx.get("teams") or []
-                      names = " vs ".join((t.get("team") or {}).get("shortName", "?") for t in teams)
-                      upcoming.append(f"{fx.get('id')} ({names} @ {ko.strftime('%H:%M UTC')})")
+                  teams = fx.get("teams") or []
+                  names = " vs ".join((t.get("team") or {}).get("shortName", "?") for t in teams)
+                  mid = int(float(fx.get("id")))
+                  if fx.get("status") == "C":
+                      if recent_cutoff <= ko <= now:
+                          recent_completed.append((mid, f"{mid} ({names})"))
+                  elif now < ko <= cutoff:
+                      upcoming.append(f"{mid} ({names} @ {ko.strftime('%H:%M UTC')})")
           except Exception as exc:
               print(f"Warning: fast kickoff check failed ({exc}); proceeding to full run.")
               upcoming = ["fallback"]
 
+          if recent_completed:
+              notified = set()
+              repo = os.environ.get("GITHUB_REPOSITORY", "")
+              tok = os.environ.get("GITHUB_TOKEN", "")
+              if repo and tok:
+                  try:
+                      gh_req = urllib.request.Request(
+                          f"https://api.github.com/repos/{repo}/contents/reports/telegram_notified_results.json",
+                          headers={"Authorization": f"Bearer {tok}", "Accept": "application/vnd.github+json"},
+                      )
+                      with urllib.request.urlopen(gh_req, timeout=10) as gh_resp:
+                          gh_data = json.loads(gh_resp.read().decode("utf-8"))
+                          raw_json = base64.b64decode(gh_data.get("content", "")).decode("utf-8")
+                          notified = {int(x) for x in (json.loads(raw_json).get("notified_match_ids") or [])}
+                  except Exception:
+                      pass
+              recent_completed = [item for item in recent_completed if item[0] not in notified]
+
           has_upcoming = "true" if upcoming else "false"
+          has_recent_results = "true" if recent_completed else "false"
+          needs_run = "true" if (upcoming or recent_completed) else "false"
           print(f"Upcoming within {horizon_h}h: {upcoming or 'none'}")
+          print(f"Unnotified recent completed (36h): {[lbl for _, lbl in recent_completed] or 'none'}")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
               fh.write(f"has_upcoming={has_upcoming}\n")
+              fh.write(f"has_recent_results={has_recent_results}\n")
+              fh.write(f"needs_run={needs_run}\n")
 
       - name: Checkout repository
-        if: ${{ steps.ctx.outputs.run_mode != 'prematch' || steps.ctx.outputs.force_sync == 'true' || steps.check_kickoffs.outputs.has_upcoming == 'true' }}
+        if: ${{ steps.ctx.outputs.run_mode != 'prematch' || steps.ctx.outputs.force_sync == 'true' || steps.check_kickoffs.outputs.needs_run == 'true' }}
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
       - name: Set up Python 3.12
-        if: ${{ steps.ctx.outputs.run_mode != 'prematch' || steps.ctx.outputs.force_sync == 'true' || steps.check_kickoffs.outputs.has_upcoming == 'true' }}
+        if: ${{ steps.ctx.outputs.run_mode != 'prematch' || steps.ctx.outputs.force_sync == 'true' || steps.check_kickoffs.outputs.needs_run == 'true' }}
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -122,11 +151,11 @@ jobs:
           cache-dependency-path: requirements.txt
 
       - name: Install Python dependencies
-        if: ${{ steps.ctx.outputs.run_mode != 'prematch' || steps.ctx.outputs.force_sync == 'true' || steps.check_kickoffs.outputs.has_upcoming == 'true' }}
+        if: ${{ steps.ctx.outputs.run_mode != 'prematch' || steps.ctx.outputs.force_sync == 'true' || steps.check_kickoffs.outputs.needs_run == 'true' }}
         run: pip install -r requirements.txt
 
       - name: Restore Premier League data cache
-        if: ${{ steps.ctx.outputs.run_mode != 'prematch' || steps.ctx.outputs.force_sync == 'true' || steps.check_kickoffs.outputs.has_upcoming == 'true' }}
+        if: ${{ steps.ctx.outputs.run_mode != 'prematch' || steps.ctx.outputs.force_sync == 'true' || steps.check_kickoffs.outputs.needs_run == 'true' }}
         id: data_cache
         uses: actions/cache/restore@v4
         with:
@@ -147,7 +176,7 @@ jobs:
 
       - name: Bootstrap or incrementally sync Premier League data
         id: sync
-        if: ${{ steps.ctx.outputs.run_mode != 'prematch' || steps.ctx.outputs.force_sync == 'true' || steps.check_kickoffs.outputs.has_upcoming == 'true' }}
+        if: ${{ steps.ctx.outputs.run_mode != 'prematch' || steps.ctx.outputs.force_sync == 'true' || steps.check_kickoffs.outputs.needs_run == 'true' }}
         run: |
           FEATURES_FILE="data/competitions/premier_league/processed/features_matches_all.parquet"
           FIXTURES_FILE="data/competitions/premier_league/raw/fixtures_2026_27.json"
@@ -165,7 +194,7 @@ jobs:
             python3 -m src.ingest.sync_season_data --season-name 2024_25 --season-id 719 --no-rebuild
             python3 -m src.ingest.sync_season_data --season-name 2025_26 --season-id 777 --no-rebuild
             python3 -m src.ingest.sync_season_data --season-name 2026_27 --season-id 841
-          elif [ "${{ steps.ctx.outputs.run_mode }}" != "prematch" ] || [ "${{ steps.ctx.outputs.force_sync }}" = "true" ] || [ -z "$(find "$FIXTURES_FILE" -mmin -720 2>/dev/null)" ]; then
+          elif [ "${{ steps.ctx.outputs.run_mode }}" != "prematch" ] || [ "${{ steps.ctx.outputs.force_sync }}" = "true" ] || [ "${{ steps.check_kickoffs.outputs.has_recent_results }}" = "true" ] || [ -z "$(find "$FIXTURES_FILE" -mmin -720 2>/dev/null)" ]; then
             echo "Refreshing 2026_27 season data..."
             python3 -m src.ingest.sync_season_data --season-name 2026_27 --season-id 841
           else
@@ -203,8 +232,16 @@ jobs:
         run: python3 run_full_pipeline.py --skip rebuild
 
       - name: Score completed prospective forecasts
-        if: ${{ steps.ctx.outputs.run_mode == 'sync_and_score' || steps.ctx.outputs.run_mode == 'weekly_retrain' }}
+        if: ${{ steps.ctx.outputs.run_mode == 'sync_and_score' || steps.ctx.outputs.run_mode == 'weekly_retrain' || steps.check_kickoffs.outputs.has_recent_results == 'true' }}
         run: python3 -m src.analytics.prospective_1x2_benchmark score
+
+      - name: Send Telegram post-match results notification
+        if: ${{ steps.ctx.outputs.run_mode == 'sync_and_score' || steps.ctx.outputs.run_mode == 'weekly_retrain' || steps.check_kickoffs.outputs.has_recent_results == 'true' }}
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python3 -m src.analytics.telegram_notifier results --since-days 3
 
       - name: Send Telegram weekly summary
         if: ${{ steps.ctx.outputs.run_mode == 'weekly_retrain' }}
@@ -215,7 +252,7 @@ jobs:
         run: python3 -m src.analytics.telegram_notifier weekly --retrained "${{ steps.sync.outputs.new_matches }}"
 
       - name: Save updated Premier League data cache
-        if: ${{ steps.ctx.outputs.run_mode != 'prematch' || steps.ctx.outputs.force_sync == 'true' || steps.check_kickoffs.outputs.has_upcoming == 'true' }}
+        if: ${{ steps.ctx.outputs.run_mode != 'prematch' || steps.ctx.outputs.force_sync == 'true' || steps.check_kickoffs.outputs.needs_run == 'true' }}
         uses: actions/cache/save@v4
         with:
           path: |
@@ -232,25 +269,32 @@ jobs:
           key: pl-data-lake-${{ github.run_id }}
 
       - name: Commit and push updated forecasts or retrained models
-        if: ${{ steps.ctx.outputs.run_mode == 'weekly_retrain' || (steps.ctx.outputs.run_mode == 'prematch' && (steps.ctx.outputs.force_sync == 'true' || steps.check_kickoffs.outputs.has_upcoming == 'true')) }}
+        if: ${{ steps.ctx.outputs.run_mode != 'prematch' || steps.ctx.outputs.force_sync == 'true' || steps.check_kickoffs.outputs.needs_run == 'true' }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           if [ "${{ steps.ctx.outputs.run_mode }}" = "weekly_retrain" ]; then
-            PATHS="models/production/premier_league/ reports/model_benchmarks.md reports/data_quality.md reports/team_tactical_data_audit.md reports/team_scenario_validation.md reports/prospective_1x2_scorecard.json"
+            PATHS="models/production/premier_league/ reports/model_benchmarks.md reports/data_quality.md reports/team_tactical_data_audit.md reports/team_scenario_validation.md reports/prospective_1x2_scorecard.json reports/telegram_notified_results.json"
             COMMIT_MSG="chore: weekly PL sync and model retrain"
           else
-            PATHS="data/competitions/premier_league/processed/1x2_forecast_log.jsonl"
-            COMMIT_MSG="chore: log pre-match official-XI forecasts"
+            PATHS="data/competitions/premier_league/processed/1x2_forecast_log.jsonl reports/prospective_1x2_scorecard.json reports/telegram_notified_results.json"
+            COMMIT_MSG="chore: update pre-match forecasts and post-match results"
           fi
 
-          if git diff --quiet -- $PATHS; then
+          EXISTING_PATHS=""
+          for p in $PATHS; do
+            if [ -e "$p" ]; then
+              EXISTING_PATHS="$EXISTING_PATHS $p"
+            fi
+          done
+
+          if [ -z "$EXISTING_PATHS" ] || [ -z "$(git status --porcelain -- $EXISTING_PATHS)" ]; then
             echo "No tracked changes to commit."
             exit 0
           fi
 
-          git add -- $PATHS
+          git add -- $EXISTING_PATHS
           git commit -m "$COMMIT_MSG"
           git pull --rebase origin "${GITHUB_REF_NAME}"
           git push origin "HEAD:${GITHUB_REF_NAME}"

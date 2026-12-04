@@ -24,6 +24,7 @@ from src.config import DB_PATH, MATCHES_RAW_DIR, MATCHES_SUMMARY_PATH, PROCESSED
 
 FORECAST_LOG = PROCESSED_DIR / "1x2_forecast_log.jsonl"
 SCORECARD_PATH = REPORTS_DIR / "prospective_1x2_scorecard.json"
+NOTIFIED_RESULTS_PATH = REPORTS_DIR / "telegram_notified_results.json"
 ISTANBUL_TZ = timezone(timedelta(hours=3))
 TELEGRAM_MAX_CHARS = 4000
 
@@ -420,6 +421,183 @@ def format_prematch_messages(
     return messages
 
 
+def _load_notified_result_ids(path: Path = NOTIFIED_RESULTS_PATH) -> set[int]:
+    if not path.exists():
+        return set()
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return {int(x) for x in (data.get("notified_match_ids") or [])}
+    except (OSError, json.JSONDecodeError, TypeError, ValueError):
+        return set()
+
+
+def _save_notified_result_ids(match_ids: set[int], path: Path = NOTIFIED_RESULTS_PATH) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "updated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "notified_match_ids": sorted(int(mid) for mid in match_ids),
+    }
+    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+
+def _latest_prematch_forecasts_by_match(log_path: Path = FORECAST_LOG) -> Dict[int, Dict[str, Any]]:
+    """Return the latest pre-kickoff forecast record per match_id from the append-only JSONL log."""
+    if not log_path.exists():
+        return {}
+    by_match: Dict[int, Dict[str, Any]] = {}
+    with log_path.open("r", encoding="utf-8") as stream:
+        for line in stream:
+            if not line.strip():
+                continue
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            mid = row.get("match_id")
+            if mid is None:
+                continue
+            try:
+                mid_int = int(mid)
+            except (TypeError, ValueError):
+                continue
+            made_at = _parse_iso_utc(row.get("prediction_made_at_utc"))
+            ko = _parse_iso_utc(row.get("kickoff_utc"))
+            if made_at is not None and ko is not None and made_at > ko:
+                continue
+            by_match[mid_int] = row
+    return by_match
+
+
+def _load_recent_completed_matches(
+    *,
+    since_days: int = 3,
+    db_path: Path = DB_PATH,
+    notified_ids: Optional[set[int]] = None,
+    now_utc: Optional[datetime] = None,
+) -> List[Dict[str, Any]]:
+    """Return recently completed PL matches from SQLite not yet in ``notified_ids``."""
+    if not db_path.exists():
+        return []
+    now = now_utc or datetime.now(timezone.utc)
+    cutoff_date = (now - timedelta(days=since_days)).strftime("%Y-%m-%d")
+    skip = notified_ids or set()
+
+    try:
+        with closing(sqlite3.connect(db_path)) as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(
+                """
+                SELECT match_id, season, match_date, home_name, away_name, home_score, away_score,
+                       total_shots, total_shots_ontarget, total_corners, total_fouls, total_cards, referee_name
+                FROM matches
+                WHERE competition_id = 39
+                  AND status = 'COMPLETED'
+                  AND home_score IS NOT NULL
+                  AND away_score IS NOT NULL
+                  AND match_date >= ?
+                ORDER BY match_date ASC, match_id ASC
+                """,
+                (cutoff_date,),
+            ).fetchall()
+    except sqlite3.Error:
+        return []
+
+    return [dict(r) for r in rows if int(r["match_id"]) not in skip]
+
+
+def _format_single_result_block(match: Dict[str, Any], forecast: Optional[Dict[str, Any]]) -> str:
+    home = html.escape(str(match.get("home_name") or "Ev"))
+    away = html.escape(str(match.get("away_name") or "Dep"))
+    hg = int(round(float(match["home_score"])))
+    ag = int(round(float(match["away_score"])))
+    actual_code = "1" if hg > ag else ("2" if ag > hg else "X")
+    total_goals = hg + ag
+    btts_hit = hg > 0 and ag > 0
+
+    lines = [f"<b>{home} {hg} - {ag} {away}</b> [MS]"]
+
+    if forecast and len(forecast.get("probabilities") or []) == 3:
+        probs = [float(p) * 100.0 for p in forecast["probabilities"]]
+        codes = [("1", probs[0]), ("X", probs[1]), ("2", probs[2])]
+        pick_code, pick_pct = max(codes, key=lambda item: item[1])
+        verdict = "Dogru" if pick_code == actual_code else "Yanlis"
+        xi_note = "Resmi 11" if forecast.get("lineup_confirmed") else "Tahmini 11"
+        lines.append(
+            f"- Model 1X2 ({xi_note}): Ev %{probs[0]:.1f} | Ber %{probs[1]:.1f} | Dep %{probs[2]:.1f} "
+            f"-> Tahmin: <b>{pick_code} ({verdict})</b>"
+        )
+
+        goal_markets = forecast.get("goal_markets") or {}
+        goal_evals: List[str] = []
+        o25 = (goal_markets.get("over_2.5") or {}).get("probability")
+        if o25 is not None:
+            o25_pct = float(o25) * 100.0
+            o25_pred = o25_pct >= 50.0
+            o25_ok = o25_pred == (total_goals >= 3)
+            label = "2.5 Ust" if o25_pred else "2.5 Alt"
+            shown_pct = o25_pct if o25_pred else (100.0 - o25_pct)
+            goal_evals.append(f"{label} %{shown_pct:.1f} ({'Dogru' if o25_ok else 'Yanlis'})")
+        btts_p = (goal_markets.get("btts") or {}).get("probability")
+        if btts_p is not None:
+            btts_pct = float(btts_p) * 100.0
+            btts_pred = btts_pct >= 50.0
+            btts_ok = btts_pred == btts_hit
+            label = "KG Var" if btts_pred else "KG Yok"
+            shown_pct = btts_pct if btts_pred else (100.0 - btts_pct)
+            goal_evals.append(f"{label} %{shown_pct:.1f} ({'Dogru' if btts_ok else 'Yanlis'})")
+        if goal_evals:
+            lines.append(f"- Goller: {' | '.join(goal_evals)}")
+    else:
+        lines.append("- Model tahmini: bu mac icin oncesi kayit bulunmadi")
+
+    stat_parts: List[str] = []
+    if match.get("total_shots") is not None:
+        shots_str = f"Sut {int(round(float(match['total_shots'])))}"
+        if match.get("total_shots_ontarget") is not None:
+            shots_str += f" ({int(round(float(match['total_shots_ontarget'])))} isabet)"
+        stat_parts.append(shots_str)
+    if match.get("total_corners") is not None:
+        stat_parts.append(f"Korner {int(round(float(match['total_corners'])))}")
+    if match.get("total_fouls") is not None:
+        stat_parts.append(f"Faul {int(round(float(match['total_fouls'])))}")
+    if match.get("total_cards") is not None:
+        stat_parts.append(f"Kart {int(round(float(match['total_cards'])))}")
+    if stat_parts:
+        lines.append(f"- Mac Verisi: {' | '.join(stat_parts)}")
+
+    return "\n".join(lines)
+
+
+def format_result_messages(
+    matches: List[Dict[str, Any]],
+    forecasts_by_match: Dict[int, Dict[str, Any]],
+    *,
+    max_chars: int = TELEGRAM_MAX_CHARS,
+) -> List[str]:
+    """Format one or more Telegram HTML messages for newly completed PL matches."""
+    if not matches:
+        return []
+    header = f"<b>Premier League Mac Sonuclari ({len(matches)} mac)</b>"
+    blocks = [_format_single_result_block(m, forecasts_by_match.get(int(m["match_id"]))) for m in matches]
+
+    messages: List[str] = []
+    current = header
+    for block in blocks:
+        candidate = f"{current}\n\n{block}"
+        if len(candidate) <= max_chars:
+            current = candidate
+        else:
+            if current != header:
+                messages.append(current)
+                current = f"{header}\n\n{block}"
+            else:
+                messages.append(candidate[:max_chars])
+                current = header
+    if current != header:
+        messages.append(current)
+    return messages
+
+
 def format_weekly_message(
     scorecard_path: Path = SCORECARD_PATH,
     *,
@@ -514,6 +692,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_pre.add_argument("--since-minutes", type=float, default=15.0, help="Lookback window in minutes for new log entries.")
     p_pre.add_argument("--log-path", type=Path, default=FORECAST_LOG, help="Override forecast log path.")
 
+    p_res = sub.add_parser("results", help="Notify about newly completed PL matches and forecast accuracy.")
+    p_res.add_argument("--since-days", type=int, default=3, help="Lookback window in days for newly completed matches.")
+    p_res.add_argument("--log-path", type=Path, default=FORECAST_LOG, help="Override forecast log path.")
+    p_res.add_argument("--db-path", type=Path, default=DB_PATH, help="Override SQLite database path.")
+    p_res.add_argument("--state-path", type=Path, default=NOTIFIED_RESULTS_PATH, help="Override notified match IDs JSON.")
+
     p_week = sub.add_parser("weekly", help="Send weekly scorecard and retrain summary.")
     p_week.add_argument("--retrained", type=str, default="false", help="Whether models were retrained (true/false).")
     p_week.add_argument("--scorecard-path", type=Path, default=SCORECARD_PATH, help="Override scorecard JSON path.")
@@ -535,6 +719,25 @@ def main(argv: Optional[List[str]] = None) -> int:
             return 0
         sent = sum(1 for msg in messages if send_telegram_message(msg))
         print(f"Sent {sent}/{len(messages)} Telegram pre-match message(s) for {len(rows)} match(es).")
+        return 0
+
+    if args.command == "results":
+        notified_ids = _load_notified_result_ids(args.state_path)
+        matches = _load_recent_completed_matches(
+            since_days=args.since_days,
+            db_path=args.db_path,
+            notified_ids=notified_ids,
+        )
+        if not matches:
+            print("No new completed matches to notify.")
+            return 0
+        forecasts = _latest_prematch_forecasts_by_match(args.log_path)
+        messages = format_result_messages(matches, forecasts)
+        sent = sum(1 for msg in messages if send_telegram_message(msg))
+        print(f"Sent {sent}/{len(messages)} Telegram result message(s) for {len(matches)} match(es).")
+        if sent == len(messages) and sent > 0:
+            notified_ids.update(int(m["match_id"]) for m in matches)
+            _save_notified_result_ids(notified_ids, args.state_path)
         return 0
 
     if args.command == "weekly":

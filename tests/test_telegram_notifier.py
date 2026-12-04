@@ -177,6 +177,71 @@ def test_format_prematch_messages_includes_referee_and_team_shot_averages(tmp_pa
     assert "Hakem: <b>Michael Oliver</b> (2 PL maci | Ort. 21.0 faul | 4.50 kart)" in msgs[0]
 
 
+def test_format_result_messages_evaluates_1x2_goals_and_stats():
+    match = {
+        "match_id": 129052,
+        "home_name": "Tottenham Hotspur",
+        "away_name": "Fulham",
+        "home_score": 2.0,
+        "away_score": 1.0,
+        "total_shots": 24.0,
+        "total_shots_ontarget": 9.0,
+        "total_corners": 11.0,
+        "total_fouls": 22.0,
+        "total_cards": 4.0,
+    }
+    forecast = {
+        "match_id": 129052,
+        "lineup_confirmed": True,
+        "probabilities": [0.49, 0.26, 0.25],
+        "goal_markets": {
+            "over_2.5": {"probability": 0.58},
+            "btts": {"probability": 0.42},
+        },
+    }
+    msgs = telegram_notifier.format_result_messages([match], {129052: forecast})
+    assert len(msgs) == 1
+    assert "<b>Tottenham Hotspur 2 - 1 Fulham</b> [MS]" in msgs[0]
+    assert "Tahmin: <b>1 (Dogru)</b>" in msgs[0]
+    assert "2.5 Ust %58.0 (Dogru)" in msgs[0]
+    assert "KG Yok %58.0 (Yanlis)" in msgs[0]
+    assert "Sut 24 (9 isabet) | Korner 11 | Faul 22 | Kart 4" in msgs[0]
+
+
+def test_results_command_deduplicates_notified_match_ids(tmp_path, monkeypatch):
+    import sqlite3
+
+    db_path = tmp_path / "football.db"
+    conn = sqlite3.connect(db_path)
+    conn.execute(
+        "CREATE TABLE matches (match_id INT, competition_id INT, season TEXT, match_date TEXT, "
+        "home_name TEXT, away_name TEXT, home_score REAL, away_score REAL, status TEXT, "
+        "total_shots REAL, total_shots_ontarget REAL, total_corners REAL, total_fouls REAL, total_cards REAL, referee_name TEXT)"
+    )
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    conn.execute(
+        "INSERT INTO matches VALUES (129052, 39, '2026_27', ?, 'Spurs', 'Fulham', 2, 1, 'COMPLETED', 20, 7, 9, 18, 3, 'Oliver')",
+        (today,),
+    )
+    conn.commit()
+    conn.close()
+
+    state_path = tmp_path / "notified.json"
+    log_path = tmp_path / "log.jsonl"
+    sent = []
+    monkeypatch.setattr(telegram_notifier, "send_telegram_message", lambda msg, **kw: sent.append(msg) or True)
+
+    rc1 = telegram_notifier.main([
+        "results", "--since-days", "3", "--db-path", str(db_path), "--log-path", str(log_path), "--state-path", str(state_path)
+    ])
+    rc2 = telegram_notifier.main([
+        "results", "--since-days", "3", "--db-path", str(db_path), "--log-path", str(log_path), "--state-path", str(state_path)
+    ])
+    assert rc1 == 0 and rc2 == 0
+    assert len(sent) == 1
+    assert telegram_notifier._load_notified_result_ids(state_path) == {129052}
+
+
 def test_format_weekly_message_summarizes_latest_group(tmp_path):
     scorecard = tmp_path / "scorecard.json"
     scorecard.write_text(
