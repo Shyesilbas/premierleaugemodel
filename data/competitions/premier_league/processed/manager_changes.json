@@ -1,4 +1,267 @@
 {
+  "2019_20": {
+    "source": "https://en.wikipedia.org/wiki/2019%E2%80%9320_Premier_League#Managerial_changes",
+    "events": [
+      {
+        "team_id": 131,
+        "team_name": "Brighton & Hove Albion",
+        "outgoing_manager": "Chris Hughton",
+        "incoming_manager": "Graham Potter",
+        "appointment_date": "2019-05-20",
+        "appointment_type": "permanent"
+      },
+      {
+        "team_id": 4,
+        "team_name": "Chelsea",
+        "outgoing_manager": "Maurizio Sarri",
+        "incoming_manager": "Frank Lampard",
+        "appointment_date": "2019-07-04",
+        "appointment_type": "permanent"
+      },
+      {
+        "team_id": 23,
+        "team_name": "Newcastle United",
+        "outgoing_manager": "Rafael Benítez",
+        "incoming_manager": "Steve Bruce",
+        "appointment_date": "2019-07-17",
+        "appointment_type": "permanent"
+      },
+      {
+        "team_id": 33,
+        "team_name": "Watford",
+        "outgoing_manager": "Javi Gracia",
+        "incoming_manager": "Quique Sánchez Flores",
+        "appointment_date": "2019-09-07",
+        "appointment_type": "permanent"
+      },
+      {
+        "team_id": 21,
+        "team_name": "Tottenham Hotspur",
+        "outgoing_manager": "Mauricio Pochettino",
+        "incoming_manager": "José Mourinho",
+        "appointment_date": "2019-11-20",
+        "appointment_type": "permanent"
+      },
+      {
+        "team_id": 1,
+        "team_name": "Arsenal",
+        "outgoing_manager": "Unai Emery",
+        "incoming_manager": "Mikel Arteta",
+        "appointment_date": "2019-12-20",
+        "appointment_type": "permanent"
+      },
+      {
+        "team_id": 33,
+        "team_name": "Watford",
+        "outgoing_manager": "Quique Sánchez Flores",
+        "incoming_manager": "Nigel Pearson",
+        "appointment_date": "2019-12-06",
+        "appointment_type": "permanent"
+      },
+      {
+        "team_id": 7,
+        "team_name": "Everton",
+        "outgoing_manager": "Marco Silva",
+        "incoming_manager": "Carlo Ancelotti",
+        "appointment_date": "2019-12-21",
+        "appointment_type": "permanent"
+      },
+      {
+        "team_id": 25,
+        "team_name": "West Ham United",
+        "outgoing_manager": "Manuel Pellegrini",
+        "incoming_manager": "David Moyes",
+        "appointment_date": "2019-12-29",
+        "appointment_type": "permanent"
+      },
+      {
+        "team_id": 33,
+        "team_name": "Watford",
+        "outgoing_manager": "Nigel Pearson",
+        "incoming_manager": "Hayden Mullins",
+        "appointment_date": "2020-07-19",
+        "appointment_type": "interim"
+      }
+    ]
+  },
+  "2020_21": {
+    "source": "https://en.wikipedia.org/wiki/2020%E2%80%9321_Premier_League#Managerial_changes",
+    "events": [
+      {
+        "team_id": 36,
+        "team_name": "West Bromwich Albion",
+        "outgoing_manager": "Slaven Bilić",
+        "incoming_manager": "Sam Allardyce",
+        "appointment_date": "2020-12-16",
+        "appointment_type": "permanent"
+      },
+      {
+        "team_id": 4,
+        "team_name": "Chelsea",
+        "outgoing_manager": "Frank Lampard",
+        "incoming_manager": "Thomas Tuchel",
+        "appointment_date": "2021-01-26",
+        "appointment_type": "permanent"
+      },
+      {
+        "team_id": 18,
+        "team_name": "Sheffield United",
+        "outgoing_manager": "Chris Wilder",
+        "incoming_manager": "Paul Heckingbottom",
+        "appointment_date": "2021-03-13",
+        "appointment_type": "interim"
+      },
+      {
+        "team_id": 21,
+        "team_name": "Tottenham Hotspur",
+        "outgoing_manager": "José Mourinho",
+        "incoming_manager": "Ryan Mason",
+        "appointment_date": "2021-04-19",
+        "appointment_type": "interim"
+      }
+    ]
+  },
+  "2021_22": {
+    "source": "https://en.wikipedia.org/wiki/2021%E2%80%9322_Premier_League#Managerial_changes",
+    "events": [
+      {
+        "team_id": 6,
+        "team_name": "Crystal Palace",
+        "outgoing_manager": "Roy Hodgson",
+        "incoming_manager": "Patrick Vieira",
+        "appointment_date": "2021-07-04",
+        "appointment_type": "permanent"
+      },
+      {
+        "team_id": 38,
+        "team_name": "Wolverhampton Wanderers",
+        "outgoing_manager": "Nuno Espírito Santo",
+        "incoming_manager": "Bruno Lage",
+        "appointment_date": "2021-06-09",
+        "appointment_type": "permanent"
+      },
+      {
+        "team_id": 7,
+        "team_name": "Everton",
+        "outgoing_manager": "Carlo Ancelotti",
+        "incoming_manager": "Rafael Benítez",
+        "appointment_date": "2021-06-30",
+        "appointment_type": "permanent"
+      },
+      {
+        "team_id": 21,
+        "team_name": "Tottenham Hotspur",
+        "outgoing_manager": "Ryan Mason",
+        "incoming_manager": "Nuno Espírito Santo",
+        "appointment_date": "2021-06-30",
+        "appointment_type": "permanent"
+      },
+      {
+        "team_id": 33,
+        "team_name": "Watford",
+        "outgoing_manager": "Xisco Muñoz",
+        "incoming_manager": "Claudio Ranieri",
+        "appointment_date": "2021-10-04",
+        "appointment_type": "permanent"
+      },
+      {
+        "team_id": 23,
+        "team_name": "Newcastle United",
+        "outgoing_manager": "Steve Bruce",
+        "incoming_manager": "Graeme Jones",
+        "appointment_date": "2021-10-20",
+        "appointment_type": "interim"
+      },
+      {
+        "team_id": 21,
+        "team_name": "Tottenham Hotspur",
+        "outgoing_manager": "Nuno Espírito Santo",
+        "incoming_manager": "Antonio Conte",
+        "appointment_date": "2021-11-02",
+        "appointment_type": "permanent"
+      },
+      {
+        "team_id": 14,
+        "team_name": "Norwich City",
+        "outgoing_manager": "Daniel Farke",
+        "incoming_manager": "Dean Smith",
+        "appointment_date": "2021-11-15",
+        "appointment_type": "permanent"
+      },
+      {
+        "team_id": 2,
+        "team_name": "Aston Villa",
+        "outgoing_manager": "Dean Smith",
+        "incoming_manager": "Steven Gerrard",
+        "appointment_date": "2021-11-11",
+        "appointment_type": "permanent"
+      },
+      {
+        "team_id": 23,
+        "team_name": "Newcastle United",
+        "outgoing_manager": "Graeme Jones",
+        "incoming_manager": "Eddie Howe",
+        "appointment_date": "2021-11-08",
+        "appointment_type": "permanent"
+      },
+      {
+        "team_id": 12,
+        "team_name": "Manchester United",
+        "outgoing_manager": "Ole Gunnar Solskjær",
+        "incoming_manager": "Michael Carrick",
+        "appointment_date": "2021-11-21",
+        "appointment_type": "interim"
+      },
+      {
+        "team_id": 12,
+        "team_name": "Manchester United",
+        "outgoing_manager": "Michael Carrick",
+        "incoming_manager": "Ralf Rangnick",
+        "appointment_date": "2021-12-03",
+        "appointment_type": "interim"
+      },
+      {
+        "team_id": 7,
+        "team_name": "Everton",
+        "outgoing_manager": "Rafael Benítez",
+        "incoming_manager": "Duncan Ferguson",
+        "appointment_date": "2022-01-18",
+        "appointment_type": "interim"
+      },
+      {
+        "team_id": 33,
+        "team_name": "Watford",
+        "outgoing_manager": "Claudio Ranieri",
+        "incoming_manager": "Roy Hodgson",
+        "appointment_date": "2022-01-25",
+        "appointment_type": "permanent"
+      },
+      {
+        "team_id": 7,
+        "team_name": "Everton",
+        "outgoing_manager": "Duncan Ferguson",
+        "incoming_manager": "Frank Lampard",
+        "appointment_date": "2022-01-31",
+        "appointment_type": "permanent"
+      },
+      {
+        "team_id": 9,
+        "team_name": "Leeds United",
+        "outgoing_manager": "Marcelo Bielsa",
+        "incoming_manager": "Jesse Marsch",
+        "appointment_date": "2022-02-28",
+        "appointment_type": "permanent"
+      },
+      {
+        "team_id": 43,
+        "team_name": "Burnley",
+        "outgoing_manager": "Sean Dyche",
+        "incoming_manager": "Mike Jackson (lead caretaker)",
+        "appointment_date": "2022-04-15",
+        "appointment_type": "interim"
+      }
+    ]
+  },
   "2022_23": {
     "source": "https://en.wikipedia.org/wiki/2022%E2%80%9323_Premier_League#Managerial_changes",
     "events": [
