@@ -157,10 +157,32 @@ def sync_git_repo(
     return ("updated", "Buluttaki yeni tahmin/model güncellemeleri çekildi.")
 
 
+def frontend_dist_needs_build(frontend_dir: Path = FRONTEND_DIR) -> bool:
+    """Return True when frontend/dist/index.html is missing or older than any source file."""
+    dist_index = frontend_dir / "dist" / "index.html"
+    if not dist_index.exists():
+        return True
+    try:
+        dist_mtime = dist_index.stat().st_mtime_ns
+    except OSError:
+        return True
+    src_dir = frontend_dir / "src"
+    if src_dir.exists():
+        for path in src_dir.rglob("*"):
+            if path.is_file():
+                try:
+                    if path.stat().st_mtime_ns > dist_mtime:
+                        return True
+                except OSError:
+                    continue
+    return False
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--force", action="store_true", help="kill whatever listens on ports 8000 and 5173")
     parser.add_argument("--no-sync", action="store_true", help="skip startup git pull and background pending-match refresh")
+    parser.add_argument("--dev", action="store_true", help="run with live reload/HMR watchers (uvicorn --reload + vite dev)")
     args = parser.parse_args()
 
     print("=" * 55)
@@ -192,13 +214,17 @@ def main():
         backend_env["PLM_AUTO_REFRESH_ON_STARTUP"] = "0"
 
     # 1. Start backend server in its own process group so reloader + worker can be stopped together
-    print("[1/2] Model Backend API başlatılıyor (FastAPI / Port: 8000)...")
+    backend_cmd = [
+        sys.executable, "-m", "uvicorn", "src.api.server:app",
+        "--host", "127.0.0.1", "--port", "8000",
+        "--timeout-graceful-shutdown", "2",
+    ]
+    if args.dev:
+        backend_cmd.append("--reload")
+    mode_label = "DEV / Canlı Yenileme" if args.dev else "Hızlı Statik Mod"
+    print(f"[1/2] Model Backend API başlatılıyor (FastAPI / Port: 8000 / {mode_label})...")
     backend_proc = subprocess.Popen(
-        [
-            sys.executable, "-m", "uvicorn", "src.api.server:app",
-            "--host", "127.0.0.1", "--port", "8000", "--reload",
-            "--timeout-graceful-shutdown", "2",
-        ],
+        backend_cmd,
         cwd=str(PROJECT_DIR),
         env=backend_env,
         start_new_session=True,
@@ -206,10 +232,18 @@ def main():
 
     time.sleep(1.5)
 
-    # 2. Start frontend dev server in its own process group so npm + vite stop together
-    print("[2/2] Web Arayüzü başlatılıyor (Vite / Port: 5173)...")
+    # 2. Start frontend server (static preview by default for ~0% idle CPU; --dev enables Vite HMR)
+    if args.dev:
+        print("[2/2] Web Arayüzü başlatılıyor (Vite Dev / Port: 5173)...")
+        frontend_cmd = ["npm", "run", "dev"]
+    else:
+        if frontend_dist_needs_build():
+            print("[BİLGİ] Web arayüzü kaynakları güncellenmiş, derleniyor (npm run build)...")
+            subprocess.run(["npm", "run", "build"], cwd=str(FRONTEND_DIR), check=True)
+        print("[2/2] Web Arayüzü başlatılıyor (Vite Preview / Port: 5173)...")
+        frontend_cmd = ["npm", "run", "preview", "--", "--port", "5173", "--strictPort"]
     frontend_proc = subprocess.Popen(
-        ["npm", "run", "dev"],
+        frontend_cmd,
         cwd=str(FRONTEND_DIR),
         start_new_session=True,
     )
