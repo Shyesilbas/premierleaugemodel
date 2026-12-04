@@ -820,6 +820,22 @@
         "incoming_manager": "Matthias Jaissle",
         "appointment_date": "2026-08-05",
         "appointment_type": "permanent"
+      },
+      {
+        "team_id": 6,
+        "team_name": "Crystal Palace",
+        "outgoing_manager": "Pierre Sage",
+        "incoming_manager": "Thomas Frank",
+        "appointment_date": "2026-11-16",
+        "appointment_type": "permanent"
+      },
+      {
+        "team_id": 12,
+        "team_name": "Manchester United",
+        "outgoing_manager": "Michael Carrick",
+        "incoming_manager": "Mauricio Pochettino",
+        "appointment_date": "2026-11-18",
+        "appointment_type": "permanent"
       }
     ]
   }
