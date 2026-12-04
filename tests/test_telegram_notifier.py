@@ -214,14 +214,14 @@ def test_results_command_deduplicates_notified_match_ids(tmp_path, monkeypatch):
     db_path = tmp_path / "football.db"
     conn = sqlite3.connect(db_path)
     conn.execute(
-        "CREATE TABLE matches (match_id INT, competition_id INT, season TEXT, match_date TEXT, "
+        "CREATE TABLE matches (match_id INT, competition_id INT, season TEXT, match_date TEXT, kickoff_label TEXT, "
         "home_name TEXT, away_name TEXT, home_score REAL, away_score REAL, status TEXT, "
         "total_shots REAL, total_shots_ontarget REAL, total_corners REAL, total_fouls REAL, total_cards REAL, referee_name TEXT)"
     )
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    kickoff_label = datetime.now(timezone.utc).strftime("%a %d %b %Y, %H:%M GMT")
     conn.execute(
-        "INSERT INTO matches VALUES (129052, 39, '2026_27', ?, 'Spurs', 'Fulham', 2, 1, 'COMPLETED', 20, 7, 9, 18, 3, 'Oliver')",
-        (today,),
+        "INSERT INTO matches VALUES (129052, 39, '2026_27', NULL, ?, 'Spurs', 'Fulham', 2, 1, 'COMPLETED', 20, 7, 9, 18, 3, 'Oliver')",
+        (kickoff_label,),
     )
     conn.commit()
     conn.close()

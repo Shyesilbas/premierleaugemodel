@@ -468,6 +468,27 @@ def _latest_prematch_forecasts_by_match(log_path: Path = FORECAST_LOG) -> Dict[i
     return by_match
 
 
+def _parse_match_dt_utc(match_date: Any, kickoff_label: Any) -> Optional[datetime]:
+    """Parse PL match kickoff date from ``match_date`` (ISO) or ``kickoff_label`` (e.g. 'Thu 3 Dec 2026, 20:00 GMT')."""
+    md = str(match_date or "").strip()
+    if md:
+        dt = _parse_iso_utc(md[:10])
+        if dt is not None:
+            return dt
+    label = str(kickoff_label or "").strip()
+    if not label:
+        return None
+    parts = label.split()
+    if parts and parts[-1].upper() in {"GMT", "BST", "UTC"}:
+        label = " ".join(parts[:-1])
+    for fmt in ("%a %d %b %Y, %H:%M", "%a %d %b %Y", "%d %b %Y, %H:%M", "%d %b %Y"):
+        try:
+            return datetime.strptime(label, fmt).replace(tzinfo=timezone.utc)
+        except ValueError:
+            continue
+    return None
+
+
 def _load_recent_completed_matches(
     *,
     since_days: int = 3,
@@ -479,7 +500,7 @@ def _load_recent_completed_matches(
     if not db_path.exists():
         return []
     now = now_utc or datetime.now(timezone.utc)
-    cutoff_date = (now - timedelta(days=since_days)).strftime("%Y-%m-%d")
+    cutoff_dt = now - timedelta(days=since_days)
     skip = notified_ids or set()
 
     try:
@@ -487,22 +508,29 @@ def _load_recent_completed_matches(
             conn.row_factory = sqlite3.Row
             rows = conn.execute(
                 """
-                SELECT match_id, season, match_date, home_name, away_name, home_score, away_score,
+                SELECT match_id, season, match_date, kickoff_label, home_name, away_name, home_score, away_score,
                        total_shots, total_shots_ontarget, total_corners, total_fouls, total_cards, referee_name
                 FROM matches
                 WHERE competition_id = 39
                   AND status = 'COMPLETED'
                   AND home_score IS NOT NULL
                   AND away_score IS NOT NULL
-                  AND match_date >= ?
-                ORDER BY match_date ASC, match_id ASC
-                """,
-                (cutoff_date,),
+                ORDER BY match_id ASC
+                """
             ).fetchall()
     except sqlite3.Error:
         return []
 
-    return [dict(r) for r in rows if int(r["match_id"]) not in skip]
+    recent: List[Tuple[datetime, Dict[str, Any]]] = []
+    for r in rows:
+        mid = int(r["match_id"])
+        if mid in skip:
+            continue
+        dt = _parse_match_dt_utc(r["match_date"], r["kickoff_label"])
+        if dt is not None and dt >= cutoff_dt:
+            recent.append((dt, dict(r)))
+    recent.sort(key=lambda item: (item[0], int(item[1]["match_id"])))
+    return [item[1] for item in recent]
 
 
 def _format_single_result_block(match: Dict[str, Any], forecast: Optional[Dict[str, Any]]) -> str:
