@@ -212,6 +212,9 @@ jobs:
         run: |
           gh release download demo-data -p data-lake.tar.gz -p static-api.tar.gz -D "$RUNNER_TEMP/demo"
           tar -xzf "$RUNNER_TEMP/demo/data-lake.tar.gz"
+          # The forecast log is frozen and committed by prematch_snapshot.yml; the lake holds an older copy.
+          git checkout -- data/competitions/premier_league/processed/1x2_forecast_log.jsonl \
+            data/competitions/premier_league/processed/manager_changes.json
           mkdir -p site
           tar -xzf "$RUNNER_TEMP/demo/static-api.tar.gz" -C site
 

@@ -29,6 +29,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: prematch-forecast-snapshot
@@ -272,6 +273,7 @@ jobs:
           key: pl-data-lake-8s-${{ github.run_id }}
 
       - name: Commit and push updated forecasts or retrained models
+        id: commit
         if: ${{ steps.ctx.outputs.run_mode != 'prematch' || steps.ctx.outputs.force_sync == 'true' || steps.check_kickoffs.outputs.needs_run == 'true' }}
         run: |
           git config user.name "github-actions[bot]"
@@ -301,3 +303,14 @@ jobs:
           git commit -m "$COMMIT_MSG"
           git pull --rebase origin "${GITHUB_REF_NAME}"
           git push origin "HEAD:${GITHUB_REF_NAME}"
+          echo "committed=true" >> "$GITHUB_OUTPUT"
+
+      # A push made with GITHUB_TOKEN starts no workflow, so the Pages demo is dispatched explicitly
+      # (same as nbaModelApp's snapshot.yml) and shows the frozen forecasts and the scored results.
+      - name: Refresh the Pages demo when forecasts or models changed
+        if: ${{ steps.commit.outputs.committed == 'true' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run pages.yml --ref "${GITHUB_REF_NAME}"
