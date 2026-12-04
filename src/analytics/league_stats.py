@@ -131,34 +131,44 @@ def build_league_stats(
 ) -> Dict[str, Any]:
     scope = "season" if scope == "season" else "week"
 
-    played = matches[matches["season"] == season].copy() if not matches.empty else matches.copy()
-    if not played.empty:
-        played = played[played["home_score"].notna() & played["away_score"].notna()].copy()
-        played["gw"] = played["gameweek"].astype(int)
-    gameweeks = sorted(int(g) for g in played["gw"].unique()) if not played.empty else []
+    season_matches = matches[matches["season"] == season].copy() if not matches.empty else matches.copy()
+    if not season_matches.empty:
+        season_matches = season_matches[season_matches["gameweek"].notna()].copy()
+        season_matches["gw"] = season_matches["gameweek"].astype(int)
+        played = season_matches[season_matches["home_score"].notna() & season_matches["away_score"].notna()].copy()
+        total_by_gw = season_matches.groupby("gw").size()
+        played_by_gw = played.groupby("gw").size()
+        # Weekly view only exposes gameweeks where every scheduled fixture has finished.
+        completed_gameweeks = sorted(
+            int(gw) for gw, total in total_by_gw.items() if total > 0 and int(played_by_gw.get(gw, 0)) >= int(total)
+        )
+    else:
+        played = season_matches.copy()
+        completed_gameweeks = []
+    played_gameweeks = sorted(int(g) for g in played["gw"].unique()) if not played.empty else []
 
     payload: Dict[str, Any] = {
         "season": season,
         "scope": scope,
         "gameweek": None,
-        "gameweeks": gameweeks,
-        "latest_gameweek": gameweeks[-1] if gameweeks else None,
+        "gameweeks": completed_gameweeks,
+        "latest_gameweek": completed_gameweeks[-1] if completed_gameweeks else None,
         "matches_in_scope": 0,
         "formation": FORMATION_LABEL,
     }
-    if not gameweeks:
-        return payload
-
-    latest = gameweeks[-1]
     if scope == "week":
-        gw = gameweek if gameweek in gameweeks else latest
+        if not completed_gameweeks:
+            return payload
+        gw = gameweek if gameweek in completed_gameweeks else completed_gameweeks[-1]
         in_scope = played[played["gw"] == gw]
         cumulative = played[played["gw"] <= gw]
         basis_gw = gw
     else:
+        if not played_gameweeks:
+            return payload
         gw = None
         in_scope = cumulative = played
-        basis_gw = latest
+        basis_gw = played_gameweeks[-1]
     payload["gameweek"] = gw
     payload["basis_gameweek"] = basis_gw
     payload["matches_in_scope"] = int(len(in_scope))

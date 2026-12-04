@@ -151,3 +151,85 @@ def test_team_discipline_reports_fouls_committed_per_team():
     assert teams, "yellow cards were reported in the match"
     by_id = {row["team"]["id"]: row for row in teams}
     assert by_id[1]["fouls"] == 10 and by_id[2]["fouls"] == 12 and by_id[2]["fouls_per_match"] == 12.0
+
+
+def test_incomplete_gameweek_is_hidden_in_week_scope_but_counted_in_season_scope():
+    partial_matches = pd.concat(
+        [
+            MATCHES,
+            pd.DataFrame([_match(6, 3, 2, 3, 3, 1, 6)]),  # GW3 now has 1 played + 1 unplayed
+        ],
+        ignore_index=True,
+    )
+    week_default = build_league_stats(
+        season="2026_27", scope="week", gameweek=None, matches=partial_matches, logs=LOGS, registry=REGISTRY,
+        bookings={}, goal_events=GOAL_EVENTS, audit_rows=[], ages={}, teams=TEAMS,
+    )
+    assert week_default["gameweeks"] == [1, 2]
+    assert week_default["latest_gameweek"] == 2
+    assert week_default["gameweek"] == 2
+
+    week_explicit_partial = build_league_stats(
+        season="2026_27", scope="week", gameweek=3, matches=partial_matches, logs=LOGS, registry=REGISTRY,
+        bookings={}, goal_events=GOAL_EVENTS, audit_rows=[], ages={}, teams=TEAMS,
+    )
+    assert week_explicit_partial["gameweek"] == 2
+
+    season_stats = build_league_stats(
+        season="2026_27", scope="season", gameweek=None, matches=partial_matches, logs=LOGS, registry=REGISTRY,
+        bookings={}, goal_events=GOAL_EVENTS, audit_rows=[], ages={}, teams=TEAMS,
+    )
+    assert season_stats["gameweeks"] == [1, 2]
+    assert season_stats["basis_gameweek"] == 3
+    assert season_stats["matches_in_scope"] == 5
+
+
+def test_stats_route_disk_cache_persists_across_restart_and_invalidates_on_change(tmp_path, monkeypatch):
+    from src.api.routes import stats as stats_route
+
+    src_file = tmp_path / "matches_summary_all.parquet"
+    src_file.write_bytes(b"v1")
+    cache_file = tmp_path / ".league_stats_cache.json"
+
+    monkeypatch.setattr(stats_route, "STATS_CACHE_PATH", cache_file)
+    monkeypatch.setattr(stats_route, "_source_files", lambda: (src_file,))
+    monkeypatch.setattr(stats_route, "_player_logs", lambda: LOGS)
+    monkeypatch.setattr(stats_route, "get_match_bookings_map", lambda: {})
+    monkeypatch.setattr(stats_route, "_goal_events", lambda: GOAL_EVENTS)
+    monkeypatch.setattr(stats_route, "_audit_rows", lambda season: [])
+    monkeypatch.setattr(stats_route, "_ages", lambda season: {})
+    monkeypatch.setattr(stats_route.state, "df_matches", MATCHES)
+    monkeypatch.setattr(stats_route.state, "player_registry_map", REGISTRY)
+    monkeypatch.setattr(stats_route.state, "teams_dict", TEAMS)
+    monkeypatch.setattr(stats_route.state, "resolve_player_photo", lambda pid, reg: None)
+    stats_route.clear_league_stats_cache()
+
+    calls = {"n": 0}
+    orig_builder = stats_route.build_league_stats
+
+    def counting_builder(**kwargs):
+        calls["n"] += 1
+        return orig_builder(**kwargs)
+
+    monkeypatch.setattr(stats_route, "build_league_stats", counting_builder)
+
+    first = stats_route.get_league_stats(season="2026_27", scope="week", gameweek=None, competition=None)
+    assert calls["n"] == 1
+    assert first["gameweek"] == 2
+    assert cache_file.exists()
+
+    # Simulate process restart (in-memory cache cleared, disk cache survives)
+    stats_route.clear_league_stats_cache()
+    second = stats_route.get_league_stats(season="2026_27", scope="week", gameweek=None, competition=None)
+    assert calls["n"] == 1
+    assert second["gameweek"] == 2
+
+    # Explicit request for resolved latest GW also hits the aliased disk cache entry
+    explicit = stats_route.get_league_stats(season="2026_27", scope="week", gameweek=2, competition=None)
+    assert calls["n"] == 1
+    assert explicit["gameweek"] == 2
+
+    # Source file changes -> fingerprint mismatch -> recomputes
+    src_file.write_bytes(b"v2-updated")
+    stats_route.get_league_stats(season="2026_27", scope="week", gameweek=None, competition=None)
+    assert calls["n"] == 2

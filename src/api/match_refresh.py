@@ -615,7 +615,7 @@ def check_and_refresh_pending_on_startup(
 
 
 def warm_team_analytics_caches() -> None:
-    """Pre-warm tactics, scenarios, and attacking-leaders caches (loads fast from disk cache when fresh)."""
+    """Pre-warm tactics, scenarios, attacking-leaders, and league-stats caches (fast from disk when fresh)."""
     try:
         from src.analytics import team_attackers, team_scenarios, team_tactics
 
@@ -624,6 +624,13 @@ def warm_team_analytics_caches() -> None:
         team_attackers._load_inputs()
     except Exception as exc:
         logger.warning("Background warm-up of team analytics caches failed: %s", exc)
+
+    try:
+        from src.api.routes.stats import warm_league_stats_cache
+
+        warm_league_stats_cache()
+    except Exception as exc:
+        logger.warning("Background warm-up of league stats cache failed: %s", exc)
 
 
 def schedule_startup_refresh_check(delay_seconds: float = 2.0) -> Optional[threading.Thread]:

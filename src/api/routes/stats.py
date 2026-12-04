@@ -1,9 +1,12 @@
 """League statistics route: week and season rankings for the Statistics page."""
 
+import json
 import logging
 import sqlite3
+import threading
 import unicodedata
 from contextlib import closing
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import pandas as pd
@@ -12,17 +15,127 @@ from fastapi import APIRouter, HTTPException, Query
 from src.analytics.league_stats import build_league_stats
 from src.analytics.player_ratings import get_match_bookings_map
 from src.api import state
-from src.config import DEFAULT_SEASON, PROCESSED_DIR, SEASONS
+from src.config import DB_PATH, DEFAULT_SEASON, PROCESSED_DIR, SEASONS
 from src.db.database import get_db
+from src.ingest.files import atomic_write_json
 
 router = APIRouter()
 logger = logging.getLogger("api_server")
 
 GOAL_EVENTS_FILE = PROCESSED_DIR / "shots_events_all.parquet"
+STATS_CACHE_PATH = PROCESSED_DIR / ".league_stats_cache.json"
+_STATS_CACHE_VERSION = 1
 _CACHE_LIMIT = 64
 
 _goal_events_cache: Tuple[int, pd.DataFrame] = (0, pd.DataFrame())
-_result_cache: Dict[Tuple[Any, ...], Dict[str, Any]] = {}
+_cache_lock = threading.Lock()
+_disk_cache_fingerprint: Optional[Tuple[Any, ...]] = None
+_result_cache: Dict[str, Dict[str, Any]] = {}
+
+
+def _source_files() -> Tuple[Path, ...]:
+    return (
+        PROCESSED_DIR / "matches_summary_all.parquet",
+        GOAL_EVENTS_FILE,
+        PROCESSED_DIR / "player_match_logs.json",
+        DB_PATH,
+    )
+
+
+def _stats_source_fingerprint() -> Tuple[Any, ...]:
+    items: List[Tuple[str, int, int]] = []
+    for path in _source_files():
+        try:
+            st = path.stat()
+            items.append((path.name, int(st.st_mtime_ns), int(st.st_size)))
+        except OSError:
+            items.append((path.name, 0, 0))
+    return (state._loaded_data_version, tuple(items))
+
+
+def _fingerprint_to_json(fp: Tuple[Any, ...]) -> Dict[str, Any]:
+    return {
+        "data_version": fp[0],
+        "files": [list(item) for item in fp[1]],
+    }
+
+
+def _fingerprint_from_json(payload: Any) -> Optional[Tuple[Any, ...]]:
+    if not isinstance(payload, dict):
+        return None
+    files = payload.get("files")
+    if not isinstance(files, list):
+        return None
+    try:
+        parsed_files = tuple((str(f[0]), int(f[1]), int(f[2])) for f in files)
+    except (IndexError, TypeError, ValueError):
+        return None
+    return (payload.get("data_version"), parsed_files)
+
+
+def _cache_key(season: str, scope: str, gameweek: Optional[int]) -> str:
+    if scope == "season":
+        return f"{season}|season|all"
+    gw_part = str(int(gameweek)) if gameweek is not None else "latest"
+    return f"{season}|week|{gw_part}"
+
+
+def _ensure_cache_loaded(current_fp: Tuple[Any, ...]) -> None:
+    """Hydrate in-memory cache from disk when the on-disk fingerprint matches current data."""
+    global _disk_cache_fingerprint
+    if _disk_cache_fingerprint == current_fp:
+        return
+
+    _result_cache.clear()
+    _disk_cache_fingerprint = current_fp
+
+    if not STATS_CACHE_PATH.exists():
+        return
+    try:
+        raw = json.loads(STATS_CACHE_PATH.read_text(encoding="utf-8"))
+        if raw.get("version") != _STATS_CACHE_VERSION:
+            return
+        disk_fp = _fingerprint_from_json(raw.get("fingerprint"))
+        # Match on file stats regardless of process-local data_version (which resets to 0 on restart).
+        if disk_fp is None or disk_fp[1] != current_fp[1]:
+            return
+        entries = raw.get("entries")
+        if isinstance(entries, dict):
+            for k, v in entries.items():
+                if isinstance(k, str) and isinstance(v, dict):
+                    _result_cache[k] = v
+    except (OSError, ValueError, TypeError):
+        return
+
+
+def _persist_cache_locked(current_fp: Tuple[Any, ...]) -> None:
+    try:
+        atomic_write_json(
+            STATS_CACHE_PATH,
+            {
+                "version": _STATS_CACHE_VERSION,
+                "fingerprint": _fingerprint_to_json(current_fp),
+                "entries": _result_cache,
+            },
+        )
+    except OSError as exc:
+        logger.warning("Could not persist league stats disk cache: %s", exc)
+
+
+def clear_league_stats_cache() -> None:
+    """Reset in-memory league stats cache (disk cache self-invalidates via fingerprint)."""
+    global _disk_cache_fingerprint
+    with _cache_lock:
+        _result_cache.clear()
+        _disk_cache_fingerprint = None
+
+
+def warm_league_stats_cache(season: str = DEFAULT_SEASON) -> None:
+    """Pre-compute and persist default week and season stats payloads for fast cold loads."""
+    if season not in SEASONS:
+        return
+    for scope in ("week", "season"):
+        get_league_stats(season=season, scope=scope, gameweek=None, competition=None)
 
 
 def _goal_events() -> pd.DataFrame:
@@ -125,10 +238,13 @@ def get_league_stats(
     if season not in SEASONS:
         raise HTTPException(status_code=404, detail=f"Unknown season: {season}")
 
-    key = (state._loaded_data_version, season, scope, gameweek if scope == "week" else None)
-    cached = _result_cache.get(key)
-    if cached is not None:
-        return cached
+    fp = _stats_source_fingerprint()
+    key = _cache_key(season, scope, gameweek)
+    with _cache_lock:
+        _ensure_cache_loaded(fp)
+        cached = _result_cache.get(key)
+        if cached is not None:
+            return cached
 
     result = build_league_stats(
         season=season,
@@ -144,7 +260,16 @@ def get_league_stats(
         teams=state.teams_dict,
         photo_url=state.resolve_player_photo,
     )
-    if len(_result_cache) >= _CACHE_LIMIT:
-        _result_cache.clear()
-    _result_cache[key] = result
+
+    with _cache_lock:
+        _ensure_cache_loaded(fp)
+        if len(_result_cache) >= _CACHE_LIMIT:
+            oldest_key = next(iter(_result_cache))
+            _result_cache.pop(oldest_key, None)
+        _result_cache[key] = result
+        # Also alias resolved gameweek so selecting the latest completed week explicitly is an instant hit.
+        resolved_gw = result.get("gameweek")
+        if scope == "week" and gameweek is None and resolved_gw is not None:
+            _result_cache[_cache_key(season, "week", int(resolved_gw))] = result
+        _persist_cache_locked(fp)
     return result
