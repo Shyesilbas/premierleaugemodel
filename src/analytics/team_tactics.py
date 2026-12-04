@@ -14,7 +14,11 @@ from functools import lru_cache
 from typing import Any
 
 
-from src.config import DB_PATH, MATCHES_RAW_DIR as RAW_MATCHES
+from src.config import DB_PATH, MATCHES_RAW_DIR as RAW_MATCHES, PROCESSED_DIR
+from src.ingest.files import atomic_write_json
+
+TACTICS_CACHE_PATH = PROCESSED_DIR / ".team_tactics_rows_cache.json"
+_TACTICS_CACHE_VERSION = 1
 
 TACTICAL_METRICS = {
     "possession": {
@@ -218,9 +222,44 @@ def normalize_season(label: str) -> str:
     return f"{start}_{str(end)[-2:]}"
 
 
+def _tactics_source_fingerprint() -> list[int]:
+    """Fast fingerprint of raw stats JSON files + SQLite DB so new matches invalidate disk cache automatically."""
+    count = 0
+    max_mtime = 0
+    total_size = 0
+    if RAW_MATCHES.exists():
+        for path in RAW_MATCHES.glob("*_stats.json"):
+            try:
+                st = path.stat()
+            except OSError:
+                continue
+            count += 1
+            if st.st_mtime_ns > max_mtime:
+                max_mtime = st.st_mtime_ns
+            total_size += st.st_size
+    db_mtime = 0
+    try:
+        if DB_PATH.exists():
+            db_mtime = DB_PATH.stat().st_mtime_ns
+    except OSError:
+        pass
+    return [count, max_mtime, total_size, db_mtime]
+
+
 @lru_cache(maxsize=1)
 def load_team_match_rows() -> tuple[dict[int, list[dict[str, Any]]], dict[int, str]]:
-    """Load played team-match rows and team names from raw match-stat files."""
+    """Load played team-match rows and team names from raw match-stat files (with persistent disk cache)."""
+    fp = _tactics_source_fingerprint()
+    if fp[0] > 0 and TACTICS_CACHE_PATH.exists():
+        try:
+            cached = json.loads(TACTICS_CACHE_PATH.read_text(encoding="utf-8"))
+            if cached.get("version") == _TACTICS_CACHE_VERSION and cached.get("fingerprint") == fp:
+                by_team_cached = {int(k): v for k, v in (cached.get("by_team") or {}).items()}
+                names_cached = {int(k): str(v) for k, v in (cached.get("team_names") or {}).items()}
+                return by_team_cached, names_cached
+        except (OSError, json.JSONDecodeError, TypeError, ValueError):
+            pass
+
     by_team: dict[int, list[dict[str, Any]]] = defaultdict(list)
     team_names: dict[int, str] = {}
 
@@ -290,7 +329,21 @@ def load_team_match_rows() -> tuple[dict[int, list[dict[str, Any]]], dict[int, s
             )
 
     _attach_xg(by_team)
-    return dict(by_team), team_names
+    result_by_team = dict(by_team)
+    if fp[0] > 0:
+        try:
+            atomic_write_json(
+                TACTICS_CACHE_PATH,
+                {
+                    "version": _TACTICS_CACHE_VERSION,
+                    "fingerprint": fp,
+                    "by_team": {str(k): v for k, v in result_by_team.items()},
+                    "team_names": {str(k): v for k, v in team_names.items()},
+                },
+            )
+        except OSError:
+            pass
+    return result_by_team, team_names
 
 
 def _attach_xg(by_team: dict[int, list[dict[str, Any]]]) -> None:

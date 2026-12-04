@@ -198,6 +198,7 @@ def _schedule_background_rebuild() -> None:
                 with sync_lock():
                     rebuild_derived_data()
                     state.reload_runtime_datasets()
+                warm_team_analytics_caches()
             except SyncAlreadyRunning:
                 logger.info("Skipping background rebuild because another sync already holds the lock")
             except Exception:
@@ -613,14 +614,27 @@ def check_and_refresh_pending_on_startup(
     return {"skipped": False, "triggered": triggered}
 
 
+def warm_team_analytics_caches() -> None:
+    """Pre-warm tactics, scenarios, and attacking-leaders caches (loads fast from disk cache when fresh)."""
+    try:
+        from src.analytics import team_attackers, team_scenarios, team_tactics
+
+        team_tactics.load_team_match_rows()
+        team_scenarios.load_team_match_scenarios()
+        team_attackers._load_inputs()
+    except Exception as exc:
+        logger.warning("Background warm-up of team analytics caches failed: %s", exc)
+
+
 def schedule_startup_refresh_check(delay_seconds: float = 2.0) -> Optional[threading.Thread]:
-    """Run startup pending-match check in a daemon thread so API boot latency stays unaffected."""
+    """Run startup cache warm-up + pending-match check in a daemon thread without affecting boot latency."""
     if not should_run_startup_refresh():
         return None
 
     def _worker() -> None:
         if delay_seconds > 0:
             time.sleep(delay_seconds)
+        warm_team_analytics_caches()
         try:
             check_and_refresh_pending_on_startup()
         except Exception:

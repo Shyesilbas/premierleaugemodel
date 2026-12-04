@@ -12,7 +12,11 @@ from typing import Any
 from src.analytics.team_tactics import normalize_season
 
 
-from src.config import MATCHES_RAW_DIR as RAW_MATCHES
+from src.config import MATCHES_RAW_DIR as RAW_MATCHES, PROCESSED_DIR
+from src.ingest.files import atomic_write_json
+
+SCENARIOS_CACHE_PATH = PROCESSED_DIR / ".team_scenarios_cache.json"
+_SCENARIOS_CACHE_VERSION = 1
 SCORING_TYPES = {"goal", "penalty goal", "own goal"}
 SHOT_TYPES = {
     "goal",
@@ -107,9 +111,39 @@ def _blank_state() -> dict[str, float | int]:
     return {"minutes": 0.0, "shots": 0, "corners": 0}
 
 
+def _scenarios_source_fingerprint() -> list[int]:
+    """Fast fingerprint of raw stream JSON files so new matches invalidate disk cache automatically."""
+    count = 0
+    max_mtime = 0
+    total_size = 0
+    if RAW_MATCHES.exists():
+        for path in RAW_MATCHES.glob("*_stream.json"):
+            try:
+                st = path.stat()
+            except OSError:
+                continue
+            count += 1
+            if st.st_mtime_ns > max_mtime:
+                max_mtime = st.st_mtime_ns
+            total_size += st.st_size
+    return [count, max_mtime, total_size]
+
+
 @lru_cache(maxsize=1)
 def load_team_match_scenarios() -> tuple[dict[int, list[dict[str, Any]]], dict[int, str], Counter[str]]:
-    """Parse score states, shots, and corners for every available match stream."""
+    """Parse score states, shots, and corners for every available match stream (with persistent disk cache)."""
+    fp = _scenarios_source_fingerprint()
+    if fp[0] > 0 and SCENARIOS_CACHE_PATH.exists():
+        try:
+            cached = json.loads(SCENARIOS_CACHE_PATH.read_text(encoding="utf-8"))
+            if cached.get("version") == _SCENARIOS_CACHE_VERSION and cached.get("fingerprint") == fp:
+                by_team_cached = {int(k): v for k, v in (cached.get("by_team") or {}).items()}
+                names_cached = {int(k): str(v) for k, v in (cached.get("names") or {}).items()}
+                audit_cached = Counter({str(k): int(v) for k, v in (cached.get("audit") or {}).items()})
+                return by_team_cached, names_cached, audit_cached
+        except (OSError, json.JSONDecodeError, TypeError, ValueError):
+            pass
+
     by_team: dict[int, list[dict[str, Any]]] = defaultdict(list)
     names: dict[int, str] = {}
     audit: Counter[str] = Counter()
@@ -228,7 +262,22 @@ def load_team_match_scenarios() -> tuple[dict[int, list[dict[str, Any]]], dict[i
             )
         audit["matches"] += 1
 
-    return dict(by_team), names, audit
+    result_by_team = dict(by_team)
+    if fp[0] > 0:
+        try:
+            atomic_write_json(
+                SCENARIOS_CACHE_PATH,
+                {
+                    "version": _SCENARIOS_CACHE_VERSION,
+                    "fingerprint": fp,
+                    "by_team": {str(k): v for k, v in result_by_team.items()},
+                    "names": {str(k): v for k, v in names.items()},
+                    "audit": dict(audit),
+                },
+            )
+        except OSError:
+            pass
+    return result_by_team, names, audit
 
 
 @lru_cache(maxsize=1)
