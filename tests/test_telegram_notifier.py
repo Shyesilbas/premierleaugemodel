@@ -61,6 +61,13 @@ def test_format_prematch_messages_renders_html_tsi_and_splits_long_slates():
             "over_2.5": {"probability": 0.58},
             "btts": {"probability": 0.55},
         },
+        "shots_prediction": {
+            "expected_total": 26.4,
+            "expected_home": 14.8,
+            "expected_away": 11.6,
+            "prob_over_24_5_pct": 61.2,
+            "model_skill": "model",
+        },
     }
     msgs = telegram_notifier.format_prematch_messages([sample])
     assert len(msgs) == 1
@@ -68,6 +75,7 @@ def test_format_prematch_messages_renders_html_tsi_and_splits_long_slates():
     assert "03.12.2026 23:00 TSI" in msgs[0]
     assert "Resmi Ilk 11" in msgs[0]
     assert "2.5 Ust %58.0" in msgs[0]
+    assert "Beklenen Sut: <b>26.4</b> (Ev 14.8 - Dep 11.6 | 24.5 Ust %61.2)" in msgs[0]
 
     # Force chunking across multiple messages when max_chars is tight
     chunked = telegram_notifier.format_prematch_messages([sample, sample, sample], max_chars=300)

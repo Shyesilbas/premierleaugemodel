@@ -339,6 +339,17 @@ def _format_single_match_block(
     if goal_parts:
         lines.append(f"- Goller: {' | '.join(goal_parts)}")
 
+    shots_pred = row.get("shots_prediction") or {}
+    if isinstance(shots_pred, dict) and shots_pred.get("expected_total") is not None:
+        s_tot = float(shots_pred["expected_total"])
+        s_details: List[str] = []
+        if shots_pred.get("expected_home") is not None and shots_pred.get("expected_away") is not None:
+            s_details.append(f"Ev {float(shots_pred['expected_home']):.1f} - Dep {float(shots_pred['expected_away']):.1f}")
+        if shots_pred.get("prob_over_24_5_pct") is not None:
+            s_details.append(f"24.5 Ust %{float(shots_pred['prob_over_24_5_pct']):.1f}")
+        s_extra = f" ({' | '.join(s_details)})" if s_details else ""
+        lines.append(f"- Beklenen Sut: <b>{s_tot:.1f}</b>{s_extra}")
+
     shots = _load_team_shot_averages(row.get("home_id"), row.get("away_id"), row.get("season"), summary_path=summary_path)
     if shots:
         shot_parts: List[str] = []

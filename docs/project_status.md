@@ -38,6 +38,7 @@ Sezonlar 2022/23–2026/27. 2022/23-2023/24 sekiz gruplu klasik grup aşaması, 
 | Taç | `ridge_50` | Holdout RMSE `6.9656` vs `7.8172` (`R² 0.0956`) | [throws_model.md](reports/models/throws_model.md) |
 | Ofsayt | `poisson_1` | Holdout RMSE `1.8607` vs `1.9527` (`R² 0.0766`) | [offsides_model.md](reports/models/offsides_model.md) |
 | Kart | `ridge_250` | Holdout RMSE `2.0725` vs `2.0758` (CV ve dış-sezon kapısı geçti) | [cards_model.md](reports/models/cards_model.md) |
+| Toplam Şut | `ridge_100` | 18 özellikli şut modeli; CV RMSE `5.7868` vs `6.0072`, 558 holdout RMSE `5.5034` vs `5.6038` (`R² 0.0354`), 6/6 dış sezon (`p < 0.0001`) | — |
 | Kurtarış | `training_mean` | Geliştirme dış sezon kapısı geçilemedi → ortalama (holdout RMSE `2.3727`) | [saves_model.md](reports/models/saves_model.md) |
 
 Artifact tarihleri: Tüm Premier League modelleri **4 Aralık 2026**'da `2.790` maçlık 8 sezonluk (`2019/20–2026/27`) yerel veriyle (`2026_27` kilitli `130` maç seçime ve kalibrasyona kapalı tutularak) yeniden eğitilmiştir (`models/production/premier_league/`). Şampiyonlar Ligi ve Avrupa Ligi yalnızca veri gösterir; yerel yapılandırmada üç aktif turnuva (`premier_league`, `champions_league`, `europa_league`) bulunur.
@@ -70,7 +71,7 @@ Artifact tarihleri: Tüm Premier League modelleri **4 Aralık 2026**'da `2.790` 
 - **Gol modeli** takım güç farkını yakalıyor ama toplam gol hacmini sınırlı ayırt edebiliyor; piyasa 2.5 Üst'te önde olduğundan bahis edge'i iddiası için temel oluşturmaz.
 - **1X2 modeli** genel beraberlik oranını biliyor ama beraberliği maç maç sınırlı ayırabiliyor (holdout `Draw AUC = 0.5574`).
 - **Sayım modellerinin** ortalamaya karşı kazancı yalnızca taç (`ridge_100`) ve ofsaytta (`poisson_1`) dış-sezon kapısını geçiyor; korner, kart ve kurtarış `training_mean` baseline'ında.
-- **API'de model olmayan alanlar:** `shots.expected_total` sabit çarpandır (`kurtarış × 4.1`) ve API'de `model_skill: "heuristic_from_saves"` olarak etiketlenir. Bkz. [API Entegrasyonu §2.6](model_api_integration.md).
+- **API'de model olan sayım alanları:** `throws`, `offsides`, `cards` ve `shots` (`shots_model_v1.joblib`, `ridge_100`) aktif becerili modellerdir; `corners` ve `saves` `training_mean` baz çizgisinde kalır. Bkz. [API Entegrasyonu §2.6](model_api_integration.md).
 - **İleriye dönük kayıt:** `reports/prospective_1x2_scorecard.json` her artifact parmak izi için ayrı prospektif gruplar tutar; örneklem büyüdükçe istatistiksel güç artacaktır.
 
 ## 5. Çoklu Lig Mimari Altyapısı (Multi-League Readiness)

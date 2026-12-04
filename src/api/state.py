@@ -44,6 +44,7 @@ MODEL_ARTIFACT_FILENAMES = (
     "goals_models_v1.joblib",
     "offside_model_v1.joblib",
     "cards_model_v1.joblib",
+    "shots_model_v1.joblib",
 )
 
 _RELOAD_WATCHED = [matches_all, features_all, fix_2627_path, players_reg_file] + [
@@ -61,6 +62,7 @@ outcome_artifact: Optional[Dict[str, Any]] = None
 goals_artifact: Optional[Dict[str, Any]] = None
 offside_artifact: Optional[Dict[str, Any]] = None
 cards_artifact: Optional[Dict[str, Any]] = None
+shots_artifact: Optional[Dict[str, Any]] = None
 
 all_players: List[Dict[str, Any]] = []
 player_registry_map: Dict[int, Dict[str, Any]] = {}
@@ -214,7 +216,7 @@ def reload_runtime_datasets() -> None:
     global df_matches, df_features, raw_fixtures_2627, teams_dict, match_stats_map
     global teams_list, _matches_prepared, _long_history, _played_matches, CURRENT_SEASON, _live_state_cache
     global corner_artifact, throws_artifact, saves_artifact
-    global outcome_artifact, goals_artifact, offside_artifact, cards_artifact
+    global outcome_artifact, goals_artifact, offside_artifact, cards_artifact, shots_artifact
     global all_players, player_registry_map, _player_logs_dict, _player_cards_dict
     global _loaded_data_version
 
@@ -226,6 +228,7 @@ def reload_runtime_datasets() -> None:
     goals_artifact = _load_artifact("goals_models_v1.joblib")
     offside_artifact = _load_artifact("offside_model_v1.joblib")
     cards_artifact = _load_artifact("cards_model_v1.joblib")
+    shots_artifact = _load_artifact("shots_model_v1.joblib")
 
     if players_reg_file.exists():
         with players_reg_file.open("r", encoding="utf-8") as stream:

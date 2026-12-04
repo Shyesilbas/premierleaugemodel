@@ -510,6 +510,35 @@ def compute_match_prediction(
         default=0.48,
     )
 
+    # 7. Total Shots
+    shots_artifact = getattr(state, "shots_artifact", None)
+    exp_shots, shots_probs, shots_skill = predict_count_market(
+        simulated_df,
+        shots_artifact,
+        min_val=10.0,
+        max_val=45.0,
+        fallback_total=exp_saves * 4.1,
+        thresholds=(22, 24, 26),
+        fallback_probs_pct=(62.0, 48.0, 35.0),
+    )
+    if shots_artifact is None:
+        shots_skill = "heuristic_from_saves"
+    h_sh_for_5 = _col_float(simulated_df, "home_shots_for_roll_5", 13.5)
+    a_sh_for_5 = _col_float(simulated_df, "away_shots_for_roll_5", 11.5)
+    h_sh_ag_5 = _col_float(simulated_df, "home_shots_against_roll_5", 11.5)
+    a_sh_ag_5 = _col_float(simulated_df, "away_shots_against_roll_5", 13.5)
+    h_sh_for_10 = _col_float(simulated_df, "home_shots_for_roll_10", h_sh_for_5)
+    a_sh_for_10 = _col_float(simulated_df, "away_shots_for_roll_10", a_sh_for_5)
+    h_sh_ag_10 = _col_float(simulated_df, "home_shots_against_roll_10", h_sh_ag_5)
+    a_sh_ag_10 = _col_float(simulated_df, "away_shots_against_roll_10", a_sh_ag_5)
+    home_shots_share = _compute_home_share(
+        0.25 * (h_sh_for_5 + a_sh_ag_5) + 0.25 * (h_sh_for_10 + a_sh_ag_10),
+        0.25 * (a_sh_for_5 + h_sh_ag_5) + 0.25 * (a_sh_for_10 + h_sh_ag_10),
+        min_share=0.25,
+        max_share=0.75,
+        default=0.54,
+    )
+
     target_mid = match_id or target_match_id
     lineup_analysis = None
     if include_lineup_analysis:
@@ -574,8 +603,13 @@ def compute_match_prediction(
             "expected_away": round(exp_saves * (1.0 - home_s_share), 1),
         },
         "shots": {
-            "model_skill": "heuristic_from_saves",
-            "expected_total": round(exp_saves * 4.1, 1),
+            "model_skill": shots_skill,
+            "expected_total": round(exp_shots, 1),
+            "expected_home": round(exp_shots * home_shots_share, 1),
+            "expected_away": round(exp_shots * (1.0 - home_shots_share), 1),
+            "prob_over_22_5_pct": round(shots_probs[22], 1),
+            "prob_over_24_5_pct": round(shots_probs[24], 1),
+            "prob_over_26_5_pct": round(shots_probs[26], 1),
         },
         "offsides": {
             "model_skill": offside_skill,

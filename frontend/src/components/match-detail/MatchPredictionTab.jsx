@@ -141,12 +141,22 @@ export default function MatchPredictionTab({
       meta: `3.5 üst ${pct(prediction.cards.prob_over_3_5_pct)}`,
       skill: prediction.cards.model_skill,
     },
+    prediction.shots && {
+      key: 'shots',
+      title: 'Toplam şut',
+      detail: prediction.shots.expected_home != null
+        ? `${homeTeam.short || homeTeam.name} ${num(prediction.shots.expected_home)} · ${awayTeam.short || awayTeam.name} ${num(prediction.shots.expected_away)}`
+        : 'Toplam maç şut beklentisi',
+      value: `${num(prediction.shots.expected_total)} şut`,
+      meta: prediction.shots.prob_over_24_5_pct != null ? `24.5 üst ${pct(prediction.shots.prob_over_24_5_pct)}` : 'tahmin',
+      skill: prediction.shots.model_skill,
+    },
     prediction.saves && {
       key: 'saves',
-      title: 'Şut ve kurtarış',
-      detail: `Kurtarış: ${homeTeam.short || homeTeam.name} ${num(prediction.saves.expected_home)} · ${awayTeam.short || awayTeam.name} ${num(prediction.saves.expected_away)}`,
-      value: `${num(prediction.shots?.expected_total)} şut`,
-      meta: `${num(prediction.saves.expected_total)} kurtarış`,
+      title: 'Kurtarış',
+      detail: `${homeTeam.short || homeTeam.name} ${num(prediction.saves.expected_home)} · ${awayTeam.short || awayTeam.name} ${num(prediction.saves.expected_away)}`,
+      value: `${num(prediction.saves.expected_total)} kurtarış`,
+      meta: 'kaleci beklentisi',
       skill: prediction.saves.model_skill,
     },
   ].filter(Boolean);

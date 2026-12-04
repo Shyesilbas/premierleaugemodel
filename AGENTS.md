@@ -26,7 +26,7 @@ Load the matching skill before modifying code.
 - **Premier League (`models/production/premier_league/`, 8 seasons `2019_20–2026_27`, `2,790` played):**
   - `goals_models_v1.joblib`: Independent Poisson + Dixon-Coles `13x13` score matrix (60 features, `alpha=10.0`, `dc_weight=0.0`), rescaled to 1X2 probabilities; calibrated O1.5/O2.5/O3.5 & BTTS probabilities (`btts_prediction=null` while `btts_gate` is closed).
   - `outcome_models_v1.joblib`: 74-feature multinomial Logistic Regression (`C=0.001`) + OOF softmax temperature/bias calibrator (`1,833` OOF samples).
-  - Count models (`corner`, `throws`, `offside`, `cards`, `saves`): gated via CV + nested outer-season gate (`throws`, `offsides`, & `cards` active; `corner` & `saves` serve `training_mean` with `model_skill="baseline"`).
+  - Count models (`corner`, `throws`, `offside`, `cards`, `shots`, `saves`): gated via CV + nested outer-season gate (`throws`, `offsides`, `cards`, & `shots` active; `corner` & `saves` serve `training_mean` with `model_skill="baseline"`).
 - **UCL / UEL:** Data-only (`competition_id` 2, 3); `/api/predict` returns 404 and `/api/model-audit` serves Premier League only (`hasAudit: true`).
 
 ## Invariants

@@ -285,6 +285,15 @@ def snapshot(
                 row["goal_artifact_sha256"] = goals_artifact_hash
                 if goal_markets:
                     row["goal_markets"] = goal_markets
+            shots_info = result.get("shots")
+            if isinstance(shots_info, dict) and shots_info.get("expected_total") is not None:
+                row["shots_prediction"] = {
+                    "expected_total": shots_info.get("expected_total"),
+                    "expected_home": shots_info.get("expected_home"),
+                    "expected_away": shots_info.get("expected_away"),
+                    "prob_over_24_5_pct": shots_info.get("prob_over_24_5_pct"),
+                    "model_skill": shots_info.get("model_skill"),
+                }
             new_rows.append(row)
             already_saved_today.add(daily_key)
         except Exception:

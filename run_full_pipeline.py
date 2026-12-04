@@ -19,6 +19,7 @@ from src.models.train_throws import train_throws_model
 from src.models.train_saves import train_saves_model
 from src.models.train_cards import train_cards_model
 from src.models.train_offsides import train_offsides_model
+from src.models.train_shots import train_shots_model
 from src.models.train_match_outcome import train_match_outcome_models
 from src.models.evaluate_goal_models import main as evaluate_goal_model_candidates
 from src.models.train_goals import train_goals_models
@@ -420,6 +421,7 @@ def run_pipeline(stages: list[str]) -> None:
         results["saves"] = train_saves_model()
         results["cards"] = train_cards_model()
         results["offsides"] = train_offsides_model()
+        results["shots"] = train_shots_model()
 
     if "outcome" in stages:
         logger.info("--- Training the 1X2 model ---")
