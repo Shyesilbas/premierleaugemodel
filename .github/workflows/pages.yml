@@ -4,17 +4,25 @@ name: pages demo
 # scripts/ops/build_static_site.py exports from the real API (no server runs anywhere).
 #
 # State lives in the `demo-data` release:
-#   data-lake.tar.gz      football.db and the competition data the API reads (scripts/ops/publish_pages_data.sh
-#                         uploads it from the machine or server that syncs the data)
-#   static-api.tar.gz     the previous export; closed seasons and finished matches are kept from it
-# Each run restores both, re-exports the current season, saves the export back to the release and deploys.
+#   data-lake.tar.gz      football.db and the competition data the API reads (synced here automatically
+#                         for PL, UCL and UEL; scripts/ops/publish_pages_data.sh can also seed it)
+#   static-api.tar.gz     the previous export; closed seasons and already-finished matches are kept from it
+# Each run restores both, syncs current-season PL/UCL/UEL results & lineups, re-exports the current
+# season, persists the updated data lake and export back to the release, and deploys to GitHub Pages.
 on:
   workflow_dispatch:
+    inputs:
+      skip_sync:
+        description: "Skip live PL/UCL/UEL data sync and rebuild from existing demo-data release"
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
       - "frontend/**"
       - "src/api/**"
+      - "src/analytics/**"
+      - "models/production/**"
       - "scripts/ops/build_static_site.py"
       - ".github/workflows/pages.yml"
   schedule:
@@ -36,6 +44,10 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      PL_COMP_SEASON_ID: "841"
+      ARROW_IO_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -58,6 +70,63 @@ jobs:
           tar -xzf "$RUNNER_TEMP/demo/data-lake.tar.gz"
           mkdir -p site
           tar -xzf "$RUNNER_TEMP/demo/static-api.tar.gz" -C site
+
+      - name: Sync current-season PL, UCL, and UEL data
+        id: sync
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.skip_sync != true }}
+        run: |
+          season=$(PYTHONPATH=. python3 -c "from src.config import DEFAULT_SEASON; print(DEFAULT_SEASON)")
+          echo "season=$season" >> "$GITHUB_OUTPUT"
+
+          db_sig() {
+            python3 -c '
+          import hashlib, pathlib, sqlite3
+          conn = sqlite3.connect("data/football.db")
+          rows = conn.execute(
+              "SELECT competition_id, COUNT(*), SUM(CASE WHEN home_score IS NOT NULL AND away_score IS NOT NULL THEN 1 ELSE 0 END), "
+              "SUM(CASE WHEN referee_name IS NOT NULL AND referee_name != \"\" THEN 1 ELSE 0 END) "
+              "FROM matches WHERE season = ? GROUP BY competition_id ORDER BY competition_id",
+              ("'"$season"'",),
+          ).fetchall()
+          payloads = conn.execute("SELECT COUNT(*) FROM external_match_payloads").fetchone()[0]
+          conn.close()
+          feat = pathlib.Path("data/competitions/premier_league/processed/features_matches_all.parquet")
+          feat_stat = (feat.stat().st_mtime_ns, feat.stat().st_size) if feat.exists() else (0, 0)
+          print(hashlib.sha256(f"{rows}|{payloads}|{feat_stat}".encode()).hexdigest())
+          '
+          }
+
+          BEFORE_SIG=$(db_sig)
+          echo "Syncing Premier League ($season)..."
+          PYTHONPATH=. python3 -m src.ingest.sync_season_data --season-name "$season" --season-id "$PL_COMP_SEASON_ID" \
+            || echo "[WARN] PL sync failed; continuing with restored data"
+
+          echo "Checking official pre-match starting XIs (PL, next 2h)..."
+          PYTHONPATH=. python3 -m src.ingest.sync_prematch_lineups --season "$season" --hours-ahead 2 \
+            || echo "[WARN] PL prematch lineup sync failed; continuing"
+
+          echo "Syncing Champions League ($season)..."
+          PYTHONPATH=. python3 -m src.ingest.sync_competition --competition champions_league --season "$season" \
+            || echo "[WARN] UCL sync failed; continuing with restored data"
+
+          echo "Syncing Europa League ($season)..."
+          PYTHONPATH=. python3 -m src.ingest.sync_competition --competition europa_league --season "$season" \
+            || echo "[WARN] UEL sync failed; continuing with restored data"
+
+          AFTER_SIG=$(db_sig)
+          if [ "$BEFORE_SIG" != "$AFTER_SIG" ]; then
+            echo "data_changed=true" >> "$GITHUB_OUTPUT"
+            echo "Live data updated (signature changed: $BEFORE_SIG -> $AFTER_SIG)."
+          else
+            echo "data_changed=false" >> "$GITHUB_OUTPUT"
+            echo "No new match/referee/payload changes detected."
+          fi
+
+      - name: Persist updated data lake to demo-data release
+        if: ${{ steps.sync.outputs.data_changed == 'true' }}
+        run: |
+          tar --exclude='.*cache.json' --exclude='.team_tactics*' -czf "$RUNNER_TEMP/data-lake.tar.gz" data/football.db data/competitions
+          gh release upload demo-data "$RUNNER_TEMP/data-lake.tar.gz" --clobber
 
       - name: Export the static API
         run: |

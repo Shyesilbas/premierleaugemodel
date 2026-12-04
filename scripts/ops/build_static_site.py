@@ -80,6 +80,24 @@ class Exporter:
         self.bytes = 0
         self.missing: list[str] = []
         self.seen: set[str] = set()
+        self.finished_manifest = out / "api" / "_finished_matches.json"
+        self.prev_finished: set[int] = set()
+        self.exported_finished: set[int] = set()
+        if keep_existing and self.finished_manifest.exists():
+            try:
+                raw = json.loads(self.finished_manifest.read_text(encoding="utf-8"))
+                if isinstance(raw, list):
+                    self.prev_finished = {int(mid) for mid in raw}
+                    self.exported_finished = set(self.prev_finished)
+            except (OSError, ValueError, TypeError):
+                self.prev_finished = set()
+
+    def save_finished_manifest(self) -> None:
+        self.finished_manifest.parent.mkdir(parents=True, exist_ok=True)
+        self.finished_manifest.write_text(
+            json.dumps(sorted(self.exported_finished), separators=(",", ":")),
+            encoding="utf-8",
+        )
 
     def get(self, url: str, optional: bool = False, once: bool = False):
         """Fetch ``url`` in-process and write it; ``once`` keeps a file the previous export already holds."""
@@ -145,7 +163,7 @@ def export_season(ex: Exporter, competition: str, season: str, current: str, ent
     grouped = ex.get("/api/fixtures/grouped?" + _q(season=season, **comp))
     referees = ex.get("/api/referees?" + _q(season=season, **comp))
     stats = ex.get("/api/stats?" + _q(season=season, scope="season", **comp), optional=True)
-    ex.get("/api/stats?" + _q(season=season, scope="all", **comp), optional=True)
+    ex.get("/api/stats?" + _q(season=season, scope="week", **comp), optional=True)
     for week in (stats or {}).get("gameweeks", []):
         week = week if isinstance(week, int) else week.get("gameweek")
         if week is not None:
@@ -167,15 +185,21 @@ def export_season(ex: Exporter, competition: str, season: str, current: str, ent
         mid = match.get("match_id")
         if mid is None:
             continue
+        mid_int = int(mid)
         finished = match.get("home_score") is not None
-        ex.get(f"/api/match/{mid}/details", optional=True, once=finished)
-        ex.get(f"/api/match/{mid}/recent-form", optional=True, once=finished)
+        # Only skip when the match was already exported in a finished state; newly finished matches
+        # must overwrite their earlier pre-match details/form/prediction snapshots.
+        already_finished = finished and mid_int in ex.prev_finished
+        ex.get(f"/api/match/{mid}/details", optional=True, once=already_finished)
+        ex.get(f"/api/match/{mid}/recent-form", optional=True, once=already_finished)
         if match.get("home_id") is not None and match.get("away_id") is not None:
             ex.get("/api/predict?" + _q(
                 home_id=match["home_id"], away_id=match["away_id"], match_id=mid,
                 season=None if season == current else season,
                 **comp,
-            ), optional=True, once=finished)
+            ), optional=True, once=already_finished)
+        if finished:
+            ex.exported_finished.add(mid_int)
     for referee in (referees or {}).get("referees", []):
         name = referee.get("referee_name")
         if name:
@@ -226,6 +250,7 @@ def main() -> int:
         if competition == DEFAULT_COMPETITION:
             export_players(ex, competition, [s for s in newest if not args.season or s in args.season])
 
+    ex.save_finished_manifest()
     print(f"Static export: {ex.written} files written, {ex.kept} kept, {ex.bytes / 1e6:.1f} MB in {time.time() - started:.0f}s; {len(ex.missing)} URLs without data")
     for line in ex.missing[:30]:
         print("  without data:", line)
