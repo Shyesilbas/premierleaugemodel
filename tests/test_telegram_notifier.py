@@ -177,7 +177,20 @@ def test_format_prematch_messages_includes_referee_and_team_shot_averages(tmp_pa
     assert "Hakem: <b>Michael Oliver</b> (2 PL maci | Ort. 21.0 faul | 4.50 kart)" in msgs[0]
 
 
-def test_format_result_messages_evaluates_1x2_goals_and_stats():
+def test_format_result_messages_evaluates_1x2_goals_and_stats(tmp_path):
+    import pandas as pd
+
+    summary_path = tmp_path / "matches_summary_all.parquet"
+    pd.DataFrame([
+        {
+            "match_id": 129052,
+            "home_total_scoring_att": 15.0,
+            "away_total_scoring_att": 9.0,
+            "home_ontarget_scoring_att": 6.0,
+            "away_ontarget_scoring_att": 3.0,
+        }
+    ]).to_parquet(summary_path, index=False)
+
     match = {
         "match_id": 129052,
         "home_name": "Tottenham Hotspur",
@@ -187,6 +200,11 @@ def test_format_result_messages_evaluates_1x2_goals_and_stats():
         "total_shots": 24.0,
         "total_shots_ontarget": 9.0,
         "total_corners": 11.0,
+        "home_won_corners": 7.0,
+        "away_won_corners": 4.0,
+        "total_throws": 32.0,
+        "home_total_throws": 18.0,
+        "away_total_throws": 14.0,
         "total_fouls": 22.0,
         "total_cards": 4.0,
     }
@@ -199,13 +217,14 @@ def test_format_result_messages_evaluates_1x2_goals_and_stats():
             "btts": {"probability": 0.42},
         },
     }
-    msgs = telegram_notifier.format_result_messages([match], {129052: forecast})
+    msgs = telegram_notifier.format_result_messages([match], {129052: forecast}, summary_path=summary_path)
     assert len(msgs) == 1
     assert "<b>Tottenham Hotspur 2 - 1 Fulham</b> [MS]" in msgs[0]
     assert "Tahmin: <b>1 (Dogru)</b>" in msgs[0]
     assert "2.5 Ust %58.0 (Dogru)" in msgs[0]
     assert "KG Yok %58.0 (Yanlis)" in msgs[0]
-    assert "Sut 24 (9 isabet) | Korner 11 | Faul 22 | Kart 4" in msgs[0]
+    assert "- Sut: 15 (6 isabet) - 9 (3 isabet)" in msgs[0]
+    assert "Korner 7-4 | Tac 18-14 | Faul 22 | Kart 4" in msgs[0]
 
 
 def test_results_command_deduplicates_notified_match_ids(tmp_path, monkeypatch):
@@ -216,11 +235,12 @@ def test_results_command_deduplicates_notified_match_ids(tmp_path, monkeypatch):
     conn.execute(
         "CREATE TABLE matches (match_id INT, competition_id INT, season TEXT, match_date TEXT, kickoff_label TEXT, "
         "home_name TEXT, away_name TEXT, home_score REAL, away_score REAL, status TEXT, "
-        "total_shots REAL, total_shots_ontarget REAL, total_corners REAL, total_fouls REAL, total_cards REAL, referee_name TEXT)"
+        "total_shots REAL, total_shots_ontarget REAL, total_corners REAL, home_won_corners REAL, away_won_corners REAL, "
+        "total_throws REAL, home_total_throws REAL, away_total_throws REAL, total_fouls REAL, total_cards REAL, referee_name TEXT)"
     )
     kickoff_label = datetime.now(timezone.utc).strftime("%a %d %b %Y, %H:%M GMT")
     conn.execute(
-        "INSERT INTO matches VALUES (129052, 39, '2026_27', NULL, ?, 'Spurs', 'Fulham', 2, 1, 'COMPLETED', 20, 7, 9, 18, 3, 'Oliver')",
+        "INSERT INTO matches VALUES (129052, 39, '2026_27', NULL, ?, 'Spurs', 'Fulham', 2, 1, 'COMPLETED', 20, 7, 9, 5, 4, 30, 16, 14, 18, 3, 'Oliver')",
         (kickoff_label,),
     )
     conn.commit()

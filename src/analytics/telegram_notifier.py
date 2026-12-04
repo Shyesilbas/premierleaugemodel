@@ -489,6 +489,55 @@ def _parse_match_dt_utc(match_date: Any, kickoff_label: Any) -> Optional[datetim
     return None
 
 
+def _load_match_team_shots(
+    match_ids: List[int],
+    *,
+    summary_path: Path = MATCHES_SUMMARY_PATH,
+) -> Dict[int, Dict[str, Optional[int]]]:
+    """Read per-team total shots and shots-on-target for specific completed matches from summary parquet."""
+    if not match_ids or not summary_path.exists():
+        return {}
+    try:
+        import pyarrow.parquet as pq
+
+        wanted = [
+            "match_id",
+            "home_total_scoring_att",
+            "away_total_scoring_att",
+            "home_ontarget_scoring_att",
+            "away_ontarget_scoring_att",
+        ]
+        schema_names = set(pq.read_schema(summary_path).names)
+        cols = [c for c in wanted if c in schema_names]
+        if not {"match_id", "home_total_scoring_att", "away_total_scoring_att"}.issubset(cols):
+            return {}
+        df = pq.read_table(summary_path, columns=cols, use_threads=False).to_pandas()
+    except Exception:
+        return {}
+
+    target = {int(mid) for mid in match_ids}
+    sub = df[df["match_id"].isin(target)]
+    out: Dict[int, Dict[str, Optional[int]]] = {}
+    for row in sub.itertuples(index=False):
+        mid = int(row.match_id)
+
+        def _to_int(val: Any) -> Optional[int]:
+            if val is None or val != val:
+                return None
+            try:
+                return int(round(float(val)))
+            except (TypeError, ValueError):
+                return None
+
+        out[mid] = {
+            "home_shots": _to_int(getattr(row, "home_total_scoring_att", None)),
+            "away_shots": _to_int(getattr(row, "away_total_scoring_att", None)),
+            "home_sot": _to_int(getattr(row, "home_ontarget_scoring_att", None)),
+            "away_sot": _to_int(getattr(row, "away_ontarget_scoring_att", None)),
+        }
+    return out
+
+
 def _load_recent_completed_matches(
     *,
     since_days: int = 3,
@@ -509,7 +558,8 @@ def _load_recent_completed_matches(
             rows = conn.execute(
                 """
                 SELECT match_id, season, match_date, kickoff_label, home_name, away_name, home_score, away_score,
-                       total_shots, total_shots_ontarget, total_corners, total_fouls, total_cards, referee_name
+                       total_shots, total_shots_ontarget, total_corners, home_won_corners, away_won_corners,
+                       total_throws, home_total_throws, away_total_throws, total_fouls, total_cards, referee_name
                 FROM matches
                 WHERE competition_id = 39
                   AND status = 'COMPLETED'
@@ -533,7 +583,11 @@ def _load_recent_completed_matches(
     return [item[1] for item in recent]
 
 
-def _format_single_result_block(match: Dict[str, Any], forecast: Optional[Dict[str, Any]]) -> str:
+def _format_single_result_block(
+    match: Dict[str, Any],
+    forecast: Optional[Dict[str, Any]],
+    team_shots: Optional[Dict[str, Optional[int]]] = None,
+) -> str:
     home = html.escape(str(match.get("home_name") or "Ev"))
     away = html.escape(str(match.get("away_name") or "Dep"))
     hg = int(round(float(match["home_score"])))
@@ -578,14 +632,34 @@ def _format_single_result_block(match: Dict[str, Any], forecast: Optional[Dict[s
     else:
         lines.append("- Model tahmini: bu mac icin oncesi kayit bulunmadi")
 
-    stat_parts: List[str] = []
-    if match.get("total_shots") is not None:
+    if team_shots and team_shots.get("home_shots") is not None and team_shots.get("away_shots") is not None:
+        h_s, a_s = team_shots["home_shots"], team_shots["away_shots"]
+        h_sot, a_sot = team_shots.get("home_sot"), team_shots.get("away_sot")
+        if h_sot is not None and a_sot is not None:
+            lines.append(f"- Sut: {h_s} ({h_sot} isabet) - {a_s} ({a_sot} isabet)")
+        else:
+            lines.append(f"- Sut: {h_s} - {a_s}")
+    elif match.get("total_shots") is not None:
         shots_str = f"Sut {int(round(float(match['total_shots'])))}"
         if match.get("total_shots_ontarget") is not None:
             shots_str += f" ({int(round(float(match['total_shots_ontarget'])))} isabet)"
-        stat_parts.append(shots_str)
-    if match.get("total_corners") is not None:
+        lines.append(f"- {shots_str}")
+
+    stat_parts: List[str] = []
+    if match.get("home_won_corners") is not None and match.get("away_won_corners") is not None:
+        stat_parts.append(
+            f"Korner {int(round(float(match['home_won_corners'])))}-{int(round(float(match['away_won_corners'])))}"
+        )
+    elif match.get("total_corners") is not None:
         stat_parts.append(f"Korner {int(round(float(match['total_corners'])))}")
+
+    if match.get("home_total_throws") is not None and match.get("away_total_throws") is not None:
+        stat_parts.append(
+            f"Tac {int(round(float(match['home_total_throws'])))}-{int(round(float(match['away_total_throws'])))}"
+        )
+    elif match.get("total_throws") is not None:
+        stat_parts.append(f"Tac {int(round(float(match['total_throws'])))}")
+
     if match.get("total_fouls") is not None:
         stat_parts.append(f"Faul {int(round(float(match['total_fouls'])))}")
     if match.get("total_cards") is not None:
@@ -601,12 +675,21 @@ def format_result_messages(
     forecasts_by_match: Dict[int, Dict[str, Any]],
     *,
     max_chars: int = TELEGRAM_MAX_CHARS,
+    summary_path: Path = MATCHES_SUMMARY_PATH,
 ) -> List[str]:
     """Format one or more Telegram HTML messages for newly completed PL matches."""
     if not matches:
         return []
+    shots_by_match = _load_match_team_shots([int(m["match_id"]) for m in matches], summary_path=summary_path)
     header = f"<b>Premier League Mac Sonuclari ({len(matches)} mac)</b>"
-    blocks = [_format_single_result_block(m, forecasts_by_match.get(int(m["match_id"]))) for m in matches]
+    blocks = [
+        _format_single_result_block(
+            m,
+            forecasts_by_match.get(int(m["match_id"])),
+            shots_by_match.get(int(m["match_id"])),
+        )
+        for m in matches
+    ]
 
     messages: List[str] = []
     current = header
