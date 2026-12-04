@@ -275,10 +275,10 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           if [ "${{ steps.ctx.outputs.run_mode }}" = "weekly_retrain" ]; then
-            PATHS="models/production/premier_league/ reports/model_benchmarks.md reports/data_quality.md reports/team_tactical_data_audit.md reports/team_scenario_validation.md reports/prospective_1x2_scorecard.json reports/telegram_notified_results.json"
+            PATHS="models/production/premier_league/ reports/model_benchmarks.md reports/data_quality.md reports/team_tactical_data_audit.md reports/team_scenario_validation.md reports/telegram_notified_results.json"
             COMMIT_MSG="chore: weekly PL sync and model retrain"
           else
-            PATHS="data/competitions/premier_league/processed/1x2_forecast_log.jsonl reports/prospective_1x2_scorecard.json reports/telegram_notified_results.json"
+            PATHS="data/competitions/premier_league/processed/1x2_forecast_log.jsonl reports/telegram_notified_results.json"
             COMMIT_MSG="chore: update pre-match forecasts and post-match results"
           fi
 
