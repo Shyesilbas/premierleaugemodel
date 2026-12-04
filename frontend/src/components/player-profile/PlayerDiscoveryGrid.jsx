@@ -109,6 +109,9 @@ export default function PlayerDiscoveryGrid({
         { value: '2024_25', label: '2024/25' },
         { value: '2023_24', label: '2023/24' },
         { value: '2022_23', label: '2022/23' },
+        { value: '2021_22', label: '2021/22' },
+        { value: '2020_21', label: '2020/21' },
+        { value: '2019_20', label: '2019/20' },
         { value: 'all', label: 'Tüm sezonlar' },
       ];
     }

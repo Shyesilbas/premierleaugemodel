@@ -45,7 +45,8 @@ BLEND_GRID = {
     "kind": "blend_dc_feat",
     "dc_half_life_days": 365.0,
     "feature_sets": ["compact", "full"],
-    "feature_alphas": [0.1, 0.3, 1.0, 3.0, 10.0, 30.0],
+    # Floor at alpha>=10.0: weaker penalties (0.1-3.0) overfit multi-season 60-feature collinear Poisson folds.
+    "feature_alphas": [10.0, 30.0],
     # DC weight 0 only: nested outer seasons chose it every time and beat the 0/0.25/0.5 grid by
     # 0.0217 score NLL (reports/audits/goal_models_analysis.md P8); DC still supplies half of the shared rho.
     "dc_weights": [0.0],

@@ -170,9 +170,9 @@ jobs:
             data/competitions/premier_league/processed/.player_index_*.json
             data/competitions/premier_league/processed/match_player_bookings_cache.json
             data/competitions/premier_league/processed/player_cards_by_season.json
-          key: pl-data-lake-${{ github.run_id }}
+          key: pl-data-lake-8s-${{ github.run_id }}
           restore-keys: |
-            pl-data-lake-
+            pl-data-lake-8s-
 
       - name: Bootstrap or incrementally sync Premier League data
         id: sync
@@ -188,7 +188,10 @@ jobs:
           BEFORE_PLAYED=$(count_played)
 
           if [ ! -f "$FEATURES_FILE" ]; then
-            echo "Cold cache: bootstrapping 5 PL seasons (2022_23 - 2026_27)..."
+            echo "Cold cache: bootstrapping 8 PL seasons (2019_20 - 2026_27)..."
+            python3 -m src.ingest.sync_season_data --season-name 2019_20 --season-id 274 --no-rebuild
+            python3 -m src.ingest.sync_season_data --season-name 2020_21 --season-id 363 --no-rebuild
+            python3 -m src.ingest.sync_season_data --season-name 2021_22 --season-id 418 --no-rebuild
             python3 -m src.ingest.sync_season_data --season-name 2022_23 --season-id 489 --no-rebuild
             python3 -m src.ingest.sync_season_data --season-name 2023_24 --season-id 578 --no-rebuild
             python3 -m src.ingest.sync_season_data --season-name 2024_25 --season-id 719 --no-rebuild
@@ -266,7 +269,7 @@ jobs:
             data/competitions/premier_league/processed/.player_index_*.json
             data/competitions/premier_league/processed/match_player_bookings_cache.json
             data/competitions/premier_league/processed/player_cards_by_season.json
-          key: pl-data-lake-${{ github.run_id }}
+          key: pl-data-lake-8s-${{ github.run_id }}
 
       - name: Commit and push updated forecasts or retrained models
         if: ${{ steps.ctx.outputs.run_mode != 'prematch' || steps.ctx.outputs.force_sync == 'true' || steps.check_kickoffs.outputs.needs_run == 'true' }}

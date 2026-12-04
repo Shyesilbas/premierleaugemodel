@@ -1,6 +1,6 @@
 # Skor Durumu ve Korner Analizi — Veri Doğrulaması
 
-Snapshot generated 2026-12-03 from cached event streams and raw team stats.
+Snapshot generated 2026-12-04 from cached event streams and raw team stats.
 
 Bu denetim play-by-play akışını maç ve takım istatistikleriyle karşılaştırır.
 
@@ -8,27 +8,30 @@ Bu denetim play-by-play akışını maç ve takım istatistikleriyle karşılaş
 
 | Sezon | Maç akışı bulunan maç |
 |---|---:|
+| 2019-20 | 380 |
+| 2020-21 | 380 |
+| 2021-22 | 380 |
 | 2022-23 | 380 |
 | 2023-24 | 380 |
 | 2024-25 | 380 |
 | 2025-26 | 380 |
-| 2026-27 | 129 |
+| 2026-27 | 130 |
 
-- Son skor, olay akışı bulunan **1649/1649** maçta gol olaylarından yeniden kuruldu.
-- 43034 şut olayı ve 16933 korner olayı okundu.
+- Son skor, olay akışı bulunan **2790/2790** maçta gol olaylarından yeniden kuruldu.
+- 71394 şut olayı ve 28862 korner olayı okundu.
 - Saat bilgisi olmayan aksiyon: 0.
 
 ## Ham maç istatistikleriyle eşleşme
 
 | Kontrol | Eşleşen takım-maç | Karşılaştırılan takım-maç |
 |---|---:|---:|
-| Play-by-play şut sayısı = `total_scoring_att` | 3290 | 3298 |
-| Play-by-play korner sayısı = `won_corners` | 3223 | 3229 |
+| Play-by-play şut sayısı = `total_scoring_att` | 5569 | 5580 |
+| Play-by-play korner sayısı = `won_corners` | 5455 | 5461 |
 
 ## Yorum ve sınırlar
 
 - Skor durumu, her gol olayında metinde yazan skor kullanılarak sonraki aksiyonlar için güncellenir. Böylece şut ve kornerler eşitlikte, öndeyken veya gerideyken sayılabilir.
 - Tempo, olay sayısının ilgili skor durumunda geçen oyun dakikasına bölünüp 90 dakikaya ölçeklenmesiyle hesaplanır. Bir skor durumu için 90 dakikadan az örnek varsa arayüz oranı gizler.
-- Ham `won_corners` sayısı 3223/3229 karşılaştırılan takım-maçta olay akışıyla eşleşti. `corner_taken` ve korner isabet alt ölçüleri daha az tutarlı; ilk analiz bunlara dayandırılmaz.
+- Ham `won_corners` sayısı 5455/5461 karşılaştırılan takım-maçta olay akışıyla eşleşti. `corner_taken` ve korner isabet alt ölçüleri daha az tutarlı; ilk analiz bunlara dayandırılmaz.
 - İşlenmiş eğitim hedefinde, ham `won_corners` eksikse takım adı olay akışından eşleşen korner sayısı kullanılır; `_raw`, `_reported` ve `_event_reconstructed` alanları kaynak ve kurtarma durumunu ayrı tutar.
 - Korner olayında hedef koordinatı bulunmadığından ön direk/arka direk tercihi çıkarılmaz.

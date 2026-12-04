@@ -594,7 +594,10 @@ export default function FixturesTab({ selectedSeason, setSelectedSeason, onSelec
                 value={selectedSeason}
                 onChange={(event) => setSelectedSeason(event.target.value)}
                 containerClassName="w-32"
-                options={['2026_27', '2025_26', '2024_25', '2023_24', '2022_23'].map(season => ({ value: season, label: formatSeasonLabel(season) }))}
+                options={(competitionKey === 'premier_league'
+                  ? ['2026_27', '2025_26', '2024_25', '2023_24', '2022_23', '2021_22', '2020_21', '2019_20']
+                  : ['2026_27', '2025_26', '2024_25', '2023_24', '2022_23']
+                ).map(season => ({ value: season, label: formatSeasonLabel(season) }))}
               />
 
               {(pendingMatchIds.size > 0 || batchStatus.status === 'running') && (

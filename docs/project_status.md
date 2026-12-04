@@ -1,6 +1,6 @@
 # Project Status
 
-**Snapshot:** 3 Aralık 2026  
+**Snapshot:** 4 Aralık 2026  
 **Belgeler:** [Veri kaynakları haritası](data_sources.md) · [README](../README.md) · [Rapor Merkezi](../reports/README.md) · [Ana Rapor](reports/premier_league_models_comprehensive_report.md) · [Model Raporları](reports/models/) · [Model Benchmarks](../reports/model_benchmarks.md)
 
 ---
@@ -9,10 +9,10 @@
 
 | Kalem | Değer |
 | :--- | :--- |
-| Fikstür (Premier League) | 1.900 (5 sezon: 2022/23–2026/27) |
-| Oynanmış maç | 1.649 · 2026/27: 129/380 (kilitli sezon, yalnızca raporlanır) |
+| Fikstür (Premier League) | 3.040 (8 sezon: 2019/20–2026/27) |
+| Oynanmış maç | 2.790 · 2026/27: 130/380 (kilitli sezon, yalnızca raporlanır) |
 | Sağlayıcı xG kapsamı (2026/27) | 176 maç (`external_match_xg`) |
-| Özellik tablosu | `data/competitions/premier_league/processed/features_matches_all.parquet` (`1.900` satır, `747` sütun) |
+| Özellik tablosu | `data/competitions/premier_league/processed/features_matches_all.parquet` (`3.040` satır, `747` sütun) |
 | İleriye dönük tahmin kaydı | `data/competitions/premier_league/processed/1x2_forecast_log.jsonl`: 241 kayıt (`reports/prospective_1x2_scorecard.json` 3 Aralık 2026 itibarıyla güncellendi; son 14 gün için 21 yeni maç-öncesi tahmin eklendi) |
 
 ### Avrupa kupaları (yalnızca veri, model yok)
@@ -32,15 +32,15 @@ Sezonlar 2022/23–2026/27. 2022/23-2023/24 sekiz gruplu klasik grup aşaması, 
 
 | Model | Üretimde | Değerlendirme | Rapor |
 | :--- | :--- | :--- | :--- |
-| Gol skor matrisi (`v1.6`) | Bağımsız Poisson × Dixon-Coles, `full` 60 özellik (`exp_match_xg_10` ve `exp_venue_match_xg` dahil), α=3, w_dc=0.0; eğitim/değerlendirme/API'de 1X2'ye (`v1.4`) hizalı; O1.5, O2.5, O3.5 ve KG kalibratörleri aktif; KG etiketi kapalı | 1.649 fit (`1.520` kalibrasyon); Skor NLL `2.9673` (null `3.0959`), O2.5 LL `0.6763` (haftalık refit `0.6752`), Δ prior `−0.0085` CI `[−0.0163, −0.0005]` (3/3 negatif sezon, `P=%98.4`); KG LL `0.6805` | [goals_model.md](reports/models/goals_model.md) |
-| 1X2 (`v1.4`) | 74 özellikli lojistik (C=0.003; `npxG` + `npBC` + `sdiff_pa_entries` + İlk 11 `xi_continuity_diff`, `xi_weighted_ov_diff`, `missing_reg_mins_diff`) + ayrıştırılmış L2 cezalı OOF sıcaklık/bias kalibrasyonu (`reg_temp=0.10, reg_bias=0.50`) | `1.269` fit (`922` OOF); 3 dış sezon (`N=1,140`) Pooled LL `0.9732`, Brier `0.5788`, RPS `0.1975`, CV LL `0.9674`; 304 holdout LL `1.024` (`1.0240`) vs `1.092`, Brier `0.616`, RPS `0.2073`, Acc `%50.33` | [outcome_1x2_model.md](reports/models/outcome_1x2_model.md) |
-| Korner | `training_mean` | Geliştirme dış sezon 1/2 → ortalama (holdout RMSE `3.2117`, MAE `2.6182`; 3 dış sezon `2/3`) | [corners_model.md](reports/models/corners_model.md) |
-| Taç | `ridge_100` | Holdout RMSE `7.1711` vs `7.5007` (`R² 0.0783`); geliştirme dış sezon `2/2` | [throws_model.md](reports/models/throws_model.md) |
-| Ofsayt | `poisson_1` | Holdout RMSE `1.8859` vs `1.9903` (`R² 0.0923`); geliştirme dış sezon `2/2` | [offsides_model.md](reports/models/offsides_model.md) |
-| Kart | `training_mean` | Geliştirme dış sezon 1/2 → ortalama (holdout RMSE `1.9264`, MAE `1.5551`) | [cards_model.md](reports/models/cards_model.md) |
-| Kurtarış | `training_mean` | Geliştirme dış sezon 0/2 → ortalama (holdout RMSE `2.3524`, MAE `1.9204`) | [saves_model.md](reports/models/saves_model.md) |
+| Gol skor matrisi (`v1.6`) | Bağımsız Poisson × Dixon-Coles, `full` 60 özellik (`exp_match_xg_10` ve `exp_venue_match_xg` dahil), α=10, w_dc=0.0; eğitim/değerlendirme/API'de 1X2'ye (`v1.4`) hizalı; O1.5, O2.5, O3.5 ve KG kalibratörleri aktif; KG etiketi kapalı | 2.790 fit (`2.660` kalibrasyon); 6 dış sezon (`N=2,280`) Skor NLL `2.9779`, O2.5 LL `0.6819`, Δ prior `−0.0068` (`6/6` negatif sezon, ECE `0.0244`) | [goals_model.md](reports/models/goals_model.md) |
+| 1X2 (`v1.4`) | 74 özellikli lojistik (C=0.001; `npxG` + `npBC` + `sdiff_pa_entries` + İlk 11 `xi_continuity_diff`, `xi_weighted_ov_diff`, `missing_reg_mins_diff`) + ayrıştırılmış L2 cezalı OOF sıcaklık/bias kalibrasyonu (`reg_temp=0.10, reg_bias=0.50`) | `2.410` fit (`1.833` OOF); 3 dış sezon (`N=1,140`) Pooled LL `0.9644` (`Δ = −0.0088`, `p = 0.0088`); 532 holdout LL `1.001` vs `1.078`, Brier `0.599`, RPS `0.2043`, Acc `%51.69` | [outcome_1x2_model.md](reports/models/outcome_1x2_model.md) |
+| Korner | `training_mean` | Geliştirme dış sezon kapısı geçilemedi → ortalama (holdout RMSE `3.3177`) | [corners_model.md](reports/models/corners_model.md) |
+| Taç | `ridge_50` | Holdout RMSE `6.9656` vs `7.8172` (`R² 0.0956`) | [throws_model.md](reports/models/throws_model.md) |
+| Ofsayt | `poisson_1` | Holdout RMSE `1.8607` vs `1.9527` (`R² 0.0766`) | [offsides_model.md](reports/models/offsides_model.md) |
+| Kart | `ridge_250` | Holdout RMSE `2.0725` vs `2.0758` (CV ve dış-sezon kapısı geçti) | [cards_model.md](reports/models/cards_model.md) |
+| Kurtarış | `training_mean` | Geliştirme dış sezon kapısı geçilemedi → ortalama (holdout RMSE `2.3727`) | [saves_model.md](reports/models/saves_model.md) |
 
-Artifact tarihleri: Tüm Premier League modelleri **3 Aralık 2026**'da `1.649` maçlık güncel yerel veriyle (`2026_27` kilitli `129` maç seçime ve kalibrasyona kapalı tutularak) yeniden eğitilmiştir (`models/production/premier_league/`). Şampiyonlar Ligi ve Avrupa Ligi yalnızca veri gösterir; yerel yapılandırmada üç aktif turnuva (`premier_league`, `champions_league`, `europa_league`) bulunur.
+Artifact tarihleri: Tüm Premier League modelleri **4 Aralık 2026**'da `2.790` maçlık 8 sezonluk (`2019/20–2026/27`) yerel veriyle (`2026_27` kilitli `130` maç seçime ve kalibrasyona kapalı tutularak) yeniden eğitilmiştir (`models/production/premier_league/`). Şampiyonlar Ligi ve Avrupa Ligi yalnızca veri gösterir; yerel yapılandırmada üç aktif turnuva (`premier_league`, `champions_league`, `europa_league`) bulunur.
 
 ## 3. Son Değişiklikler (3 Aralık 2026)
 

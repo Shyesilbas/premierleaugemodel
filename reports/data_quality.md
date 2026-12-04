@@ -1,22 +1,25 @@
 # Data Quality and Coverage
 
-Snapshot generated 2026-12-03 from the local fixture cache and processed tables.
+Snapshot generated 2026-12-04 from the local fixture cache and processed tables.
 Run `python3 -m src.analytics.data_quality_report` to refresh this report.
 
 ## Match and source coverage
 
 | Season | Fixtures | Completed | Upcoming | Stats files | Event streams | Details files |
 |---|---:|---:|---:|---:|---:|---:|
+| 2019-20 | 380 | 380 | 0 | 380/380 | 380/380 | 380/380 |
+| 2020-21 | 380 | 380 | 0 | 380/380 | 380/380 | 380/380 |
+| 2021-22 | 380 | 380 | 0 | 380/380 | 380/380 | 380/380 |
 | 2022-23 | 380 | 380 | 0 | 380/380 | 380/380 | 380/380 |
 | 2023-24 | 380 | 380 | 0 | 380/380 | 380/380 | 380/380 |
 | 2024-25 | 380 | 380 | 0 | 380/380 | 380/380 | 380/380 |
 | 2025-26 | 380 | 380 | 0 | 380/380 | 380/380 | 380/380 |
-| 2026-27 | 380 | 129 | 251 | 129/129 | 129/129 | 129/129 |
+| 2026-27 | 380 | 130 | 250 | 130/130 | 130/130 | 130/130 |
 
-- Combined match table: 1,900 rows; 1,649 rows have both final scores.
-- Combined feature table: 1,900 rows.
-- Duplicate fixture IDs across the 5 season files: 0.
-- Completed matches with referee name `Unknown`: 0/1649.
+- Combined match table: 3,040 rows; 2,790 rows have both final scores.
+- Combined feature table: 3,040 rows.
+- Duplicate fixture IDs across the 8 season files: 0.
+- Completed matches with referee name `Unknown`: 0/2790.
 
 ## Raw provider field coverage
 
@@ -24,17 +27,17 @@ Coverage counts team-match rows where the raw stats response contains a non-null
 
 | Raw metric | Present team-match rows | Coverage |
 |---|---:|---:|
-| `won_corners` (corners) | 3229/3298 | 97.9% |
-| `total_throws` (throw-ins) | 3298/3298 | 100.0% |
-| `saves` (saves) | 3074/3298 | 93.2% |
-| `total_yel_card` (yellow cards) | 2828/3298 | 85.7% |
-| `total_red_card` (red cards) | 201/3298 | 6.1% |
-| `total_offside` (offsides) | 2591/3298 | 78.6% |
-| `total_scoring_att` (shots) | 3298/3298 | 100.0% |
-| `possession_percentage` (possession) | 3298/3298 | 100.0% |
-| `att_ibox_target` (xG proxy: inside-box shots on target) | 2834/3298 | 85.9% |
-| `att_obox_target` (xG proxy: outside-box shots on target) | 1954/3298 | 59.2% |
-| `big_chance_created` (xG proxy: big chances) | 2598/3298 | 78.8% |
+| `won_corners` (corners) | 5461/5580 | 97.9% |
+| `total_throws` (throw-ins) | 5580/5580 | 100.0% |
+| `saves` (saves) | 5200/5580 | 93.2% |
+| `total_yel_card` (yellow cards) | 4667/5580 | 83.6% |
+| `total_red_card` (red cards) | 340/5580 | 6.1% |
+| `total_offside` (offsides) | 4385/5580 | 78.6% |
+| `total_scoring_att` (shots) | 5580/5580 | 100.0% |
+| `possession_percentage` (possession) | 5580/5580 | 100.0% |
+| `att_ibox_target` (xG proxy: inside-box shots on target) | 4731/5580 | 84.8% |
+| `att_obox_target` (xG proxy: outside-box shots on target) | 3376/5580 | 60.5% |
+| `big_chance_created` (xG proxy: big chances) | 4209/5580 | 75.4% |
 
 ## Event-based label recovery
 
@@ -42,21 +45,21 @@ The PulseLive match event stream contains team-attributed corner, yellow-card, r
 
 | Target | Stats API complete match labels | Reconstructed team values | Usable match labels |
 |---|---:|---:|---:|
-| Saves | 1430 | 224 | 1649 |
-| Corners | 1580 | 69 | 1649 |
-| Cards | 1236 | 3567 | 1649 |
-| Offsides | 1015 | 707 | 1649 |
+| Saves | 2419 | 380 | 2790 |
+| Corners | 2671 | 119 | 2790 |
+| Cards | 1998 | 6153 | 2790 |
+| Offsides | 1719 | 1195 | 2790 |
 
 ## Current target distributions
 
 | Target | Complete-label rows | Mean | Variance / mean |
 |---|---:|---:|---:|
-| `total_corners` | 1649 | 10.260 | 1.117 |
-| `total_throws` | 1649 | 35.499 | 1.938 |
-| `total_saves` | 1649 | 6.027 | 1.079 |
-| `total_cards` | 1649 | 4.057 | 1.105 |
-| `total_offsides` | 1649 | 3.435 | 1.244 |
-| `total_goals` | 1649 | 2.939 | 0.950 |
+| `total_corners` | 2790 | 10.340 | 1.158 |
+| `total_throws` | 2790 | 37.646 | 2.196 |
+| `total_saves` | 2790 | 5.977 | 1.082 |
+| `total_cards` | 2790 | 3.771 | 1.138 |
+| `total_offsides` | 2790 | 3.416 | 1.263 |
+| `total_goals` | 2790 | 2.859 | 0.961 |
 
 ## Missing-stat selection audit
 
@@ -64,52 +67,67 @@ For each target, complete and incomplete match samples are compared by season an
 
 | Target | Season | Played matches | Complete labels | Missing labels | Missing rate |
 |---|---|---:|---:|---:|---:|
+| Corners | 2019-20 | 380 | 362 | 18 | 4.7% |
+| Corners | 2020-21 | 380 | 364 | 16 | 4.2% |
+| Corners | 2021-22 | 380 | 364 | 16 | 4.2% |
 | Corners | 2022-23 | 380 | 367 | 13 | 3.4% |
 | Corners | 2023-24 | 380 | 362 | 18 | 4.7% |
 | Corners | 2024-25 | 380 | 356 | 24 | 6.3% |
 | Corners | 2025-26 | 380 | 369 | 11 | 2.9% |
-| Corners | 2026-27 | 129 | 126 | 3 | 2.3% |
+| Corners | 2026-27 | 130 | 127 | 3 | 2.3% |
+| Throw-ins | 2019-20 | 380 | 380 | 0 | 0.0% |
+| Throw-ins | 2020-21 | 380 | 380 | 0 | 0.0% |
+| Throw-ins | 2021-22 | 380 | 380 | 0 | 0.0% |
 | Throw-ins | 2022-23 | 380 | 380 | 0 | 0.0% |
 | Throw-ins | 2023-24 | 380 | 380 | 0 | 0.0% |
 | Throw-ins | 2024-25 | 380 | 380 | 0 | 0.0% |
 | Throw-ins | 2025-26 | 380 | 380 | 0 | 0.0% |
-| Throw-ins | 2026-27 | 129 | 129 | 0 | 0.0% |
+| Throw-ins | 2026-27 | 130 | 130 | 0 | 0.0% |
+| Saves | 2019-20 | 380 | 380 | 0 | 0.0% |
+| Saves | 2020-21 | 380 | 380 | 0 | 0.0% |
+| Saves | 2021-22 | 380 | 380 | 0 | 0.0% |
 | Saves | 2022-23 | 380 | 380 | 0 | 0.0% |
 | Saves | 2023-24 | 380 | 380 | 0 | 0.0% |
 | Saves | 2024-25 | 380 | 380 | 0 | 0.0% |
 | Saves | 2025-26 | 380 | 380 | 0 | 0.0% |
-| Saves | 2026-27 | 129 | 129 | 0 | 0.0% |
+| Saves | 2026-27 | 130 | 130 | 0 | 0.0% |
+| Cards | 2019-20 | 380 | 380 | 0 | 0.0% |
+| Cards | 2020-21 | 380 | 380 | 0 | 0.0% |
+| Cards | 2021-22 | 380 | 380 | 0 | 0.0% |
 | Cards | 2022-23 | 380 | 380 | 0 | 0.0% |
 | Cards | 2023-24 | 380 | 380 | 0 | 0.0% |
 | Cards | 2024-25 | 380 | 380 | 0 | 0.0% |
 | Cards | 2025-26 | 380 | 380 | 0 | 0.0% |
-| Cards | 2026-27 | 129 | 129 | 0 | 0.0% |
+| Cards | 2026-27 | 130 | 130 | 0 | 0.0% |
+| Offsides | 2019-20 | 380 | 380 | 0 | 0.0% |
+| Offsides | 2020-21 | 380 | 380 | 0 | 0.0% |
+| Offsides | 2021-22 | 380 | 380 | 0 | 0.0% |
 | Offsides | 2022-23 | 380 | 380 | 0 | 0.0% |
 | Offsides | 2023-24 | 380 | 380 | 0 | 0.0% |
 | Offsides | 2024-25 | 380 | 380 | 0 | 0.0% |
 | Offsides | 2025-26 | 380 | 380 | 0 | 0.0% |
-| Offsides | 2026-27 | 129 | 129 | 0 | 0.0% |
+| Offsides | 2026-27 | 130 | 130 | 0 | 0.0% |
 
 ### Missingness versus match outcome
 
 | Target | Usable label coverage | Sample | Home win | Draw | Away win | Mean total goals |
 |---|---:|---|---:|---:|---:|---:|
-| Corners | 95.8% | Complete (1580) | 44.1% | 24.6% | 31.3% | 2.946 |
-| Corners | 95.8% | Missing (69) | 50.7% | 20.3% | 29.0% | 2.783 |
-| Throw-ins | 100.0% | Complete (1649) | 44.4% | 24.4% | 31.2% | 2.939 |
-| Saves | 100.0% | Complete (1649) | 44.4% | 24.4% | 31.2% | 2.939 |
-| Cards | 100.0% | Complete (1649) | 44.4% | 24.4% | 31.2% | 2.939 |
-| Offsides | 100.0% | Complete (1649) | 44.4% | 24.4% | 31.2% | 2.939 |
+| Corners | 95.7% | Complete (2671) | 43.0% | 24.1% | 32.9% | 2.853 |
+| Corners | 95.7% | Missing (119) | 52.1% | 19.3% | 28.6% | 2.992 |
+| Throw-ins | 100.0% | Complete (2790) | 43.4% | 23.9% | 32.7% | 2.859 |
+| Saves | 100.0% | Complete (2790) | 43.4% | 23.9% | 32.7% | 2.859 |
+| Cards | 100.0% | Complete (2790) | 43.4% | 23.9% | 32.7% | 2.859 |
+| Offsides | 100.0% | Complete (2790) | 43.4% | 23.9% | 32.7% | 2.859 |
 
 ### Teams with the highest missing rates
 
 | Target | Team | Appearances | Missing | Missing rate |
 |---|---|---:|---:|---:|
-| Corners | Leicester City | 76 | 4 | 5.3% |
-| Corners | Southampton | 76 | 4 | 5.3% |
-| Corners | Wolverhampton Wanderers | 152 | 7 | 4.6% |
+| Corners | West Bromwich Albion | 38 | 2 | 5.3% |
+| Corners | Newcastle United | 279 | 14 | 5.0% |
+| Corners | Crystal Palace | 279 | 12 | 4.3% |
+| Corners | Norwich City | 76 | 3 | 3.9% |
 | Corners | Ipswich Town | 51 | 2 | 3.9% |
-| Corners | Aston Villa | 165 | 6 | 3.6% |
 
 ## Known data limits
 

@@ -23,6 +23,9 @@ const SEASON_OPTIONS = [
   { value: '2024_25', label: '2024/25 · Tüm sezon' },
   { value: '2023_24', label: '2023/24 · Tüm sezon' },
   { value: '2022_23', label: '2022/23 · Tüm sezon' },
+  { value: '2021_22', label: '2021/22 · Tüm sezon' },
+  { value: '2020_21', label: '2020/21 · Tüm sezon' },
+  { value: '2019_20', label: '2019/20 · Tüm sezon' },
 ];
 
 const SUB_TABS = [
