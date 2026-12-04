@@ -72,12 +72,13 @@ def name_tokens(name: str) -> frozenset:
 
 
 def parse_money(text: str) -> Optional[int]:
-    """'€45.00m' / '€1.05bn' / '€500k' -> euros; '-' or empty -> None."""
-    found = re.search(r"([0-9]+(?:[.,][0-9]+)?)\s*(bn|m|k|Th\.)", html.unescape(text or ""))
+    """'€45.00m' / '€45.00M' / '€1.05bn' / '€1.00B' / '€500k' -> euros; '-' or empty -> None."""
+    found = re.search(r"([0-9]+(?:[.,][0-9]+)?)\s*(bn|b|m|k|th\.)", html.unescape(text or ""), re.IGNORECASE)
     if not found:
         return None
     value = float(found.group(1).replace(",", "."))
-    return int(round(value * {"bn": 1e9, "m": 1e6, "k": 1e3, "Th.": 1e3}[found.group(2)]))
+    unit = found.group(2).lower()
+    return int(round(value * {"bn": 1e9, "b": 1e9, "m": 1e6, "k": 1e3, "th.": 1e3}[unit]))
 
 
 def parse_clubs(page: str, start_year: int) -> List[Dict[str, Any]]:
