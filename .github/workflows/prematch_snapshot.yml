@@ -15,9 +15,9 @@ on:
           - "sync_and_score"
           - "weekly_retrain"
       horizon_hours:
-        description: "Lookahead window in hours for upcoming kickoffs (e.g. 0.95 for 20-55m before kickoff)"
+        description: "Lookahead window in hours for upcoming kickoffs (1.5: official XIs come about 75m before kickoff)"
         type: string
-        default: "0.95"
+        default: "1.5"
       only_confirmed_lineups:
         description: "Save snapshot only when both official starting XIs are confirmed"
         type: boolean
@@ -51,7 +51,7 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "schedule" ]; then
             echo "run_mode=weekly_retrain" >> "$GITHUB_OUTPUT"
-            echo "horizon_hours=0.95" >> "$GITHUB_OUTPUT"
+            echo "horizon_hours=1.5" >> "$GITHUB_OUTPUT"
             echo "only_confirmed=true" >> "$GITHUB_OUTPUT"
             echo "force_sync=false" >> "$GITHUB_OUTPUT"
           else
@@ -73,7 +73,7 @@ jobs:
           import base64, json, os, urllib.request
           from datetime import datetime, timedelta, timezone
 
-          horizon_h = float(os.environ.get("HORIZON_HOURS", "0.95"))
+          horizon_h = float(os.environ.get("HORIZON_HOURS", "1.5"))
           season_id = os.environ.get("PL_COMP_SEASON_ID", "841")
           url = f"https://footballapi.pulselive.com/football/fixtures?comps=1&compSeasons={season_id}&pageSize=500&sort=asc"
           req = urllib.request.Request(
@@ -84,6 +84,32 @@ jobs:
                   "Accept": "*/*",
               },
           )
+          repo = os.environ.get("GITHUB_REPOSITORY", "")
+          tok = os.environ.get("GITHUB_TOKEN", "")
+
+          def repo_file(path: str, raw: bool = False):
+              """A file of this repository on main through the contents API, or None."""
+              accept = "application/vnd.github.raw" if raw else "application/vnd.github+json"
+              gh_req = urllib.request.Request(
+                  f"https://api.github.com/repos/{repo}/contents/{path}",
+                  headers={"Authorization": f"Bearer {tok}", "Accept": accept},
+              )
+              with urllib.request.urlopen(gh_req, timeout=10) as gh_resp:
+                  return gh_resp.read().decode("utf-8")
+
+          # Matches already frozen with both confirmed XIs: the cron dispatches every 10 minutes, so
+          # without this every run up to kickoff would sync and predict them again for nothing.
+          frozen = set()
+          if repo and tok:
+              try:
+                  for line in repo_file("data/competitions/premier_league/processed/1x2_forecast_log.jsonl", raw=True).splitlines():
+                      if line.strip():
+                          row = json.loads(line)
+                          if row.get("lineup_confirmed"):
+                              frozen.add(int(row["match_id"]))
+              except Exception as exc:
+                  print(f"Warning: could not read the forecast log ({exc}); treating no match as frozen.")
+
           now = datetime.now(timezone.utc)
           cutoff = now + timedelta(hours=horizon_h)
           recent_cutoff = now - timedelta(hours=36)
@@ -103,7 +129,7 @@ jobs:
                   if fx.get("status") == "C":
                       if recent_cutoff <= ko <= now:
                           recent_completed.append((mid, f"{mid} ({names})"))
-                  elif now < ko <= cutoff:
+                  elif now < ko <= cutoff and mid not in frozen:
                       upcoming.append(f"{mid} ({names} @ {ko.strftime('%H:%M UTC')})")
           except Exception as exc:
               print(f"Warning: fast kickoff check failed ({exc}); proceeding to full run.")
@@ -111,18 +137,11 @@ jobs:
 
           if recent_completed:
               notified = set()
-              repo = os.environ.get("GITHUB_REPOSITORY", "")
-              tok = os.environ.get("GITHUB_TOKEN", "")
               if repo and tok:
                   try:
-                      gh_req = urllib.request.Request(
-                          f"https://api.github.com/repos/{repo}/contents/reports/telegram_notified_results.json",
-                          headers={"Authorization": f"Bearer {tok}", "Accept": "application/vnd.github+json"},
-                      )
-                      with urllib.request.urlopen(gh_req, timeout=10) as gh_resp:
-                          gh_data = json.loads(gh_resp.read().decode("utf-8"))
-                          raw_json = base64.b64decode(gh_data.get("content", "")).decode("utf-8")
-                          notified = {int(x) for x in (json.loads(raw_json).get("notified_match_ids") or [])}
+                      gh_data = json.loads(repo_file("reports/telegram_notified_results.json"))
+                      raw_json = base64.b64decode(gh_data.get("content", "")).decode("utf-8")
+                      notified = {int(x) for x in (json.loads(raw_json).get("notified_match_ids") or [])}
                   except Exception:
                       pass
               recent_completed = [item for item in recent_completed if item[0] not in notified]
@@ -130,7 +149,7 @@ jobs:
           has_upcoming = "true" if upcoming else "false"
           has_recent_results = "true" if recent_completed else "false"
           needs_run = "true" if (upcoming or recent_completed) else "false"
-          print(f"Upcoming within {horizon_h}h: {upcoming or 'none'}")
+          print(f"Upcoming within {horizon_h}h and not yet frozen: {upcoming or 'none'} ({len(frozen)} frozen in the log)")
           print(f"Unnotified recent completed (36h): {[lbl for _, lbl in recent_completed] or 'none'}")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
               fh.write(f"has_upcoming={has_upcoming}\n")
