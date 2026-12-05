@@ -44,3 +44,21 @@ export function formatShortDay(label) {
   const date = new Date(Number(match[3]), EN_MONTHS[match[2]], Number(match[1]));
   return date.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
 }
+
+/**
+ * Feed kickoff labels ("Sat 5 Dec 2026, 12:30 GMT", UK clock) in Turkey time:
+ * { day: "5 Aralık 2026 Cumartesi", time: "15:30" }. Labels without a clock keep only the day; unknown labels give nulls.
+ */
+export function formatKickoffTurkey(label) {
+  const match = /(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})(?:,\s*(\d{1,2}):(\d{2})\s*(GMT|BST)?)?/i.exec(String(label || ''));
+  if (!match || EN_MONTHS[match[2]] === undefined) return { day: null, time: null };
+  const [, d, mon, y, hh, mm, zone] = match;
+  if (hh == null) return { day: formatDayLabel(`${d} ${mon} ${y}`), time: null };
+  const offsetHours = String(zone || '').toUpperCase() === 'BST' ? 1 : 0;
+  const instant = new Date(Date.UTC(Number(y), EN_MONTHS[mon], Number(d), Number(hh) - offsetHours, Number(mm)));
+  const tz = { timeZone: 'Europe/Istanbul' };
+  return {
+    day: instant.toLocaleDateString('tr-TR', { ...tz, day: 'numeric', month: 'long', year: 'numeric', weekday: 'long' }),
+    time: instant.toLocaleTimeString('tr-TR', { ...tz, hour: '2-digit', minute: '2-digit' }),
+  };
+}

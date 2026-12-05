@@ -7,13 +7,23 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter
 
-from src.analytics.player_ratings import calculate_detailed_match_score, get_player_dynamic_rating
+from src.analytics.match_player_stats import (
+    build_player_match_stats,
+    compute_match_player_performances,
+    load_match_player_opta,
+    match_position,
+    parse_detail_events,
+    parse_stream_events,
+)
+from src.analytics.player_ratings import get_player_dynamic_rating
 from src.api import state
 from src.config import MATCHES_RAW_DIR
 from src.db.database import get_db
 
 router = APIRouter()
 logger = logging.getLogger("api_server")
+# Player stats file signature each cached completed PL match page was built from.
+_cached_player_stats_sig: Dict[int, Optional[int]] = {}
 
 
 def _fetch_match_xg_info(
@@ -44,155 +54,36 @@ def _fetch_match_xg_info(
 
 def _parse_detail_events(det_events: List[Dict[str, Any]]) -> Dict[str, Dict[int, int]]:
     """Parse match events (goals, assists, cards, subs) from details JSON."""
-    sub_on: Dict[int, int] = {}
-    sub_off: Dict[int, int] = {}
-    goals: Dict[int, int] = {}
-    assists: Dict[int, int] = {}
-    yc: Dict[int, int] = {}
-    rc: Dict[int, int] = {}
-    for ev in det_events:
-        etype = ev.get("type")
-        pid = ev.get("personId")
-        clk = ev.get("clock", {}).get("label", "")
-        min_v = 0
-        if clk:
-            try:
-                min_v = int(clk.split("'")[0].split("+")[0])
-            except Exception:
-                pass
-        if etype == "G" and pid:
-            goals[pid] = goals.get(pid, 0) + 1
-        elif etype == "AS" and pid:
-            assists[pid] = assists.get(pid, 0) + 1
-        elif etype == "S" and pid:
-            if ev.get("description") == "ON":
-                sub_on[pid] = min_v
-            elif ev.get("description") == "OFF":
-                sub_off[pid] = min_v
-        elif etype == "B" and pid:
-            if ev.get("description") == "Y":
-                yc[pid] = yc.get(pid, 0) + 1
-            elif ev.get("description") == "R":
-                rc[pid] = rc.get(pid, 0) + 1
-    return {
-        "sub_on": sub_on,
-        "sub_off": sub_off,
-        "goals": goals,
-        "assists": assists,
-        "yc": yc,
-        "rc": rc,
-    }
+    return parse_detail_events(det_events)
 
 
 def _parse_stream_events(
-    raw_stream: Path, team_lists: List[Dict[str, Any]]
+    raw_stream: Optional[Path], team_lists: List[Dict[str, Any]]
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Dict[int, int]]]:
-    """Parse play-by-play stream events for player shot, foul, penalty, offside, and save counts."""
-    fouls_lost: Dict[int, int] = {}
-    fouls_won: Dict[int, int] = {}
-    shots: Dict[int, int] = {}
-    shots_ot: Dict[int, int] = {}
-    offsides: Dict[int, int] = {}
-    pens_won: Dict[int, int] = {}
-    pens_conceded: Dict[int, int] = {}
-    pens_missed: Dict[int, int] = {}
-    saves: Dict[int, int] = {}
-
+    """Read the play-by-play stream file and count player shots, key passes, fouls, penalties and saves."""
     stream_events: List[Dict[str, Any]] = []
     if raw_stream is not None and raw_stream.exists():
         try:
             from src.ingest.files import read_json_file
 
-            st = read_json_file(raw_stream)
-            stream_events = st.get("events", {}).get("content", [])
+            stream_events = read_json_file(raw_stream).get("events", {}).get("content", [])
         except Exception:
             stream_events = []
-
-    player_team_map: Dict[int, Any] = {}
-    team_gk_map: Dict[Any, int] = {}
-    for tl in team_lists:
-        if not tl or not isinstance(tl, dict):
-            continue
-        tid = tl.get("teamId")
-        for p in tl.get("lineup", []):
-            pid = p.get("id")
-            if pid:
-                player_team_map[pid] = tid
-                pos = p.get("matchPosition") or p.get("info", {}).get("position") or "M"
-                if pos in ("G", "GK") and tid not in team_gk_map:
-                    team_gk_map[tid] = pid
-        for p in tl.get("substitutes", []):
-            pid = p.get("id")
-            if pid:
-                player_team_map[pid] = tid
-
-    team_ids_list = list(team_gk_map.keys())
-    for se in stream_events:
-        stype = se.get("type", "")
-        stext = se.get("text", "")
-        pids = se.get("playerIds", [])
-        if not pids:
-            continue
-        p0 = pids[0]
-        if stype == "free kick lost":
-            fouls_lost[p0] = fouls_lost.get(p0, 0) + 1
-        elif stype == "free kick won":
-            fouls_won[p0] = fouls_won.get(p0, 0) + 1
-        elif stype in ["goal", "attempt saved", "miss", "attempt blocked"]:
-            shots[p0] = shots.get(p0, 0) + 1
-            if stype in ["goal", "attempt saved"]:
-                shots_ot[p0] = shots_ot.get(p0, 0) + 1
-            if stype == "attempt saved":
-                shooter_tid = player_team_map.get(p0)
-                opp_tid = next((t for t in team_ids_list if t != shooter_tid), None)
-                if opp_tid and opp_tid in team_gk_map:
-                    opp_gk_id = team_gk_map[opp_tid]
-                    saves[opp_gk_id] = saves.get(opp_gk_id, 0) + 1
-        elif stype == "offside":
-            offsides[p0] = offsides.get(p0, 0) + 1
-        elif stype == "penalty lost":
-            pens_conceded[p0] = pens_conceded.get(p0, 0) + 1
-        elif stype == "penalty won":
-            pens_won[p0] = pens_won.get(p0, 0) + 1
-        elif stype in ["penalty miss", "penalty saved"] or "penalty missed" in stext.lower():
-            pens_missed[p0] = pens_missed.get(p0, 0) + 1
-
-    return stream_events, {
-        "fouls_lost": fouls_lost,
-        "fouls_won": fouls_won,
-        "shots": shots,
-        "shots_ot": shots_ot,
-        "offsides": offsides,
-        "pens_won": pens_won,
-        "pens_conceded": pens_conceded,
-        "pens_missed": pens_missed,
-        "saves": saves,
-    }
+    return stream_events, parse_stream_events(stream_events, team_lists)
 
 
-def _build_player_match_stats_dict(
-    pid: Any,
-    mins: int,
-    ev_counts: Dict[str, Dict[int, int]],
-    st_counts: Dict[str, Dict[int, int]],
-) -> Dict[str, int]:
-    """Assemble per-player match counting stats dictionary."""
-    return {
-        "minutes": mins,
-        "goals": ev_counts["goals"].get(pid, 0),
-        "assists": ev_counts["assists"].get(pid, 0),
-        "shots": st_counts["shots"].get(pid, 0),
-        "shots_ontarget": st_counts["shots_ot"].get(pid, 0),
-        "fouls_committed": st_counts["fouls_lost"].get(pid, 0),
-        "fouls_won": st_counts["fouls_won"].get(pid, 0),
-        "offsides": st_counts["offsides"].get(pid, 0),
-        "yellow_cards": ev_counts["yc"].get(pid, 0),
-        "red_cards": ev_counts["rc"].get(pid, 0),
-        "penalties_won": st_counts["pens_won"].get(pid, 0),
-        "penalties_conceded": st_counts["pens_conceded"].get(pid, 0),
-        "penalties_missed": st_counts["pens_missed"].get(pid, 0),
-        "saves": st_counts["saves"].get(pid, 0),
-    }
+def _load_match_player_opta(match_id: int) -> Dict[int, Dict[str, Any]]:
+    return load_match_player_opta(MATCHES_RAW_DIR, match_id)
+
+
+def _player_stats_signature(match_id: int) -> Optional[int]:
+    from src.ingest.files import resolve_match_file
+
+    path = resolve_match_file(MATCHES_RAW_DIR, match_id, "playerstats")
+    return path.stat().st_mtime_ns if path is not None else None
+
+
+_build_player_match_stats_dict = build_player_match_stats
 
 
 def _build_match_lineups(
@@ -201,8 +92,14 @@ def _build_match_lineups(
     is_match_completed: bool,
     ev_counts: Dict[str, Dict[int, int]],
     st_counts: Dict[str, Dict[int, int]],
+    perf_map: Optional[Dict[int, Dict[str, Any]]] = None,
 ) -> List[Dict[str, Any]]:
-    """Build team lineup cards, starter/substitute lists, and team ratings."""
+    """Build team lineup cards, starter/substitute lists, and team ratings.
+
+    Completed matches take each player's rating from ``perf_map`` (``compute_match_player_performances``),
+    the same values the player stats, the player profile and the compare page show.
+    """
+    perf_map = perf_map or {}
     lineups: List[Dict[str, Any]] = []
     teams_info = d.get("teams", [])
     sub_on = ev_counts["sub_on"]
@@ -242,17 +139,12 @@ def _build_match_lineups(
                 except Exception:
                     p_rat = {}
 
-            p_mins = sub_off.get(pid, 90)
-            p_stats = _build_player_match_stats_dict(pid, p_mins, ev_counts, st_counts)
-
-            if is_match_completed:
-                perf = calculate_detailed_match_score(
-                    p_stats, pos, team_score=score_val or 0, opp_score=opp_score_val or 0
-                )
-                overall_r = perf["overall"]
-                att_r = perf["attack"]
-                def_r = perf["defense"]
-                match_r = perf["overall"]
+            perf = perf_map.get(int(pid)) if pid else None
+            if is_match_completed and perf is not None and perf["rating"] is not None:
+                overall_r = perf["rating"]
+                att_r = perf["attack_rating"]
+                def_r = perf["defense_rating"]
+                match_r = perf["rating"]
             else:
                 overall_r = p_rat.get("overall_rating", 6.0)
                 att_r = p_rat.get("attack_rating", 6.0)
@@ -302,15 +194,10 @@ def _build_match_lineups(
                 except Exception:
                     p_rat = {}
 
-            p_mins = (90 - sub_on.get(pid, 75)) if pid in sub_on else 0
-            p_stats = _build_player_match_stats_dict(pid, p_mins, ev_counts, st_counts)
-
-            if is_match_completed and p_mins > 0:
-                perf = calculate_detailed_match_score(
-                    p_stats, pos, team_score=score_val or 0, opp_score=opp_score_val or 0
-                )
-                sub_r = perf["overall"]
-                match_r = perf["overall"]
+            perf = perf_map.get(int(pid)) if pid else None
+            if is_match_completed and perf is not None and perf["rating"] is not None:
+                sub_r = perf["rating"]
+                match_r = perf["rating"]
             else:
                 sub_r = p_rat.get("overall_rating", 6.0)
                 match_r = None
@@ -490,8 +377,13 @@ def _build_match_player_stats(
     is_match_completed: bool,
     ev_counts: Dict[str, Dict[int, int]],
     st_counts: Dict[str, Dict[int, int]],
+    perf_map: Optional[Dict[int, Dict[str, Any]]] = None,
 ) -> Dict[str, List[Dict[str, Any]]]:
-    """Populate home and away player performance cards for starters and played substitutes."""
+    """Populate home and away player performance cards for starters and played substitutes.
+
+    Completed matches read stats and ratings from ``perf_map`` (``compute_match_player_performances``).
+    """
+    perf_map = perf_map or {}
     player_stats: Dict[str, List[Dict[str, Any]]] = {"home": [], "away": []}
     teams_info = d.get("teams", [])
     sub_on = ev_counts["sub_on"]
@@ -507,19 +399,17 @@ def _build_match_player_stats(
         pid = p.get("id")
         reg_p = state.player_registry_map.get(int(pid), {}) if pid else {}
         photo = state.resolve_player_photo(pid, reg_p)
-        pos = p.get("matchPosition") or p.get("info", {}).get("position", "M")
-        p_stats = _build_player_match_stats_dict(pid, mins, ev_counts, st_counts)
+        pos = match_position(p)
+        perf = perf_map.get(int(pid)) if pid else None
+        p_stats = perf["stats"] if perf is not None else _build_player_match_stats_dict(pid, mins, ev_counts, st_counts)
 
         p_rating = 6.0
         p_attack = 6.0
         p_defense = 6.0
-        if is_match_completed:
-            perf = calculate_detailed_match_score(
-                p_stats, pos, team_score=score_val or 0, opp_score=opp_score_val or 0
-            )
-            p_rating = perf["overall"]
-            p_attack = perf.get("attack")
-            p_defense = perf.get("defense")
+        if is_match_completed and perf is not None:
+            p_rating = perf["rating"]
+            p_attack = perf["attack_rating"]
+            p_defense = perf["defense_rating"]
 
         return {
             "id": pid,
@@ -605,6 +495,13 @@ def _build_key_timeline(
         if t_obj.get("id"):
             team_names_map[int(t_obj["id"])] = t_obj.get("name", "")
 
+    player_team_ids: Dict[Any, int] = {}
+    for team_list in d.get("teamLists") or []:
+        if isinstance(team_list, dict) and team_list.get("teamId") is not None:
+            for entry in (team_list.get("lineup") or []) + (team_list.get("substitutes") or []):
+                if entry.get("id") is not None:
+                    player_team_ids[entry["id"]] = int(team_list["teamId"])
+
     sub_events: Dict[Any, Dict[str, Any]] = {}
     for ev in det_events:
         if ev.get("type") == "S":
@@ -669,12 +566,14 @@ def _build_key_timeline(
             goal_type = "Penaltı Golü" if is_penalty else ("Kendi Kalesine Gol" if is_own_goal else "Gol")
             h_s = ev.get("score", {}).get("homeScore", 0)
             a_s = ev.get("score", {}).get("awayScore", 0)
+            # The feed files an own goal ("O") under the team it counts for, which is not the scorer's team.
+            # Credit the side the scorer does not play for; fall back to the event team when the scorer is
+            # not in either squad list.
             credited_team_id = tid
-            if is_own_goal and tid is not None:
-                credited_team_id = next(
-                    (team_id for team_id in team_names_map if team_id != tid),
-                    tid,
-                )
+            if is_own_goal:
+                scorer_team = player_team_ids.get(pid)
+                if scorer_team is not None:
+                    credited_team_id = next((team_id for team_id in team_names_map if team_id != scorer_team), tid)
             key_timeline.append({
                 "type": "goal",
                 "goal_type": goal_type,
@@ -864,7 +763,9 @@ def get_match_full_details(match_id: int):
     and play-by-play events.
     """
     if match_id in state._completed_match_details_cache:
-        return state._completed_match_details_cache[match_id]
+        # A PL match page is rebuilt once its Opta player stats file arrives or is refetched.
+        if _cached_player_stats_sig.get(match_id) == _player_stats_signature(match_id):
+            return state._completed_match_details_cache[match_id]
 
     uefa_match = _find_non_premier_league_match(match_id)
     if uefa_match is not None:
@@ -887,6 +788,7 @@ def get_match_full_details(match_id: int):
     st_counts: Dict[str, Dict[int, int]] = {
         "fouls_lost": {},
         "fouls_won": {},
+        "key_passes": {},
         "shots": {},
         "shots_ot": {},
         "offsides": {},
@@ -923,10 +825,16 @@ def get_match_full_details(match_id: int):
         a_score_val = teams_info[1].get("score") if len(teams_info) > 1 else None
         is_match_completed = (h_score_val is not None and a_score_val is not None)
 
-        lineups = _build_match_lineups(match_id, d, is_match_completed, ev_counts, st_counts)
+        perf_map = (
+            compute_match_player_performances(d, events, _load_match_player_opta(match_id))
+            if is_match_completed else {}
+        )
+        lineups = _build_match_lineups(match_id, d, is_match_completed, ev_counts, st_counts, perf_map)
+    else:
+        perf_map = {}
 
     team_stats = _build_comparative_team_stats(raw_stats, d, h_xg, a_xg)
-    player_stats = _build_match_player_stats(d, is_match_completed, ev_counts, st_counts)
+    player_stats = _build_match_player_stats(d, is_match_completed, ev_counts, st_counts, perf_map)
     key_timeline = _build_key_timeline(d, det_events, events)
 
     res = {
@@ -940,6 +848,7 @@ def get_match_full_details(match_id: int):
     }
     if bool(team_stats or events):
         state._completed_match_details_cache[match_id] = res
+        _cached_player_stats_sig[match_id] = _player_stats_signature(match_id)
     return res
 
 

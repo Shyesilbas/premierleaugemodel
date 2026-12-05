@@ -28,6 +28,15 @@ const POSITION_LABELS = {
   FWD: 'Forvet',
 };
 
+// Position group (G, D, M, F) a metric's `positions` list is matched against.
+const positionGroup = (player) => {
+  const pos = String(player?.position || '').toUpperCase();
+  if (['G', 'GK', 'GOALKEEPER'].includes(pos)) return 'G';
+  if (pos.startsWith('D')) return 'D';
+  if (pos.startsWith('F') || pos === 'ST' || pos === 'CF') return 'F';
+  return pos ? 'M' : null;
+};
+
 const isGoalkeeper = (player) => ['G', 'GK', 'GOALKEEPER'].includes(String(player?.position || '').toUpperCase());
 
 function foldText(s) {
@@ -71,6 +80,36 @@ const ALL_METRICS = [
   { key: 'key_passes', label: 'Kilit pas', category: 'attack', higherIsBetter: true, leadCounted: true, format: fmtInt },
   { key: 'tackles', label: 'Top çalma', category: 'defense', higherIsBetter: true, leadCounted: true, format: fmtInt },
   { key: 'interceptions', label: 'Pas arası', category: 'defense', higherIsBetter: true, leadCounted: true, format: fmtInt },
+  // Opta player stats (PL matches from 5 Dec 2026): per-90 rates and success rates, shown only for the
+  // positions they describe (`positions`, either player's group) and only when the player has Opta minutes.
+  { key: 'opta_chances_created_per_90', label: 'Pozisyon yaratma / 90 dk', mobileLabel: 'Poz. yaratma / 90', category: 'attack', positions: ['D', 'M', 'F'], higherIsBetter: true, leadCounted: true, format: fmtTwo },
+  { key: 'opta_big_chances_created', label: 'Büyük şans yaratma', mobileLabel: 'Büyük şans', category: 'attack', positions: ['M', 'F'], higherIsBetter: true, leadCounted: true, format: fmtInt },
+  { key: 'opta_dribbles_per_90', label: 'Başarılı çalım / 90 dk', mobileLabel: 'Çalım / 90', category: 'attack', positions: ['M', 'F'], higherIsBetter: true, leadCounted: true, format: fmtTwo },
+  { key: 'opta_dribble_success_pct', label: 'Çalım başarısı', mobileLabel: 'Çalım %', category: 'attack', positions: ['M', 'F'], higherIsBetter: true, leadCounted: true, format: fmtPct },
+  { key: 'opta_box_touches_per_90', label: 'Ceza sahasında top / 90 dk', mobileLabel: 'Ceza sah. / 90', category: 'attack', positions: ['M', 'F'], higherIsBetter: true, leadCounted: true, format: fmtTwo },
+  { key: 'opta_big_chances_missed', label: 'Kaçan büyük şans', mobileLabel: 'Kaçan şans', category: 'attack', positions: ['F'], higherIsBetter: false, leadCounted: true, format: fmtInt },
+  { key: 'opta_pass_accuracy', label: 'Pas isabeti', mobileLabel: 'Pas %', category: 'passing', positions: ['D', 'M', 'F'], higherIsBetter: true, leadCounted: true, format: fmtPct },
+  { key: 'opta_passes_per_90', label: 'Pas / 90 dk', mobileLabel: 'Pas / 90', category: 'passing', positions: ['D', 'M'], higherIsBetter: true, leadCounted: true, format: fmtOne },
+  { key: 'opta_final_third_passes_per_90', label: 'Son üçte bir pas / 90 dk', mobileLabel: 'Son 1/3 / 90', category: 'passing', positions: ['D', 'M', 'F'], higherIsBetter: true, leadCounted: true, format: fmtTwo },
+  { key: 'opta_progressive_carries_per_90', label: 'Topla ilerletme / 90 dk', mobileLabel: 'İlerletme / 90', category: 'passing', positions: ['D', 'M', 'F'], higherIsBetter: true, leadCounted: true, format: fmtTwo },
+  { key: 'opta_long_ball_accuracy', label: 'Uzun top isabeti', mobileLabel: 'Uzun top %', category: 'passing', positions: ['D', 'M'], higherIsBetter: true, leadCounted: true, format: fmtPct },
+  { key: 'opta_cross_accuracy', label: 'Orta isabeti', mobileLabel: 'Orta %', category: 'passing', positions: ['D', 'M', 'F'], higherIsBetter: true, leadCounted: true, format: fmtPct },
+  { key: 'opta_touches_per_90', label: 'Topla buluşma / 90 dk', mobileLabel: 'Temas / 90', category: 'passing', positions: ['D', 'M', 'F'], informational: true, higherIsBetter: true, leadCounted: false, format: fmtOne },
+  { key: 'opta_possession_lost_per_90', label: 'Top kaybı / 90 dk', mobileLabel: 'Top kaybı / 90', category: 'passing', positions: ['D', 'M', 'F'], higherIsBetter: false, leadCounted: true, format: fmtTwo },
+  { key: 'opta_tackles_won_per_90', label: 'Kazanılan top kapma / 90 dk', mobileLabel: 'Top kapma / 90', category: 'defense', positions: ['D', 'M'], higherIsBetter: true, leadCounted: true, format: fmtTwo },
+  { key: 'opta_tackle_success_pct', label: 'Top kapma başarısı', mobileLabel: 'Top kapma %', category: 'defense', positions: ['D', 'M'], higherIsBetter: true, leadCounted: true, format: fmtPct },
+  { key: 'opta_interceptions_per_90', label: 'Pas arası / 90 dk', mobileLabel: 'Pas arası / 90', category: 'defense', positions: ['D', 'M'], higherIsBetter: true, leadCounted: true, format: fmtTwo },
+  { key: 'opta_recoveries_per_90', label: 'Top kazanma / 90 dk', mobileLabel: 'Top kazanma / 90', category: 'defense', positions: ['D', 'M'], higherIsBetter: true, leadCounted: true, format: fmtTwo },
+  { key: 'opta_clearances_per_90', label: 'Uzaklaştırma / 90 dk', mobileLabel: 'Uzaklaştırma / 90', category: 'defense', positions: ['D'], higherIsBetter: true, leadCounted: true, format: fmtTwo },
+  { key: 'opta_blocks_per_90', label: 'Şut bloğu / 90 dk', mobileLabel: 'Blok / 90', category: 'defense', positions: ['D'], higherIsBetter: true, leadCounted: true, format: fmtTwo },
+  { key: 'opta_dribbled_past_per_90', label: 'Geçilme / 90 dk', mobileLabel: 'Geçilme / 90', category: 'defense', positions: ['D', 'M'], higherIsBetter: false, leadCounted: true, format: fmtTwo },
+  { key: 'opta_duel_win_pct', label: 'İkili mücadele başarısı', mobileLabel: 'İkili %', category: 'defense', positions: ['D', 'M', 'F'], higherIsBetter: true, leadCounted: true, format: fmtPct },
+  { key: 'opta_aerial_win_pct', label: 'Hava topu başarısı', mobileLabel: 'Hava topu %', category: 'defense', positions: ['D', 'F'], higherIsBetter: true, leadCounted: true, format: fmtPct },
+  { key: 'opta_errors', label: 'Şut veya gole yol açan hata', mobileLabel: 'Hata', category: 'defense', gk: true, positions: ['G', 'D', 'M'], higherIsBetter: false, leadCounted: true, format: fmtInt },
+  { key: 'opta_saves_in_box_per_90', label: 'Ceza içi kurtarış / 90 dk', mobileLabel: 'Ceza içi / 90', category: 'goalkeeper', gk: true, positions: ['G'], higherIsBetter: true, leadCounted: true, format: fmtTwo },
+  { key: 'opta_big_chance_saves', label: 'Büyük şans kurtarışı', mobileLabel: 'B. şans kurt.', category: 'goalkeeper', gk: true, positions: ['G'], higherIsBetter: true, leadCounted: true, format: fmtInt },
+  { key: 'opta_high_claims_per_90', label: 'Yüksek top / 90 dk', mobileLabel: 'Yüksek top / 90', category: 'goalkeeper', gk: true, positions: ['G'], higherIsBetter: true, leadCounted: true, format: fmtTwo },
+  { key: 'opta_sweeper_actions_per_90', label: 'Kaleden çıkış / 90 dk', mobileLabel: 'Çıkış / 90', category: 'goalkeeper', gk: true, positions: ['G'], higherIsBetter: true, leadCounted: true, format: fmtTwo },
   { key: 'win_pct', label: 'Galibiyet %', category: 'impact', gk: true, higherIsBetter: true, leadCounted: true, format: fmtPct },
   { key: 'yellow_cards', label: 'Sarı kart', category: 'defense', gk: true, higherIsBetter: false, leadCounted: true, format: fmtInt },
   { key: 'red_cards', label: 'Kırmızı kart', category: 'defense', higherIsBetter: false, leadCounted: true, format: fmtInt },
@@ -84,6 +123,7 @@ const ALL_METRICS = [
 const OUTFIELD_CATEGORIES = [
   { id: 'all', label: 'Tümü' },
   { id: 'attack', label: 'Hücum' },
+  { id: 'passing', label: 'Pas ve top' },
   { id: 'impact', label: 'Puan ve katılım' },
   { id: 'defense', label: 'Savunma ve disiplin' },
 ];
@@ -498,12 +538,13 @@ export default function PlayerCompareTab({
     return ALL_METRICS.filter((metric) => {
       if (gkMode && !metric.gk) return false;
       if (!gkMode && metric.category === 'goalkeeper' && metric.key !== 'pass_accuracy' && metric.key !== 'clean_sheets') return false;
+      if (metric.positions && !metric.positions.includes(positionGroup(player1)) && !metric.positions.includes(positionGroup(player2))) return false;
       const v1 = stats1?.[metric.key];
       const v2 = stats2?.[metric.key];
       if (v1 == null && v2 == null) return false;
       return true;
     });
-  }, [gkMode, stats1, stats2]);
+  }, [gkMode, stats1, stats2, player1, player2]);
 
   const { leads1, leads2 } = useMemo(() => {
     let l1 = 0;
@@ -521,6 +562,14 @@ export default function PlayerCompareTab({
     if (activeCategory === 'all') return applicableMetrics;
     return applicableMetrics.filter((metric) => metric.category === activeCategory);
   }, [applicableMetrics, activeCategory]);
+
+  // Opta rates rest on few matches early on: say how many per player whenever one is on screen.
+  const optaNote = visibleMetrics.some((m) => m.key.startsWith('opta_'))
+    ? [player1, player2]
+      .map((p, i) => (p ? `${p.name}: ${[stats1, stats2][i]?.opta_matches || 0} maç` : null))
+      .filter(Boolean)
+      .join(', ')
+    : null;
 
   const splitIndex = Math.ceil(visibleMetrics.length / 2);
   const leftMetrics = visibleMetrics.slice(0, splitIndex);
@@ -672,6 +721,11 @@ export default function PlayerCompareTab({
               </div>
             )}
           </div>
+        )}
+        {optaNote && (
+          <p className="border-t border-border-light px-4 py-2 text-xs text-text-tertiary">
+            Detaylı maç verisi (pas, savunma, çalım, kalecilik) 5 Aralık 2026 sonrası maçlardan, 90 dakikaya oranlanır. Örneklem: <span className="tabular-nums">{optaNote}</span>
+          </p>
         )}
       </Card>
 

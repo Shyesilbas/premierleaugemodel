@@ -35,10 +35,10 @@ export function MissedPenaltyIcon({ className = "w-4 h-4" }) {
 }
 
 export function YellowCardIcon({ className = "w-2.5 h-3.5" }) {
-  return <span className={`${className} bg-background-tertiary rounded inline-block`} title="Sarı Kart" />;
+  return <span className={`${className} bg-status-warning rounded-sm inline-block`} title="Sarı kart" />;
 }
 
 export function RedCardIcon({ className = "w-2.5 h-3.5" }) {
-  return <span className={`${className} bg-background-tertiary rounded inline-block`} title="Kırmızı Kart" />;
+  return <span className={`${className} bg-status-error rounded-sm inline-block`} title="Kırmızı kart" />;
 }
 

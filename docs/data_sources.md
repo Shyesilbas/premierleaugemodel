@@ -13,6 +13,7 @@ Dizin düzeni ve ortam değişkenleri: [scripts_reference.md §0](scripts_refere
 | Takım maç istatistiği | PulseLive | UEFA matchstats (sahip olma, pas, şut, tackle, mesafe...) | Aynı |
 | xG | Yeni çekilmez; 3 Aralık 2026'ya kadar TheStatsAPI'den alınanlar saklı | UEFA xG yayımlamaz; eski TheStatsAPI değerleri saklı | Aynı |
 | Kadro ve oyuncu maç verisi | PulseLive | UEFA kadro (anlık) + UEFA matchstats oyuncu istatistiği (dakika, gol, asist, şut, pas, tackle, mesafe, en yüksek hız; rating yok) | Aynı |
+| Oyuncu maç istatistiği (Opta) | PulseLive `stats/player/<id>?fixtures=<maç>`: pas, ilerletme, büyük şans, top kapma, pas arası, ikili mücadele, top kaybı, hata, kalecilik, sahadayken yenen gol (xG yok). Yalnızca 5 Aralık 2026 ve sonrası başlayan maçlar | UEFA matchstats oyuncu istatistiği (yukarıda) | Aynı |
 | Olay akışı / zaman akışı | PulseLive | UEFA (anlık, saklanmaz) | Aynı |
 | Şut haritası | PulseLive (şut olayları) | Yok | Yok |
 | Bahis oranları | Yeni çekilmez; 3 Aralık 2026'ya kadar alınan TheStatsAPI oranları saklı | Aynı (2024/25 ve sonrası saklı) | Aynı |
@@ -28,7 +29,7 @@ Dizin düzeni ve ortam değişkenleri: [scripts_reference.md §0](scripts_refere
 
 ### Premier League (`competition_id` 39)
 - **Sağlayıcı:** PulseLive (resmi veri). Fikstür, takım ve oyuncu maç istatistikleri, olay akışı, maç detayı, kadro.
-- **Script:** `src/ingest/fetch_season_data.py` (tek sezon), `sync_season_data.py` (artımlı; düğmenin çalıştırdığı), `sync_prematch_lineups.py` (maç öncesi resmi kadrolar), `fetch_team_staff.py` (teknik kadro).
+- **Script:** `src/ingest/fetch_season_data.py` (tek sezon), `sync_season_data.py` (artımlı; düğmenin çalıştırdığı; biten maçlar için Opta oyuncu istatistiklerini de çeker: maç başına sahaya çıkan oyuncu sayısı kadar, yaklaşık 30 istek ve 1-2 saniye; `PLAYER_STATS_SINCE` = 5 Aralık 2026 öncesi doldurulmaz, başlama saatinden 4 saat önce çekilen dosya bir kez daha çekilir), `sync_prematch_lineups.py` (maç öncesi resmi kadrolar), `fetch_team_staff.py` (teknik kadro).
 - **Ek kaynaklar:** piyasa değerleri `fetch_transfermarkt_market_values.py` (Transfermarkt, `transfermarkt-api.fly.dev`). TheStatsAPI xG ve oran içe aktarıcıları 3 Aralık 2026'da kaldırıldı; o güne kadar alınan xG (`external_match_xg`) ve oranlar (`external_match_odds`) veritabanında durur, yeni maçlar için gelmez.
 - **Ham dosya:** `data/competitions/premier_league/raw/fixtures_<sezon>.json`, `raw/matches/<id>_{stats,stream,details}.json`.
 - **İşlenmiş:** `processed/` altındaki parquet tabloları, özellikler, değerlendirme JSON'ları, tahmin günlüğü.

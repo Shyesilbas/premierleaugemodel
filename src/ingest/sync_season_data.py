@@ -28,6 +28,7 @@ from src.ingest.fetch_season_data import (  # noqa: E402
     build_session,
     fetch_fixtures,
     fetch_match_details,
+    fetch_match_player_stats,
     fetch_match_stats,
     fetch_match_stream,
 )
@@ -36,6 +37,12 @@ logger = logging.getLogger("sync_season_data")
 SDP_API_BASE = "https://sdp-prem-prod.premier-league-prod.pulselive.com/api"
 LOCK_EXIT_CODE = 3
 DOWNLOAD_WORKERS = 4
+# Opta per-player match stats (``<match>_playerstats.json.gz``) are fetched only for matches kicking off
+# on or after this instant: about 30 requests per match, so earlier seasons are not backfilled.
+PLAYER_STATS_SINCE = datetime(2026, 12, 5, tzinfo=timezone.utc)
+# Opta keeps correcting player stats for a few hours after full time: a file fetched earlier than this
+# many hours after kickoff is fetched once more after that point.
+PLAYER_STATS_SETTLE_HOURS = 4
 
 
 class SyncAlreadyRunning(RuntimeError):
@@ -258,6 +265,48 @@ def fetch_one(session, match_id: int, kind: str) -> bool:
         return False
 
 
+def fixture_kickoff_utc(fixture: Optional[Dict[str, Any]]) -> Optional[datetime]:
+    millis = ((fixture or {}).get("kickoff") or {}).get("millis")
+    if millis is None:
+        return None
+    try:
+        return datetime.fromtimestamp(float(millis) / 1000.0, tz=timezone.utc)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def player_stats_due(fixture: Dict[str, Any], cached: Optional[Path], force: bool = False, now: Optional[datetime] = None) -> bool:
+    """Whether a finished match needs its Opta player stats fetched (missing, forced, or not yet settled)."""
+    kickoff = fixture_kickoff_utc(fixture)
+    if kickoff is None or kickoff < PLAYER_STATS_SINCE or not fixture_is_completed(fixture):
+        return False
+    if cached is None or force:
+        return True
+    now = now or datetime.now(timezone.utc)
+    settle = kickoff + timedelta(hours=PLAYER_STATS_SETTLE_HOURS)
+    fetched = datetime.fromtimestamp(cached.stat().st_mtime, tz=timezone.utc)
+    return fetched < settle <= now
+
+
+def fetch_player_stats_file(session, match_id: int) -> bool:
+    """Fetch and store ``<match>_playerstats.json.gz``; needs the match details file for the participant list."""
+    from src.ingest.files import read_json_file, resolve_match_file
+
+    details_path = resolve_match_file(MATCHES_RAW_DIR, match_id, "details")
+    if details_path is None:
+        return False
+    try:
+        payload = fetch_match_player_stats(session, match_id, read_json_file(details_path))
+    except Exception:
+        logger.exception("Could not fetch player stats for match %s", match_id)
+        return False
+    if not payload:
+        logger.warning("Player stats for match %s incomplete; retried on the next sync", match_id)
+        return False
+    atomic_write_json(MATCHES_RAW_DIR / f"{match_id}_playerstats.json.gz", payload, compress=True)
+    return True
+
+
 def sync_season(
     season_name: str,
     season_id: Optional[int] = None,
@@ -322,6 +371,7 @@ def sync_season(
                 "matches": referee_matches}
     completed_changes = []
     needs_download: Dict[int, List[str]] = {}
+    needs_player_stats: List[int] = []
     for match_id, fixture in fresh_by_id.items():
         if not fixture_is_completed(fixture):
             continue
@@ -347,6 +397,8 @@ def sync_season(
                 missing.append(kind)
         if missing:
             needs_download[match_id] = missing
+        if player_stats_due(fixture, resolve_match_file(matches_dir, match_id, "playerstats"), force=force_match_refresh):
+            needs_player_stats.append(match_id)
 
     logger.info(
         "Season %s: %s fixtures; %s fixture records changed; %s referee appointments refreshed; %s newly completed/score-updated; %s matches need data downloads",
@@ -360,12 +412,16 @@ def sync_season(
         "matches_with_downloads": len(needs_download),
         "files_downloaded": 0,
         "failed_downloads": 0,
+        "player_stats_downloaded": 0,
+        "player_stats_failed": 0,
         "matches": [],
     }
 
     if dry_run:
         for match_id, kinds in sorted(needs_download.items()):
             logger.info("Would fetch match %s: %s", match_id, ", ".join(kinds))
+        for match_id in sorted(needs_player_stats):
+            logger.info("Would fetch Opta player stats for match %s", match_id)
         return summary
 
     matches_dir.mkdir(parents=True, exist_ok=True)
@@ -388,6 +444,21 @@ def sync_season(
 
     summary["matches"] = [match_label(fresh_by_id[mid]) for mid in sorted(needs_download) if mid not in failed_match_ids]
 
+    # Player stats need the details file written above; a failure only leaves the file missing, so the
+    # next sync retries it without holding back the fixture state.
+    for match_id in sorted(needs_player_stats):
+        if match_id in failed_match_ids:
+            continue
+        if fetch_player_stats_file(session, match_id):
+            summary["player_stats_downloaded"] += 1
+        else:
+            summary["player_stats_failed"] += 1
+    if needs_player_stats:
+        logger.info(
+            "Opta player stats: %s matches stored, %s failed",
+            summary["player_stats_downloaded"], summary["player_stats_failed"],
+        )
+
     # Keep old fixture state for failed matches so their score/status change is
     # detected and retried the next time the sync runs.
     fixtures_to_save = [
@@ -400,7 +471,9 @@ def sync_season(
     atomic_write_json(fixture_path, fixtures_to_save)
 
     rebuild_needed = bool(
-        fixture_changes or appointment_changes or summary["files_downloaded"] or pending_path.exists()
+        fixture_changes or appointment_changes or summary["files_downloaded"]
+        or summary["player_stats_downloaded"]  # player logs carry the match-page rating built from them
+        or pending_path.exists()
     )
     if rebuild_needed:
         pending_path.write_text("Derived datasets need rebuilding.\n", encoding="utf-8")

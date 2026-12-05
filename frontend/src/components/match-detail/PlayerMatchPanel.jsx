@@ -11,6 +11,21 @@ const ratingClass = (r) =>
     : r < 5.5 ? 'text-status-error-text'
     : 'text-text-primary';
 
+// "won / total (%x)" for Opta success counts; null hides the row when nothing was attempted.
+const ratio = (won, total, showPct = true) => {
+  const t = Number(total || 0);
+  if (t <= 0) return null;
+  const w = Number(won || 0);
+  return showPct ? `${w}/${t} (%${Math.round((w / t) * 100)})` : `${w}/${t}`;
+};
+
+// A row only when the value is non-zero (the Opta feed omits zeros, so most fields are sparse).
+const nonZero = (label, value, highlight = false) => (Number(value || 0) > 0 ? [label, value, highlight] : null);
+const ratioRow = (label, won, total, showPct = true) => {
+  const text = ratio(won, total, showPct);
+  return text ? [label, text] : null;
+};
+
 function StatGroup({ title, rows, wide = false }) {
   const visible = rows.filter(Boolean);
   if (visible.length === 0) return null;
@@ -20,7 +35,7 @@ function StatGroup({ title, rows, wide = false }) {
       <dl className="divide-y divide-border-light rounded border border-border-light">
         {visible.map(([label, value, highlight]) => (
           <div key={label} className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs">
-            <dt className="text-text-secondary truncate">{label}</dt>
+            <dt className="text-text-secondary truncate" title={label}>{label}</dt>
             <dd className={`tabular-nums font-semibold ${highlight ? 'text-status-info-text' : 'text-text-primary'}`}>{value}</dd>
           </div>
         ))}
@@ -70,9 +85,13 @@ export default function PlayerMatchPanel({ selectedPlayer, onClose, onSelectPlay
   const onTarget = Number(s.shots_ontarget || 0);
   const minutes = Number(s.minutes || 0);
   const played = isCompleted && minutes > 0;
+  // Opta player stats (PL matches from 5 Dec 2026); null for earlier matches and other competitions.
+  const d = s.detail_stats || null;
+  // Goals conceded while on the pitch when Opta has it, otherwise the opponent's final score.
+  const conceded = s.goals_conceded ?? s.opp_score ?? 0;
 
   const summary = isGK
-    ? [['Dakika', `${minutes}'`], ['Kurtarış', s.saves || 0], ['Yenen', s.opp_score ?? 0]]
+    ? [['Dakika', `${minutes}'`], ['Kurtarış', s.saves || 0], ['Yenen', conceded]]
     : [['Dakika', `${minutes}'`], ['Gol', s.goals || 0], ['Asist', s.assists || 0]];
 
   return createPortal(
@@ -85,7 +104,7 @@ export default function PlayerMatchPanel({ selectedPlayer, onClose, onSelectPlay
         style={coords ? { top: coords.top, left: coords.left } : undefined}
         role="dialog"
         aria-label={`${p.name} maç performansı`}
-        className="fixed inset-x-0 bottom-0 z-dropdown flex max-h-screen animate-panel-in flex-col overflow-hidden rounded-t-md border border-border bg-background-primary shadow-md lg:absolute lg:inset-auto lg:max-h-screen lg:w-80 lg:rounded"
+        className={`fixed inset-x-0 bottom-0 z-dropdown flex max-h-screen animate-panel-in flex-col overflow-hidden rounded-t-md border border-border bg-background-primary shadow-md lg:absolute lg:inset-auto lg:max-h-screen lg:rounded ${d ? 'lg:w-96' : 'lg:w-80'}`}
       >
         {/* Header */}
         <div className="relative shrink-0 border-b border-border-light px-4 pb-3 pt-4 text-text-primary">
@@ -193,20 +212,70 @@ export default function PlayerMatchPanel({ selectedPlayer, onClose, onSelectPlay
                   ['Asist', s.assists || 0, s.assists > 0],
                   ['Şut', shots],
                   ['İsabetli şut', shots > 0 ? `${onTarget} (%${Math.round((onTarget / shots) * 100)})` : onTarget],
+                  ['Kilit pas', s.key_passes || 0, s.key_passes > 0],
+                  d && nonZero('Büyük şans', d.big_chance_created, true),
+                  d && nonZero('Kaçan fırsat', d.big_chance_missed),
+                  d && ratioRow('Çalım', d.won_contest, d.total_contest, false),
+                  d && nonZero('Ceza sahasında', d.touches_in_opp_box),
                   s.penalties_won > 0 && ['Kazanılan pen.', s.penalties_won, true],
                   s.offsides > 0 && ['Ofsayt', s.offsides],
                   s.attack_rating != null && ['Hücum notu', Number(s.attack_rating).toFixed(1)],
                 ]}
               />
+              {d && (
+                <StatGroup
+                  title="Pas"
+                  rows={[
+                    ratioRow('Pas', d.accurate_pass, d.total_pass),
+                    ratioRow('Son üçte bir', d.successful_final_third_passes, d.total_final_third_passes, false),
+                    ratioRow('Uzun top', d.accurate_long_balls, d.total_long_balls, false),
+                    ratioRow('Orta', d.accurate_cross, d.total_cross, false),
+                    ratioRow('Ara pas', d.accurate_through_ball, d.total_through_ball, false),
+                    nonZero('Topla ilerletme', d.progressive_carries),
+                    ['Topla buluşma', d.touches || 0],
+                  ]}
+                />
+              )}
               <StatGroup
                 title="Savunma"
                 rows={[
                   isGK && ['Kurtarış', s.saves || 0, s.saves > 0],
-                  ['Yenen gol', s.opp_score ?? 0],
+                  ['Yenen gol', conceded],
+                  d && ratioRow('Top kapma', d.won_tackle, d.total_tackle, false),
+                  d && nonZero('Pas arası', d.interception),
+                  d && nonZero('Top kazanma', d.ball_recovery),
+                  d && nonZero('Uzaklaştırma', d.total_clearance),
+                  d && nonZero('Şut bloğu', d.outfielder_block),
+                  d && nonZero('Geçildi', d.challenge_lost),
                   s.penalties_conceded > 0 && ['Yaptırılan pen.', s.penalties_conceded],
                   s.defense_rating != null && ['Savunma notu', Number(s.defense_rating).toFixed(1)],
                 ]}
               />
+              {d && isGK && (
+                <StatGroup
+                  title="Kalecilik"
+                  rows={[
+                    nonZero('Ceza içi kurtarış', d.saved_ibox),
+                    nonZero('Büyük şans', d.big_chance_saves, true),
+                    nonZero('Yüksek top', d.good_high_claim),
+                    nonZero('Yumruk', d.punches),
+                    nonZero('Kaleden çıkış', d.accurate_keeper_sweeper),
+                  ]}
+                />
+              )}
+              {d && (
+                <StatGroup
+                  title="Mücadele"
+                  rows={[
+                    ratioRow('İkili mücadele', d.duel_won, Number(d.duel_won || 0) + Number(d.duel_lost || 0), false),
+                    ratioRow('Hava topu', d.aerial_won, Number(d.aerial_won || 0) + Number(d.aerial_lost || 0), false),
+                    ['Top kaybı', d.poss_lost_all || 0],
+                    nonZero('Top çaldırdı', d.dispossessed),
+                    nonZero('Hatadan şut', d.error_lead_to_shot),
+                    nonZero('Hatadan gol', d.error_lead_to_goal),
+                  ]}
+                />
+              )}
               <StatGroup
                 title="Disiplin"
                 rows={[

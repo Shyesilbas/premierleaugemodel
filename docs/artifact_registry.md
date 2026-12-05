@@ -34,6 +34,7 @@ Only `premier_league` has processed tables and production models. Champions Leag
 | `data/competitions/premier_league/raw/matches/*_stats.json` | Raw team match statistics | Incremental season sync |
 | `data/competitions/premier_league/raw/matches/*_stream.json` | Match event streams | Incremental season sync |
 | `data/competitions/premier_league/raw/matches/*_details.json` | Match officials and detail fields | Incremental season sync |
+| `data/competitions/premier_league/raw/matches/*_playerstats.json.gz` | Opta per-player match stats (`{match_id, fetched_at_utc, players: {player_id: {stat: value}}}`, non-zero fields only); matches kicking off from 5 Dec 2026 | Incremental season sync and single-match refresh |
 | `data/competitions/premier_league/processed/matches_summary_all.parquet` | Combined fixtures and parsed match statistics | `src/processing/process_season_data.py` |
 | `data/competitions/premier_league/processed/shots_events_all.parquet` | Combined parsed event records | `src/processing/process_season_data.py` |
 | `data/competitions/premier_league/processed/features_matches_all.parquet` | Pre-match rolling, form, and team strength features | `src/features/build_features.py` |

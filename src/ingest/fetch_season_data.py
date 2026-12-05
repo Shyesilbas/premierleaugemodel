@@ -110,6 +110,81 @@ def fetch_match_details(session: requests.Session, match_id: int) -> Optional[Di
     return None
 
 
+def fetch_player_match_stats(session: requests.Session, player_id: int, match_id: int) -> Optional[Dict[str, float]]:
+    """Fetch one player's Opta counting stats for one match (only non-zero fields are returned).
+
+    Returns ``{stat_name: value}`` (``{}`` when the player has no recorded stat), or ``None`` on failure.
+    """
+    url = f"{BASE_API_URL}/stats/player/{player_id}"
+    resp = session.get(url, params={"fixtures": match_id}, timeout=15)
+    if resp.status_code != 200:
+        logger.warning(f"Failed to fetch player {player_id} stats for match {match_id}: HTTP {resp.status_code}")
+        return None
+    data = resp.json()
+    stats = data.get("stats") if isinstance(data, dict) else None
+    if not isinstance(stats, list):
+        return None
+    out: Dict[str, float] = {}
+    for item in stats:
+        name = item.get("name") if isinstance(item, dict) else None
+        value = item.get("value") if isinstance(item, dict) else None
+        if name and isinstance(value, (int, float)):
+            out[str(name)] = int(value) if float(value).is_integer() else float(value)
+    return out
+
+
+def match_participant_ids(details: Dict[str, Any]) -> List[int]:
+    """Players who took part in a match: every starter plus substitutes who came on."""
+    came_on = {
+        int(ev["personId"]) for ev in details.get("events") or []
+        if ev.get("type") == "S" and ev.get("description") == "ON" and ev.get("personId")
+    }
+    ids: List[int] = []
+    for team_list in details.get("teamLists") or []:
+        if not isinstance(team_list, dict):
+            continue
+        for player in team_list.get("lineup") or []:
+            if player.get("id"):
+                ids.append(int(player["id"]))
+        for player in team_list.get("substitutes") or []:
+            if player.get("id") and int(player["id"]) in came_on:
+                ids.append(int(player["id"]))
+    return ids
+
+
+def fetch_match_player_stats(
+    session: requests.Session, match_id: int, details: Dict[str, Any], workers: int = 4, delay: float = 0.05,
+) -> Optional[Dict[str, Any]]:
+    """Fetch Opta player stats for every participant of a finished match.
+
+    Returns ``{"match_id", "fetched_at_utc", "players": {player_id: {stat: value}}}``, or ``None`` when any
+    player request fails (a partial file would be cached as final, so the whole match is retried later).
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import datetime, timezone
+
+    player_ids = match_participant_ids(details)
+    if not player_ids:
+        return None
+
+    def one(pid: int):
+        result = fetch_player_match_stats(session, pid, match_id)
+        time.sleep(delay)
+        return pid, result
+
+    players: Dict[str, Dict[str, float]] = {}
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for pid, result in pool.map(one, player_ids):
+            if result is None:
+                return None
+            players[str(pid)] = result
+    return {
+        "match_id": int(match_id),
+        "fetched_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "players": players,
+    }
+
+
 def fetch_match_stream(session: requests.Session, match_id: int) -> Optional[Dict[str, Any]]:
     """
     Fetches full play-by-play text stream (shots, cards, corners, commentary).

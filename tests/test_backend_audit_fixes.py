@@ -358,7 +358,7 @@ def test_players_compare_data_serves_premier_league_and_competition_profiles():
             assert body_ucl["competition"] == "champions_league"
             mbappe = body_ucl["averages"]["250001"]["2026_27"]
             assert mbappe["goals"] == 2 and mbappe["shots"] == 5 and mbappe["key_passes"] == 2
-            assert mbappe["expected_goals"] is None and mbappe["avg_rating"] == 9.1  # central rating engine
+            assert mbappe["expected_goals"] is None and mbappe["avg_rating"] == 9.4  # central rating engine (incl. 2 key passes x 0.15)
             profile = next(p for p in body_ucl["profiles"] if p["id"] == "250001")
             assert profile["teamId"] == 50 and profile["shirt"] == 9 and profile["photo_url"] == "https://img/250001.jpg"
         state._player_compare_cache.clear()

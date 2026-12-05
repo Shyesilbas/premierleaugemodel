@@ -19,7 +19,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 import pandas as pd
 
-from src.analytics.player_ratings import calculate_single_match_score
+from src.analytics.player_ratings import log_match_rating
 
 FORMATION = (("G", 1), ("D", 4), ("M", 3), ("F", 3))
 FORMATION_LABEL = "4-3-3"
@@ -251,7 +251,8 @@ def build_league_stats(
         if entry.get("provider_rating") is not None:  # competitions rated by their data provider
             scored = {"overall": entry["provider_rating"]}
         else:
-            scored = calculate_single_match_score(entry, positions.get(pid, "M"), bookings, pid)
+            overall = log_match_rating(entry, positions.get(pid, "M"), bookings, pid)
+            scored = {"overall": overall} if overall is not None else None
         if scored and minutes >= 45:
             ratings[pid].append(scored["overall"])
 

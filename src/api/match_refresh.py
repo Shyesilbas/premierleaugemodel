@@ -30,8 +30,15 @@ from src.ingest.fetch_season_data import (
     fetch_match_stats,
     fetch_match_stream,
 )
-from src.ingest.files import atomic_write_json
-from src.ingest.sync_season_data import load_fixture_file, match_label, sync_lock, SyncAlreadyRunning
+from src.ingest.files import atomic_write_json, resolve_match_file
+from src.ingest.sync_season_data import (
+    SyncAlreadyRunning,
+    fetch_player_stats_file,
+    load_fixture_file,
+    match_label,
+    player_stats_due,
+    sync_lock,
+)
 from src.processing.process_season_data import parse_match
 
 logger = logging.getLogger("api_server")
@@ -375,6 +382,10 @@ def _refresh_pl_match_sync(match_id: int, season: str, session: Any) -> Dict[str
             from src.api import state
 
             state.raw_fixtures_2627 = updated_fixtures
+
+    # Opta player stats for the match page; a failure leaves the file missing for the next sync to retry.
+    if player_stats_due(updated_fixture, resolve_match_file(MATCHES_RAW_DIR, match_id, "playerstats")):
+        fetch_player_stats_file(session, match_id)
 
     record = parse_match(updated_fixture, stats_data, details_data, stream_data)
     if record:

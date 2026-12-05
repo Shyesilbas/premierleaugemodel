@@ -241,7 +241,12 @@ jobs:
           conn.close()
           feat = pathlib.Path("data/competitions/premier_league/processed/features_matches_all.parquet")
           feat_stat = (feat.stat().st_mtime_ns, feat.stat().st_size) if feat.exists() else (0, 0)
-          print(hashlib.sha256(f"{rows}|{payloads}|{feat_stat}".encode()).hexdigest())
+          # Opta player stats files change no SQLite row; count them so a new or settled file is persisted.
+          pstats = sorted(
+              (p.name, p.stat().st_mtime_ns)
+              for p in pathlib.Path("data/competitions/premier_league/raw/matches").glob("*_playerstats.json*")
+          )
+          print(hashlib.sha256(f"{rows}|{payloads}|{feat_stat}|{pstats}".encode()).hexdigest())
           '
           }
 

@@ -194,6 +194,9 @@ export default function MatchDetailPage({ match, onBack, backLabel = 'Fikstür',
   const goalEvents = timeline.filter((item) => item.type === 'goal');
   const homeGoals = goalEvents.filter((item) => Number(item.team_id) === Number(resolvedMatch?.home_id));
   const awayGoals = goalEvents.filter((item) => Number(item.team_id) === Number(resolvedMatch?.away_id));
+  const redCardEvents = timeline.filter((item) => item.type === 'red_card');
+  const homeRedEvents = redCardEvents.filter((item) => Number(item.team_id) === Number(resolvedMatch?.home_id));
+  const awayRedEvents = redCardEvents.filter((item) => Number(item.team_id) === Number(resolvedMatch?.away_id));
 
   // Red card calculation for home and away teams
   const getTeamRedCardCount = (side) => {
@@ -338,6 +341,8 @@ export default function MatchDetailPage({ match, onBack, backLabel = 'Fikstür',
         awayRedCards={awayRedCards}
         homeGoals={homeGoals}
         awayGoals={awayGoals}
+        homeRedEvents={homeRedEvents}
+        awayRedEvents={awayRedEvents}
         recentForm={recentForm}
         onBack={onBack}
         backLabel={backLabel}

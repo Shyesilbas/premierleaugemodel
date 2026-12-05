@@ -17,6 +17,70 @@ logger = logging.getLogger("player_ratings")
 
 from src.config import MATCHES_RAW_DIR, PROCESSED_DIR, DEFAULT_SEASON
 
+# Opta player-stat component of the completed-match rating (PL matches with a ``<match>_playerstats`` file).
+# Weighted actions the event feeds cannot see: defending, duels, ball security, progression, chance quality
+# and goalkeeping. Passes count through ``OPTA_INACCURATE_PASS_WEIGHT`` per missed pass.
+OPTA_COMPONENT_WEIGHTS: Dict[str, float] = {
+    "won_tackle": 0.12,
+    "interception": 0.10,
+    "ball_recovery": 0.04,
+    "total_clearance": 0.03,
+    "outfielder_block": 0.10,
+    "offside_provoked": 0.04,
+    "aerial_won": 0.05,
+    "aerial_lost": -0.03,
+    "challenge_lost": -0.06,
+    "won_contest": 0.08,
+    "dispossessed": -0.06,
+    "progressive_carries": 0.03,
+    "successful_final_third_passes": 0.015,
+    "big_chance_created": 0.25,
+    "big_chance_missed": -0.30,
+    "error_lead_to_shot": -0.40,
+    "error_lead_to_goal": -1.00,
+    "saved_ibox": 0.10,
+    "big_chance_saves": 0.30,
+    "good_high_claim": 0.08,
+    "punches": 0.03,
+    "accurate_keeper_sweeper": 0.08,
+}
+OPTA_INACCURATE_PASS_WEIGHT = -0.02
+# Mean weighted component per 90 minutes by position, measured on the last 40 finished PL matches before
+# 5 Dec 2026 (1,243 player-matches, >= 30 minutes). Subtracting it keeps the average rating where the
+# event-only formula puts it, so matches with and without Opta stats stay on one scale.
+OPTA_POSITION_MEAN_PER90: Dict[str, float] = {"G": 0.728, "D": 0.749, "M": 0.659, "F": 0.172}
+
+# Opta fields the match page shows for a player (missing fields are zero: the feed omits zeros).
+OPTA_DISPLAY_FIELDS: Tuple[str, ...] = (
+    "mins_played", "touches", "total_pass", "accurate_pass", "total_final_third_passes",
+    "successful_final_third_passes", "total_long_balls", "accurate_long_balls", "total_cross", "accurate_cross",
+    "total_through_ball", "accurate_through_ball", "progressive_carries", "total_att_assist", "big_chance_created",
+    "big_chance_missed", "total_contest", "won_contest", "touches_in_opp_box", "total_tackle", "won_tackle",
+    "interception", "ball_recovery", "total_clearance", "outfielder_block", "duel_won", "duel_lost", "aerial_won",
+    "aerial_lost", "challenge_lost", "poss_lost_all", "dispossessed", "error_lead_to_shot", "error_lead_to_goal",
+    "saves", "saved_ibox", "big_chance_saves", "good_high_claim", "punches", "accurate_keeper_sweeper",
+    "goals_conceded",
+)
+
+
+def opta_rating_component(opta: Dict[str, Any], pos: str) -> float:
+    """Position-centred Opta component: weighted actions minus the position's per-90 mean for the minutes played."""
+    weighted = sum(w * float(opta.get(k) or 0) for k, w in OPTA_COMPONENT_WEIGHTS.items())
+    missed_passes = max(0.0, float(opta.get("total_pass") or 0) - float(opta.get("accurate_pass") or 0))
+    weighted += OPTA_INACCURATE_PASS_WEIGHT * missed_passes
+    group = str(pos or "M").upper()[:1]
+    mean_per90 = OPTA_POSITION_MEAN_PER90.get(group, OPTA_POSITION_MEAN_PER90["M"])
+    mins = float(opta.get("mins_played") or 0)
+    return weighted - mean_per90 * mins / 90.0
+
+
+# Bump when booking parsing changes so the persisted cache (also restored in CI) is rebuilt.
+# v2: second-yellow dismissals ("YR") count as a red card instead of a second yellow.
+BOOKINGS_CACHE_VERSION = 2
+
+# Match-rating credit per key pass (chance created that did not become a goal).
+KEY_PASS_WEIGHT = 0.15
+
 # Global module caches
 _bookings_cache: Optional[Dict[int, Dict[int, Dict[str, int]]]] = None
 _player_logs_cache: Optional[Dict[str, List[Dict[str, Any]]]] = None
@@ -48,10 +112,13 @@ def get_match_bookings_map() -> Dict[int, Dict[int, Dict[str, int]]]:
             cache_mtime = cache_file.stat().st_mtime
             with cache_file.open("r", encoding="utf-8") as f:
                 raw_data = json.load(f)
-                bookings_map = {
-                    int(mid): {int(pid): b for pid, b in pmap.items()}
-                    for mid, pmap in raw_data.items()
-                }
+            if raw_data.get("__version__") != BOOKINGS_CACHE_VERSION:
+                raise ValueError("stale bookings cache version")
+            bookings_map = {
+                int(mid): {int(pid): b for pid, b in pmap.items()}
+                for mid, pmap in raw_data.items()
+                if mid != "__version__"
+            }
         except Exception as e:
             logger.warning(f"Error reading match_player_bookings_cache.json: {e}")
             bookings_map = {}
@@ -77,7 +144,7 @@ def get_match_bookings_map() -> Dict[int, Dict[int, Dict[str, int]]]:
                             pid_int = int(pid)
                             if pid_int not in b_map:
                                 b_map[pid_int] = {"yellow": 0, "red": 0}
-                            if desc in ("R", "Y2R"):
+                            if desc in ("R", "YR", "Y2R"):
                                 b_map[pid_int]["red"] += 1
                             else:
                                 b_map[pid_int]["yellow"] += 1
@@ -92,7 +159,7 @@ def get_match_bookings_map() -> Dict[int, Dict[int, Dict[str, int]]]:
         try:
             PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
             with cache_file.open("w", encoding="utf-8") as f:
-                json.dump({str(k): v for k, v in bookings_map.items()}, f)
+                json.dump({"__version__": BOOKINGS_CACHE_VERSION, **{str(k): v for k, v in bookings_map.items()}}, f)
         except Exception as e:
             logger.warning(f"Could not persist bookings cache: {e}")
 
@@ -239,16 +306,39 @@ def calculate_single_match_score(
     }
 
 
+def log_match_rating(
+    log: Dict[str, Any],
+    pos: str,
+    bookings_map: Dict[int, Dict[int, Dict[str, int]]],
+    player_id: int,
+) -> Optional[float]:
+    """Rating of one player match log as the match page shows it.
+
+    Logs built by the player index carry ``match_rating`` (``compute_match_player_performances``: the same
+    code as the match page); older logs without the key fall back to ``calculate_single_match_score``.
+    ``None`` means the match is not rated (under 10 minutes without a decisive action).
+    """
+    if "match_rating" in log:
+        value = log.get("match_rating")
+        return float(value) if value is not None else None
+    score = calculate_single_match_score(log, pos, bookings_map, player_id)
+    return score.get("overall") if score else None
+
+
 def calculate_detailed_match_score(
     stats: Dict[str, Any],
     pos: str,
     team_score: int = 0,
     opp_score: int = 0,
+    opta: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, float]:
     """
     Computes a comprehensive 0-10 single match performance rating for an actual completed match.
-    Considers goals, assists, shots, fouls won, fouls committed, offsides, cards,
+    Considers goals, assists, key passes, shots, fouls won, fouls committed, offsides, cards,
     penalties won, penalties conceded, penalties missed, saves, and clean sheets.
+
+    With ``opta`` (the player's Opta match stats) the clean sheet uses the goals conceded while the player
+    was on the pitch, and ``opta_rating_component`` adds defending, duels, ball security and progression.
     """
     mins = int(stats.get("minutes") or stats.get("minutes_played") or 0)
     g = int(stats.get("goals") or 0)
@@ -256,6 +346,7 @@ def calculate_detailed_match_score(
     shots_ot = int(stats.get("shots_ontarget") or 0)
     shots_total = int(stats.get("shots") or 0)
     shots_off = max(0, shots_total - shots_ot)
+    key_passes = int(stats.get("key_passes") or 0)
     fouls_won = int(stats.get("fouls_won") or 0)
     fouls_lost = int(stats.get("fouls_committed") or 0)
     offs = int(stats.get("offsides") or 0)
@@ -293,6 +384,10 @@ def calculate_detailed_match_score(
     non_goal_sot = max(0, shots_ot - g)
     base += (non_goal_sot * 0.20) + (shots_off * 0.05)
 
+    # 2b. Chance creation: key passes are passes leading to a shot other than a goal
+    # (the pass behind a goal is already credited as an assist).
+    base += key_passes * KEY_PASS_WEIGHT
+
     # 3. Penalties (Conceded / Missed / Won)
     base += (pens_won * 0.75)
     base -= (pens_conceded * 1.10)  # Penalty conceded penalty
@@ -307,18 +402,19 @@ def calculate_detailed_match_score(
     if pos_upper in ("G", "GK"):
         base += (saves * 0.35)
 
-    # 6. Clean Sheet & Defense Resilience
+    # 6. Clean Sheet & Defense Resilience (goals conceded on the pitch when Opta stats exist)
+    conceded = int(opta.get("goals_conceded") or 0) if opta is not None else opp_score
     if is_gk_def:
-        if opp_score == 0 and mins >= 60:
+        if conceded == 0 and mins >= 60:
             base += 0.85
-        elif opp_score == 1:
+        elif conceded == 1:
             base += 0.15
-        elif opp_score >= 3:
-            base -= (opp_score - 2) * 0.35
+        elif conceded >= 3:
+            base -= (conceded - 2) * 0.35
     elif is_mid:
-        if opp_score == 0 and mins >= 60:
+        if conceded == 0 and mins >= 60:
             base += 0.35
-        elif opp_score >= 4:
+        elif conceded >= 4:
             base -= 0.30
 
     # 7. Disciplinary Cards
@@ -330,10 +426,14 @@ def calculate_detailed_match_score(
     elif team_score < opp_score:
         base -= 0.25
 
+    # 9. Opta actions the event feeds cannot see (centred on the position average)
+    if opta is not None:
+        base += opta_rating_component(opta, pos)
+
     final_score = max(3.0, min(10.0, round(base, 1)))
     return {
         "overall": final_score,
-        "attack": round(max(3.0, min(10.0, base + (g * 0.3) + (a * 0.2))), 1),
+        "attack": round(max(3.0, min(10.0, base + (g * 0.3) + (a * 0.2) + (key_passes * 0.05))), 1),
         "defense": round(max(3.0, min(10.0, base - (g * 0.2))), 1),
     }
 
@@ -357,6 +457,9 @@ def score_external_player_entry(
 
     goals = int(shooting.get("goals") or 0)
     assists = int(passing.get("assists") or 0)
+    # UEFA / TheStatsAPI key passes include the assists (key_passes >= assists in practice);
+    # subtract them so a goal's pass is credited once, as in the PL stream count.
+    key_passes = max(0, int(passing.get("key_passes") or 0) - assists)
     shots = int(shooting.get("total_shots") or 0)
     shots_ot = int(shooting.get("shots_on_target") or 0)
     yc = int(general.get("yellow_cards") or 0)
@@ -373,6 +476,7 @@ def score_external_player_entry(
         "assists": assists,
         "shots": shots,
         "shots_ontarget": shots_ot,
+        "key_passes": key_passes,
         "fouls_committed": int(general.get("fouls") or 0),
         "fouls_won": int(general.get("was_fouled") or 0),
         "offsides": int(general.get("offsides") or 0),
@@ -442,6 +546,16 @@ def get_player_dynamic_rating(
     scored_matches: List[Dict[str, Any]] = []
     for l in valid_logs:
         m_score = calculate_single_match_score(l, p_pos, bookings_map, player_id)
+        if "match_rating" in l:
+            # Same per-match rating the match page and the player profile show; cards still come from m_score.
+            if l.get("match_rating") is None:
+                continue
+            m_score = {
+                **(m_score or {"cards_cost": 0.0, "yellow": 0, "red": 0}),
+                "overall": float(l["match_rating"]),
+                "attack": float(l.get("match_attack_rating") or l["match_rating"]),
+                "defense": float(l.get("match_defense_rating") or l["match_rating"]),
+            }
         if m_score is not None:
             scored_matches.append({**l, **m_score})
 

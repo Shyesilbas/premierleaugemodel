@@ -47,6 +47,9 @@ _DROPPED_PARAMS = {"force_recalc"}
 DEFAULT_COMPETITION = "premier_league"
 VENUES = ("all", "home", "away")
 REFRESH_HOURS = 24
+# Bump when the match detail payload or the match rating formula changes: every finished match of the
+# exported seasons is written again once (v2: assists, penalty goals, key passes, Opta player stats; v3: own goals credited to the right side).
+MATCH_PAGE_VERSION = 3
 NEAR_KICKOFF_DAYS = 7
 _TZ_OFFSETS = {"GMT": 0, "UTC": 0, "BST": 1, "CET": 1, "CEST": 2}
 PLAYER_INPUTS = (
@@ -288,6 +291,17 @@ def export_season(ex: Exporter, competition: str, season: str, current: str, ent
         # Only skip when the match was already exported in a finished state; newly finished matches
         # must overwrite their earlier pre-match details/form/prediction snapshots.
         already_finished = finished and mid_int in ex.prev_finished
+        if finished:
+            # A finished page is written again when its Opta player stats arrive or settle, or the page version changes.
+            match_key = f"match:{mid_int}"
+            match_sig = finished_match_signature(mid_int)
+            prev_match = ex.prev_state.get(match_key)
+            if not (isinstance(prev_match, dict) and prev_match.get("signature") == match_sig):
+                already_finished = False
+                ex.new_state[match_key] = {
+                    "signature": match_sig,
+                    "exported_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                }
         # An unplayed match far from kickoff only changes when a match finishes (form, Elo) or the fixtures
         # change; near kickoff its lineups and referee arrive, so those are always written again.
         kickoff = kickoff_utc(match)
@@ -313,6 +327,15 @@ def export_season(ex: Exporter, competition: str, season: str, current: str, ent
         f"{'' if refresh else f', kept {kept_upcoming} unplayed matches beyond {NEAR_KICKOFF_DAYS} days'}",
         flush=True,
     )
+
+
+def finished_match_signature(match_id: int) -> str:
+    """What a finished match page is built from beyond the result: the page version and the Opta player stats file."""
+    from src.config import MATCHES_RAW_DIR
+    from src.ingest.files import resolve_match_file
+
+    path = resolve_match_file(MATCHES_RAW_DIR, match_id, "playerstats")
+    return f"v{MATCH_PAGE_VERSION}|{path.stat().st_mtime_ns if path is not None else '-'}"
 
 
 def player_inputs_signature() -> str:

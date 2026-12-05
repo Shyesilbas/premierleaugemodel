@@ -20,7 +20,7 @@ import json
 import logging
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from tqdm import tqdm
 
@@ -28,6 +28,49 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # lets `python3 sr
 from src.config import PROCESSED_DIR, RAW_DIR, SEASON_ORDER, SEASONS, configure_logging  # noqa: E402
 
 logger = logging.getLogger("build_player_index")
+
+# Bump when event parsing changes so per-season caches (also restored in CI) are rebuilt.
+# v2: penalty goals (type "P") are credited as goals.
+# v3: every log carries the match-page rating (match_rating, ...) and the Opta stats when the match has them.
+PARSER_VERSION = 3
+
+
+def _match_performances(details_path: Path, match_id: int, details: Dict[str, Any]) -> Dict[int, Dict[str, Any]]:
+    """Match-page stats and ratings of a finished match (same code as `/api/match/<id>/details`)."""
+    from src.analytics.match_player_stats import compute_match_player_performances, load_match_player_opta
+    from src.ingest.files import read_json_file, resolve_match_file
+
+    stream_events: List[Dict[str, Any]] = []
+    stream_path = resolve_match_file(details_path.parent, match_id, "stream")
+    if stream_path is not None:
+        try:
+            stream_events = read_json_file(stream_path).get("events", {}).get("content", [])
+        except Exception:
+            stream_events = []
+    try:
+        return compute_match_player_performances(
+            details, stream_events, load_match_player_opta(details_path.parent, match_id)
+        )
+    except Exception:
+        logger.exception("Could not rate players of match %s", match_id)
+        return {}
+
+
+def _rating_fields(perf: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Log fields from a match performance: the match-page rating and, when present, the non-zero Opta stats."""
+    if not perf:
+        return {"match_rating": None}
+    from src.analytics.player_ratings import OPTA_DISPLAY_FIELDS
+
+    fields: Dict[str, Any] = {
+        "match_rating": perf.get("rating"),
+        "match_attack_rating": perf.get("attack_rating"),
+        "match_defense_rating": perf.get("defense_rating"),
+    }
+    detail = (perf.get("stats") or {}).get("detail_stats")
+    if detail:
+        fields["opta"] = {k: v for k, v in detail.items() if v and k in OPTA_DISPLAY_FIELDS}
+    return fields
 
 
 def _extract_details_for_matches(
@@ -85,7 +128,8 @@ def _extract_details_for_matches(
             except Exception:
                 min_val = 45
 
-            if ev_type == "G":
+            if ev_type in ("G", "P"):
+                # Penalty goals arrive as type "P"; own goals ("O") are never credited.
                 pid = ev.get("personId")
                 if pid:
                     goals_count[pid] = goals_count.get(pid, 0) + 1
@@ -105,6 +149,8 @@ def _extract_details_for_matches(
         team_lists = d.get("teamLists") or []
         if not isinstance(team_lists, list) or len(team_lists) == 0:
             continue
+        finished = meta.get("home_score") is not None and meta.get("away_score") is not None
+        perf_map = _match_performances(fp, mid, d) if finished else {}
 
         for idx, tl in enumerate(team_lists):
             if not tl or not isinstance(tl, dict):
@@ -175,6 +221,7 @@ def _extract_details_for_matches(
                     "minutes_played": mins,
                     "goals": g,
                     "assists": a,
+                    **_rating_fields(perf_map.get(int(pid))),
                 })
 
             for p in tl.get("substitutes", []):
@@ -208,18 +255,23 @@ def _extract_details_for_matches(
                         "minutes_played": mins,
                         "goals": g,
                         "assists": a,
+                        **_rating_fields(perf_map.get(int(pid))),
                     })
 
     return players, player_logs
 
 
 def _season_index_fresh(cache_path: Path, fixture_path: Path, detail_paths: List[Path]) -> bool:
+    """True when no input of the season is newer than its cache: fixtures, details, streams, Opta player stats."""
     if not cache_path.exists() or cache_path.stat().st_size == 0:
         return False
     cache_mtime = cache_path.stat().st_mtime_ns
     if fixture_path.exists() and fixture_path.stat().st_mtime_ns > cache_mtime:
         return False
-    return not any(p.exists() and p.stat().st_mtime_ns > cache_mtime for p in detail_paths)
+    inputs: List[Path] = list(detail_paths)
+    for p in detail_paths:
+        inputs.extend(p.with_name(p.name.replace("_details.", f"_{kind}.")) for kind in ("stream", "playerstats"))
+    return not any(p.exists() and p.stat().st_mtime_ns > cache_mtime for p in inputs)
 
 
 def parse_player_data(force: bool = False):
@@ -313,14 +365,16 @@ def parse_player_data(force: bool = False):
         if not force and _season_index_fresh(cache_path, fix_path, paths):
             try:
                 cached = json.loads(cache_path.read_text(encoding="utf-8"))
+                if cached.get("parser_version") != PARSER_VERSION:
+                    raise ValueError("stale parser version")
                 _merge_season_chunk(cached.get("players", {}), cached.get("logs", {}))
                 logger.info("Reused fresh player index cache for season %s (%d files)", season, len(paths))
                 continue
-            except (OSError, json.JSONDecodeError):
+            except (OSError, ValueError):
                 pass
         s_players, s_logs = _extract_details_for_matches(paths, match_meta, season)
         cache_path.write_text(
-            json.dumps({"players": {str(k): v for k, v in s_players.items()}, "logs": {str(k): v for k, v in s_logs.items()}}, ensure_ascii=False),
+            json.dumps({"parser_version": PARSER_VERSION, "players": {str(k): v for k, v in s_players.items()}, "logs": {str(k): v for k, v in s_logs.items()}}, ensure_ascii=False),
             encoding="utf-8",
         )
         _merge_season_chunk(s_players, s_logs)

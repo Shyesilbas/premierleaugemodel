@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, HTTPException
 
-from src.analytics.player_ratings import calculate_single_match_score, get_match_bookings_map
+from src.analytics.player_ratings import get_match_bookings_map, log_match_rating
 from src.api import state
 from src.api.competition_squads import _finalize_compare_bucket, _new_compare_bucket
 from src.config import DB_PATH, DEFAULT_SEASON, PROCESSED_DIR, SEASON_ORDER, SEASONS
@@ -69,6 +69,67 @@ def get_players(team_id: Optional[int] = None, search: Optional[str] = None, sea
         result = [p for p in result if s in p.get("name", "").lower() or s in p.get("teamName", "").lower()]
 
     return {"players": result[:limit], "total": len(result)}
+
+
+def _add_opta_log(bucket: Dict[str, Any], opta: Dict[str, Any], minutes: int) -> None:
+    """Sum one match's Opta player stats into a compare bucket (kept apart: they cover only recent matches)."""
+    acc = bucket.setdefault("opta", {"matches": 0, "minutes": 0, "sums": {}})
+    acc["matches"] += 1
+    acc["minutes"] += int(opta.get("mins_played") or minutes or 0)
+    for key, value in opta.items():
+        if key != "mins_played" and isinstance(value, (int, float)):
+            acc["sums"][key] = acc["sums"].get(key, 0) + value
+
+
+def _opta_compare_metrics(bucket: Dict[str, Any]) -> Dict[str, Any]:
+    """Opta compare metrics: per-90 rates and success percentages over the matches that have Opta stats.
+
+    Every key is ``None`` when the player has under 45 Opta minutes (or none), so the compare page hides it.
+    ``opta_matches`` / ``opta_minutes`` say how many matches the rates rest on.
+    """
+    acc = bucket.get("opta") or {"matches": 0, "minutes": 0, "sums": {}}
+    sums, mins = acc["sums"], acc["minutes"]
+    enough = mins >= 45
+
+    def per90(*keys: str) -> Optional[float]:
+        return round(sum(sums.get(k, 0) for k in keys) * 90.0 / mins, 2) if enough else None
+
+    def pct(won: str, *total_keys: str) -> Optional[float]:
+        total = sum(sums.get(k, 0) for k in total_keys)
+        return round(sums.get(won, 0) * 100.0 / total, 1) if enough and total > 0 else None
+
+    return {
+        "opta_matches": acc["matches"],
+        "opta_minutes": mins,
+        "opta_tackles_won_per_90": per90("won_tackle"),
+        "opta_tackle_success_pct": pct("won_tackle", "total_tackle"),
+        "opta_interceptions_per_90": per90("interception"),
+        "opta_recoveries_per_90": per90("ball_recovery"),
+        "opta_clearances_per_90": per90("total_clearance"),
+        "opta_blocks_per_90": per90("outfielder_block"),
+        "opta_dribbled_past_per_90": per90("challenge_lost"),
+        "opta_duel_win_pct": pct("duel_won", "duel_won", "duel_lost"),
+        "opta_aerial_win_pct": pct("aerial_won", "aerial_won", "aerial_lost"),
+        "opta_pass_accuracy": pct("accurate_pass", "total_pass"),
+        "opta_passes_per_90": per90("total_pass"),
+        "opta_final_third_passes_per_90": per90("successful_final_third_passes"),
+        "opta_long_ball_accuracy": pct("accurate_long_balls", "total_long_balls"),
+        "opta_cross_accuracy": pct("accurate_cross", "total_cross"),
+        "opta_progressive_carries_per_90": per90("progressive_carries"),
+        "opta_chances_created_per_90": per90("total_att_assist"),
+        "opta_big_chances_created": sums.get("big_chance_created", 0) if enough else None,
+        "opta_big_chances_missed": sums.get("big_chance_missed", 0) if enough else None,
+        "opta_dribble_success_pct": pct("won_contest", "total_contest"),
+        "opta_dribbles_per_90": per90("won_contest"),
+        "opta_box_touches_per_90": per90("touches_in_opp_box"),
+        "opta_touches_per_90": per90("touches"),
+        "opta_possession_lost_per_90": per90("poss_lost_all"),
+        "opta_errors": (sums.get("error_lead_to_shot", 0) + sums.get("error_lead_to_goal", 0)) if enough else None,
+        "opta_saves_in_box_per_90": per90("saved_ibox"),
+        "opta_big_chance_saves": sums.get("big_chance_saves", 0) if enough else None,
+        "opta_high_claims_per_90": per90("good_high_claim"),
+        "opta_sweeper_actions_per_90": per90("accurate_keeper_sweeper"),
+    }
 
 
 def _build_pl_compare_data() -> Dict[str, Any]:
@@ -225,8 +286,7 @@ def _build_pl_compare_data() -> Dict[str, Any]:
             o_score = m.get("opp_score")
             tid = m.get("team_id")
             tname = m.get("team_name")
-            score_obj = calculate_single_match_score(m, pos, bookings_map, int(pid))
-            rating = score_obj.get("overall") if score_obj else None
+            rating = log_match_rating(m, pos, bookings_map, int(pid))
 
             is_gk = str(pos).upper() in ("G", "GK", "GOALKEEPER")
             m_mid = m.get("match_id")
@@ -245,6 +305,8 @@ def _build_pl_compare_data() -> Dict[str, Any]:
                     b["clean_sheets"] += 1
                 if o_score is not None and mins > 0:
                     b["goals_conceded"] += int(float(o_score))
+                if m.get("opta"):
+                    _add_opta_log(b, m["opta"], mins)
                 if gk_row is not None:
                     sv = gk_row.get(f"{side_prefix}_saves")
                     if sv is not None:
@@ -287,7 +349,7 @@ def _build_pl_compare_data() -> Dict[str, Any]:
                 sh = player_shots.get((skey, pid_str))
                 b["shots"] = sh[0] if sh else 0
                 b["shots_on_target"] = sh[1] if sh else 0
-            p_avgs[skey] = _finalize_compare_bucket(b, _mv_for(p_name, skey))
+            p_avgs[skey] = {**_finalize_compare_bucket(b, _mv_for(p_name, skey)), **_opta_compare_metrics(b)}
         averages[pid_str] = p_avgs
 
         latest_team_id = buckets["all"]["teams"][-1] if buckets.get("all", {}).get("teams") else player.get("teamId")
@@ -442,12 +504,10 @@ def get_player_profile(player_id: str, season: Optional[str] = "all", competitio
     valid_ratings = []
     for m in logs:
         m_copy = dict(m)
-        m_score = calculate_single_match_score(m_copy, pos, bookings_map, player_id)
-        if m_score is not None and m_score.get("overall") is not None:
-            m_copy["rating"] = m_score["overall"]
-            valid_ratings.append(m_score["overall"])
-        else:
-            m_copy["rating"] = None
+        m_rating = log_match_rating(m_copy, pos, bookings_map, player_id)
+        m_copy["rating"] = m_rating
+        if m_rating is not None:
+            valid_ratings.append(m_rating)
         enriched_matches.append(m_copy)
 
     avg_rating = round(sum(valid_ratings) / len(valid_ratings), 1) if valid_ratings else None
