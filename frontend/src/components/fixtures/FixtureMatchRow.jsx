@@ -89,7 +89,7 @@ export default function FixtureMatchRow({
       )}
       </div>
 
-      <div className="flex items-center gap-2 shrink-0 justify-end sm:w-36">
+      <div className={`items-center gap-2 shrink-0 justify-end sm:flex sm:w-36 ${isPendingRefresh && onRefreshMatch ? 'flex' : 'hidden'}`}>
         {isPendingRefresh && onRefreshMatch && (
           <button
             type="button"
@@ -103,7 +103,7 @@ export default function FixtureMatchRow({
           </button>
         )}
         {tag && <span className="hidden truncate text-xs tabular-nums text-text-tertiary sm:block" title={tag}>{tag}</span>}
-        <ChevronRight className="w-4 h-4 text-text-tertiary" strokeWidth={1.5} aria-hidden="true" />
+        <ChevronRight className="hidden w-4 h-4 text-text-tertiary sm:block" strokeWidth={1.5} aria-hidden="true" />
       </div>
     </div>
   );

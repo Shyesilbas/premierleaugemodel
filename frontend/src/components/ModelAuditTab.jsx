@@ -400,7 +400,7 @@ export default function ModelAuditTab({ selectedSeason = '2026_27', onSelectMatc
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
               <Input
                 type="search"
                 value={teamQuery}
@@ -412,6 +412,7 @@ export default function ModelAuditTab({ selectedSeason = '2026_27', onSelectMatc
               />
               <SegmentedControl
                 ariaLabel="Sonuç filtresi"
+                className="max-w-full"
                 value={marketFilter}
                 onChange={setMarketFilter}
                 items={[

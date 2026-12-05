@@ -129,9 +129,9 @@ export default function TeamSquadSection({
                     {player.shirt != null && player.shirt !== '' ? player.shirt : '—'}
                   </td>
 
-                  <td className="py-2.5 px-3">
+                  <td className="w-full max-w-0 py-2.5 px-3 sm:w-auto sm:max-w-none">
                     <div className="flex items-center gap-2 sm:gap-3 sm:min-w-44">
-                      <PlayerAvatar player={player} size="sm" shape="circle" className="h-8 w-8 shrink-0" />
+                      <PlayerAvatar player={player} size="sm" shape="circle" className="hidden h-8 w-8 shrink-0 sm:flex" />
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                           {onSelectPlayer && player.id != null ? (

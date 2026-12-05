@@ -595,7 +595,7 @@ export default function PlayerCompareTab({
 
       {/* Category Filter + Controls + Lead Score Counter */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           <Tabs
             variant="segmented"
             items={categories}
@@ -609,11 +609,11 @@ export default function PlayerCompareTab({
 
         <div className="flex flex-wrap items-center gap-3">
           <div className="inline-flex shrink-0 items-center gap-2 text-sm tabular-nums" aria-label="Önde olunan metrik sayısı">
-            <span className="max-w-24 truncate font-medium text-text-secondary">{player1?.name}</span>
+            <span className="max-w-32 truncate font-medium text-text-secondary sm:max-w-24">{player1?.name}</span>
             <span className="text-base font-semibold text-text-primary">
               {leads1} - {leads2}
             </span>
-            <span className="max-w-24 truncate font-medium text-text-secondary">{player2?.name}</span>
+            <span className="max-w-32 truncate font-medium text-text-secondary sm:max-w-24">{player2?.name}</span>
           </div>
 
           <div className="w-32">

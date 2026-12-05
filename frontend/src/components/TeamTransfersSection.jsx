@@ -151,14 +151,14 @@ export default function TeamTransfersSection({ teamId, season = '2026_27', onSel
           />
 
           <div className="flex items-end gap-2">
-            <div className="flex flex-col gap-1">
+            <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-none">
               <label htmlFor="transfer-type" className="text-xs text-text-secondary">Transfer türü</label>
               <div className="relative">
                 <select
                   id="transfer-type"
                   value={typeFilter}
                   onChange={e => setTypeFilter(e.target.value)}
-                  className={`${FIELD_CLASS} appearance-none pl-3 pr-9 cursor-pointer`}
+                  className={`${FIELD_CLASS} w-full appearance-none pl-3 pr-9 cursor-pointer`}
                 >
                   {TRANSFER_TYPES.map(t => (
                     <option key={t.value} value={t.value}>{t.label}</option>
@@ -168,7 +168,7 @@ export default function TeamTransfersSection({ teamId, season = '2026_27', onSel
               </div>
             </div>
 
-            <div className="flex flex-col gap-1">
+            <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-none">
               <label htmlFor="transfer-search" className="text-xs text-text-secondary">Ara</label>
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-tertiary" strokeWidth={1.5} aria-hidden="true" />
@@ -178,7 +178,7 @@ export default function TeamTransfersSection({ teamId, season = '2026_27', onSel
                   placeholder="Oyuncu veya kulüp"
                   value={searchTerm}
                   onChange={e => setSearchTerm(e.target.value)}
-                  className={`${FIELD_CLASS} w-44 sm:w-56 pl-9 pr-3 placeholder:text-text-tertiary`}
+                  className={`${FIELD_CLASS} w-full sm:w-56 pl-9 pr-3 placeholder:text-text-tertiary`}
                 />
               </div>
             </div>
