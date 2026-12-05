@@ -14,42 +14,12 @@ function RedCardGlyph({ className = '' }) {
   return <span className={`inline-block h-3.5 w-2.5 shrink-0 rounded-sm bg-status-error ${className}`.trim()} aria-hidden="true" />;
 }
 
-const surname = (name) => {
-  const parts = String(name || '').trim().split(/\s+/);
-  return parts.length > 1 ? parts.slice(1).join(' ') : parts[0] || '';
-};
-
-/** Sent-off players under the team name ("[card] Barcola 60'"); a bare count when the timeline has no names. */
-function RedCardLine({ events, count, teamName, isAway }) {
-  if (!events.length && !count) return null;
-  if (!events.length) {
-    const label = `${teamName}: ${count} kırmızı kart`;
-    return (
-      <span className={`mt-1 flex items-center gap-0.5 ${isAway ? 'justify-end' : ''}`} role="img" aria-label={label} title={label}>
-        {Array.from({ length: Math.min(count, 3) }, (_, i) => <RedCardGlyph key={i} />)}
-      </span>
-    );
-  }
-  return (
-    <ul className={`mt-1 flex flex-wrap gap-x-3 gap-y-0.5 ${isAway ? 'justify-end' : ''}`} aria-label={`${teamName} kırmızı kartlar`}>
-      {events.map((event, index) => (
-        <li
-          key={`${event.player_id || index}-${event.minute}`}
-          className="flex items-center gap-1.5 text-sm text-text-secondary"
-          title={`${event.player_name || 'Bilinmeyen oyuncu'}: kırmızı kart, ${event.minute}`}
-        >
-          <RedCardGlyph />
-          <span className="truncate">{surname(event.player_name) || 'Bilinmeyen oyuncu'}</span>
-          <span className="tabular-nums text-text-tertiary">{event.minute}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** Goals counted for one team (scorer, assist, penalty or own goal by an opponent), in minute order. */
-function TeamEventList({ goals, align }) {
-  const items = goals.map((g) => ({ ...g, kind: 'goal' })).sort((a, b) => minuteValue(a.minute) - minuteValue(b.minute));
+/** One team's goals (scorer, assist, penalty or own goal by an opponent) and red cards, in minute order. */
+function TeamEventList({ goals, redCards, align }) {
+  const items = [
+    ...goals.map((g) => ({ ...g, kind: 'goal' })),
+    ...redCards.map((r) => ({ ...r, kind: 'red' })),
+  ].sort((a, b) => minuteValue(a.minute) - minuteValue(b.minute));
   if (!items.length) return <div />;
   const isAway = align === 'right';
   return (
@@ -62,10 +32,12 @@ function TeamEventList({ goals, align }) {
           <span className="w-9 shrink-0 font-medium tabular-nums text-text-tertiary">{item.minute}</span>
           <span className="min-w-0">
             <span className={`inline-flex items-center gap-1.5 ${isAway ? 'flex-row-reverse' : ''}`}>
+              {item.kind === 'red' && <RedCardGlyph className="self-center" />}
               <span className="font-medium text-text-primary">{item.player_name || 'Bilinmeyen oyuncu'}</span>
               {item.kind === 'goal' && item.is_penalty && <span className="text-text-tertiary">(P)</span>}
               {item.kind === 'goal' && item.is_own_goal && <span className="text-text-tertiary">(KK)</span>}
             </span>
+            {item.kind === 'red' && <span className="block text-text-tertiary">Kırmızı kart</span>}
             {item.kind === 'goal' && item.assist_name && !item.is_own_goal && (
               <span className="block text-text-tertiary">Asist: {item.assist_name}</span>
             )}
@@ -76,7 +48,7 @@ function TeamEventList({ goals, align }) {
   );
 }
 
-function TeamBlock({ team, teamId, manager, form, redCards, redCardEvents = [], side, onSelectTeam }) {
+function TeamBlock({ team, teamId, manager, form, side, onSelectTeam }) {
   const isAway = side === 'away';
   const canNavigate = Boolean(onSelectTeam && teamId != null);
 
@@ -126,7 +98,6 @@ function TeamBlock({ team, teamId, manager, form, redCards, redCardEvents = [], 
             </h2>
           )}
         </div>
-        <RedCardLine events={redCardEvents} count={redCards} teamName={team.name} isAway={isAway} />
         {manager && <p className="hidden truncate text-sm text-text-tertiary sm:block">{manager}</p>}
         {form.length > 0 && (
           <div className={`mt-1.5 flex items-center gap-2 ${isAway ? 'justify-end' : ''}`}>
@@ -142,13 +113,14 @@ function TeamBlock({ team, teamId, manager, form, redCards, redCardEvents = [], 
   );
 }
 
-export default function MatchScoreboard({ match, homeTeam, awayTeam, homeManager, awayManager, isCompleted, loading, meta, homeRedCards, awayRedCards, homeGoals, awayGoals, homeRedEvents = [], awayRedEvents = [], recentForm, onBack, backLabel = 'Fikstür', onRefresh, onSelectTeam }) {
+export default function MatchScoreboard({ match, homeTeam, awayTeam, homeManager, awayManager, isCompleted, loading, meta, homeGoals, awayGoals, homeRedEvents = [], awayRedEvents = [], recentForm, onBack, backLabel = 'Fikstür', onRefresh, onSelectTeam }) {
   const homeXg = match.home_xg ?? meta.home_xg;
   const awayXg = match.away_xg ?? meta.away_xg;
   const hasXg = homeXg != null || awayXg != null;
   const halfTime = meta.halfTimeScore;
   const hasHalfTime = isCompleted && halfTime?.homeScore != null && halfTime?.awayScore != null;
-  const hasEvents = isCompleted && homeGoals.length + awayGoals.length > 0;
+  const hasEvents = isCompleted
+    && homeGoals.length + awayGoals.length + homeRedEvents.length + awayRedEvents.length > 0;
   const kickoffRaw = match.kickoff_label || meta.kickoff_label || match.time_label || '';
   const kickoff = formatKickoffTurkey(kickoffRaw);
   const kickoffTime = kickoff.time;
@@ -202,8 +174,6 @@ export default function MatchScoreboard({ match, homeTeam, awayTeam, homeManager
             teamId={match?.home_id}
             manager={homeManager}
             form={recentForm[String(match?.home_id)] || []}
-            redCards={homeRedCards}
-            redCardEvents={homeRedEvents}
             side="home"
             onSelectTeam={onSelectTeam}
           />
@@ -238,8 +208,6 @@ export default function MatchScoreboard({ match, homeTeam, awayTeam, homeManager
             teamId={match?.away_id}
             manager={awayManager}
             form={recentForm[String(match?.away_id)] || []}
-            redCards={awayRedCards}
-            redCardEvents={awayRedEvents}
             side="away"
             onSelectTeam={onSelectTeam}
           />
@@ -247,8 +215,8 @@ export default function MatchScoreboard({ match, homeTeam, awayTeam, homeManager
 
         {hasEvents && (
           <div className="mt-4 grid grid-cols-2 gap-4 border-t border-border-light pt-3">
-            <TeamEventList goals={homeGoals} align="left" />
-            <TeamEventList goals={awayGoals} align="right" />
+            <TeamEventList goals={homeGoals} redCards={homeRedEvents} align="left" />
+            <TeamEventList goals={awayGoals} redCards={awayRedEvents} align="right" />
           </div>
         )}
       </div>
