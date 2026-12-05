@@ -32,9 +32,9 @@ export default function FixtureMatchRow({
         if (event.key === 'Enter' && event.target === event.currentTarget) onMatchClick(m);
       }}
       tabIndex={0}
-      className="px-3 py-2.5 sm:px-4 sm:py-3 hover:bg-background-tertiary transition-colors duration-150 ease-out cursor-pointer flex items-center gap-3 sm:gap-4 text-sm focus:outline-none focus-visible:bg-background-tertiary"
+      className="px-3 py-2.5 sm:px-4 sm:py-3 hover:bg-background-tertiary transition-colors duration-150 ease-out cursor-pointer flex flex-wrap items-center gap-x-3 gap-y-1 sm:flex-nowrap sm:gap-4 text-sm focus:outline-none focus-visible:bg-background-tertiary"
     >
-      <span className="w-14 shrink-0 truncate text-xs tabular-nums text-text-tertiary sm:w-20">
+      <span className="w-full shrink-0 truncate text-xs tabular-nums text-text-tertiary sm:w-20">
         {isCompleted ? 'Bitti' : (m.time_label || '')}
       </span>
 
