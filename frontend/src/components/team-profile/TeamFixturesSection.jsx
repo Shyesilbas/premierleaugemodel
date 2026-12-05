@@ -216,7 +216,70 @@ export default function TeamFixturesSection({
       ) : view === 'calendar' ? (
         <TeamFixturesCalendar entries={entries} onOpen={openMatch} />
       ) : (
-        <div className="overflow-x-auto bg-background-primary border border-border-light rounded shadow-sm">
+        <>
+        <div className="flex flex-col gap-4 sm:hidden">
+          {sections.map(section => (
+            <div key={section.competition?.abbr || 'all'} className="overflow-hidden rounded border border-border-light bg-background-primary shadow-sm">
+              {section.competition && (
+                <div className="flex items-center gap-2 border-b border-border-light bg-background-secondary px-3 py-1.5 text-xs font-semibold text-text-primary">
+                  <CompetitionBadge competition={section.competition} size="sm" />
+                  {section.competition.name} <span className="font-normal text-text-secondary tabular-nums">· {section.rows.length} maç</span>
+                </div>
+              )}
+              <ul className="divide-y divide-border-light">
+                {section.rows.map(entry => {
+                  const { homeTeam, awayTeam, isPlayed } = entry;
+                  const result = isPlayed ? RESULT_META[entry.result] || RESULT_META.L : null;
+                  return (
+                    <li key={entry.key}>
+                      <button
+                        type="button"
+                        onClick={() => openMatch(entry.modalMatchObj)}
+                        className="flex w-full cursor-pointer flex-col gap-1.5 px-3 py-2.5 text-left text-sm transition-colors duration-150 hover:bg-background-tertiary focus-visible:outline-none focus-visible:bg-background-tertiary"
+                      >
+                        <span className="flex items-center gap-2 text-xs text-text-tertiary tabular-nums">
+                          <span className="text-text-secondary">{entry.dateLabel}</span>
+                          {entry.time && <span>{entry.time}</span>}
+                          {hasSeveralCompetitions && (
+                            <span className="inline-flex min-w-0 items-center gap-1.5">
+                              <CompetitionBadge competition={entry.competition} />
+                              <span className="truncate">{entry.roundLabel}</span>
+                            </span>
+                          )}
+                          {result && (
+                            <span
+                              title={result.title}
+                              aria-label={result.title}
+                              className={`ml-auto inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-xs font-semibold ${result.className}`}
+                            >
+                              {result.label}
+                            </span>
+                          )}
+                        </span>
+                        <span className="grid grid-cols-versus items-center gap-2">
+                          <span className="flex min-w-0 items-center justify-end gap-2 text-right">
+                            <span className={`truncate ${homeTeam.id === selectedTeamId ? 'font-semibold text-text-primary' : 'text-text-secondary'}`}>{homeTeam.short || homeTeam.name}</span>
+                            <RedCards count={isPlayed ? redCardsForSide(entry, 'home', homeTeam) : 0} />
+                            <img src={homeTeam.badge} alt="" className="h-5 w-5 shrink-0 object-contain" onError={handleTeamBadgeError} />
+                          </span>
+                          <span className={`min-w-12 text-center tabular-nums ${isPlayed ? 'font-semibold text-text-primary' : 'text-text-tertiary'}`}>
+                            {isPlayed ? `${entry.homeScore} - ${entry.awayScore}` : 'vs'}
+                          </span>
+                          <span className="flex min-w-0 items-center gap-2">
+                            <img src={awayTeam.badge} alt="" className="h-5 w-5 shrink-0 object-contain" onError={handleTeamBadgeError} />
+                            <span className={`truncate ${awayTeam.id === selectedTeamId ? 'font-semibold text-text-primary' : 'text-text-secondary'}`}>{awayTeam.short || awayTeam.name}</span>
+                            <RedCards count={isPlayed ? redCardsForSide(entry, 'away', awayTeam) : 0} />
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </div>
+        <div className="hidden overflow-x-auto bg-background-primary border border-border-light rounded shadow-sm sm:block">
           <table className="w-full text-left text-sm border-collapse">
             <thead>
               <tr className="bg-background-secondary border-b border-border-light text-text-secondary">
@@ -320,6 +383,7 @@ export default function TeamFixturesSection({
             ))}
           </table>
         </div>
+        </>
       )}
 
     </section>

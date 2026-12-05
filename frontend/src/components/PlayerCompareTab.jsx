@@ -189,7 +189,7 @@ function PlayerCompareCard({
 
   return (
     <Card ref={wrapRef} padding="sm" className="relative">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-3">
           {player ? (
             <PlayerAvatar player={player} size="md" shape="circle" className="h-11 w-11 shrink-0" />
@@ -223,7 +223,7 @@ function PlayerCompareCard({
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center justify-end gap-1.5">
           {player && onOpenProfile && (
             <button
               type="button"

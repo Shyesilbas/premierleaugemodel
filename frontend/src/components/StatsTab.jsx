@@ -42,11 +42,11 @@ function SelectControl({ id, ariaLabel, value, onChange, children }) {
 function StatsSkeleton() {
   return (
     <div className="flex flex-col gap-6" aria-busy="true" aria-label="Yükleniyor">
-      <div className="grid gap-4 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
         <Skeleton className="h-80 w-full lg:col-span-2" />
         <Skeleton className="h-80 w-full lg:col-span-3" />
       </div>
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {Array.from({ length: 4 }).map((_, i) => (
           <Skeleton key={i} className="h-56 w-full" />
         ))}
@@ -56,7 +56,7 @@ function StatsSkeleton() {
 }
 
 function Grid({ children }) {
-  return <div className="grid items-start gap-4 md:grid-cols-2">{children}</div>;
+  return <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">{children}</div>;
 }
 
 function Movers({ movers, onSelectTeam }) {
@@ -68,7 +68,7 @@ function Movers({ movers, onSelectTeam }) {
     return <p className="px-4 py-8 text-center text-sm text-text-secondary">Karşılaştırma için yeterli hafta yok.</p>;
   }
   return (
-    <div className="grid divide-border-light sm:grid-cols-2 sm:divide-x">
+    <div className="grid grid-cols-1 divide-border-light sm:grid-cols-2 sm:divide-x">
       {lists.map(({ title, rows, tone, sign }) => (
         <div key={title} className="flex flex-col gap-2 p-4">
           <span className="text-xs text-text-secondary">{title}</span>
@@ -150,7 +150,7 @@ export function StatsContent({ data, selectedSeason, pending, controls, openMatc
       >
         {section === 'overview' && (
           <>
-            <div className="grid items-start gap-4 lg:grid-cols-5">
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-5">
               <StatsCard title={`${noun} öne çıkanları`} meta={`${scopeLabel} · ${data.matches_in_scope} maç`} className="lg:col-span-2">
                 {data.highlights.length === 0 ? (
                   <p className="px-4 py-8 text-center text-sm text-text-secondary">Öne çıkan bir olay yok.</p>

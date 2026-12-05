@@ -541,7 +541,7 @@ export default function FixturesTab({ selectedSeason, setSelectedSeason, onSelec
     setSyncMatches([]);
   };
   const weekSelect = (
-    <div className="flex items-center gap-0.5">
+    <div className="flex w-full items-center gap-0.5 sm:w-auto">
       <Button
         variant="ghost"
         size="sm"
@@ -554,7 +554,7 @@ export default function FixturesTab({ selectedSeason, setSelectedSeason, onSelec
         value={selectedGameweek}
         onChange={(event) => setSelectedGameweek(event.target.value)}
         aria-label="Hafta seç"
-        containerClassName="w-40"
+        containerClassName="min-w-0 flex-1 sm:w-40 sm:flex-none"
       >
         <option value="all">Tüm haftalar</option>
         {weekOptions.map(week => (
@@ -733,7 +733,7 @@ export default function FixturesTab({ selectedSeason, setSelectedSeason, onSelec
               />
             )}
 
-            <div className="ml-auto flex flex-wrap items-center gap-2">
+            <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
               {favTeams.length > 0 && (
                 <button
                   type="button"
@@ -755,7 +755,7 @@ export default function FixturesTab({ selectedSeason, setSelectedSeason, onSelec
                   aria-label="Maç durumu filtresi"
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
-                  containerClassName="w-36"
+                  containerClassName="min-w-0 flex-1 sm:w-36 sm:flex-none"
                   options={[
                     { value: 'all', label: 'Tüm maçlar' },
                     { value: 'upcoming', label: 'Oynanmamış' },
@@ -769,7 +769,7 @@ export default function FixturesTab({ selectedSeason, setSelectedSeason, onSelec
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Takım veya stadyum ara"
                 aria-label="Takım veya stadyum ara"
-                containerClassName="w-full sm:w-52"
+                containerClassName="order-last w-full sm:order-none sm:w-52"
                 leftIcon={<Search size={14} strokeWidth={1.5} aria-hidden="true" />}
               />
               <SegmentedControl

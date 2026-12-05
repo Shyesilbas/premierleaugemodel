@@ -17,7 +17,7 @@ export default function KpiCard({ label, value, meta, icon: Icon, tone = 'defaul
         {value}
         {Icon && <Icon className="h-4 w-4 shrink-0 self-center text-text-tertiary" strokeWidth={1.5} aria-hidden="true" />}
       </span>
-      {meta != null && meta !== '' && <span className="truncate text-xs tabular-nums text-text-tertiary">{meta}</span>}
+      {meta != null && meta !== '' && <span className="text-xs tabular-nums text-text-tertiary sm:truncate">{meta}</span>}
     </Card>
   );
 }

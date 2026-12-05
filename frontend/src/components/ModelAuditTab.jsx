@@ -300,7 +300,7 @@ export default function ModelAuditTab({ selectedSeason = '2026_27', onSelectMatc
             >
               {fmt(overall.hit_rate_1x2_pct, '%')}
             </span>
-            <span className="mt-0.5 block truncate text-xs tabular-nums text-text-tertiary">
+            <span className="mt-0.5 block text-xs tabular-nums text-text-tertiary sm:truncate">
               {overall.hits_1x2 ?? 0} / {overall.total_audited_matches ?? 0} doğru · 2.5 üst %{overall.hit_rate_over_25_pct ?? '-'}
             </span>
           </div>
@@ -321,7 +321,7 @@ export default function ModelAuditTab({ selectedSeason = '2026_27', onSelectMatc
             >
               {homeDiffPp != null ? `${homeDiffPp > 0 ? '+' : ''}${homeDiffPp} yp` : '-'}
             </span>
-            <span className="mt-0.5 block truncate text-xs tabular-nums text-text-tertiary">
+            <span className="mt-0.5 block text-xs tabular-nums text-text-tertiary sm:truncate">
               Ev tabanı %{overall.home_baseline_accuracy ?? '-'} · net favori %{overall.high_confidence_hit_rate ?? '-'}
             </span>
           </div>
@@ -331,7 +331,7 @@ export default function ModelAuditTab({ selectedSeason = '2026_27', onSelectMatc
             <span className="mt-1 block text-xl font-semibold tabular-nums text-text-primary">
               {overall.total_audited_matches ?? 0}
             </span>
-            <span className="mt-0.5 block truncate text-xs tabular-nums text-text-tertiary">
+            <span className="mt-0.5 block text-xs tabular-nums text-text-tertiary sm:truncate">
               {overall.prospective_matches_count ?? 0} canlı · {overall.in_sample_backfill_matches_count ?? 0} geriye dönük · {overall.upcoming_predicted_matches ?? 0} bekleyen
             </span>
           </div>
@@ -341,7 +341,7 @@ export default function ModelAuditTab({ selectedSeason = '2026_27', onSelectMatc
             <span className="mt-1 block text-xl font-semibold tabular-nums text-text-primary">
               {overall.brier != null ? Number(overall.brier).toFixed(3) : '-'}
             </span>
-            <span className="mt-0.5 block truncate text-xs tabular-nums text-text-tertiary">
+            <span className="mt-0.5 block text-xs tabular-nums text-text-tertiary sm:truncate">
               Log loss {overall.log_loss != null ? Number(overall.log_loss).toFixed(3) : '-'} · RPS {overall.rps ?? '-'}
             </span>
           </div>

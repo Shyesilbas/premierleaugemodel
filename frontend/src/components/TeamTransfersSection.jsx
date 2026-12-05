@@ -188,7 +188,43 @@ export default function TeamTransfersSection({ teamId, season = '2026_27', onSel
         {filteredTransfers.length === 0 ? (
           <EmptyState icon={ArrowLeftRight} title="Transfer kaydı yok" description="Seçilen filtrelere uygun transfer kaydı yok." />
         ) : (
-          <div className="overflow-x-auto bg-background-primary border border-border-light rounded shadow-sm">
+          <>
+          <ul className="divide-y divide-border-light overflow-hidden rounded border border-border-light bg-background-primary shadow-sm sm:hidden">
+            {filteredTransfers.map((item, idx) => {
+              const isArrival = item.direction === 'in';
+              return (
+                <li key={item.id || idx} className="flex flex-col gap-1.5 px-3 py-3 text-sm">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => onSelectPlayer?.({ id: item.player_id, tm_id: item.player_id, name: item.player_name })}
+                        title={`${item.player_name} piyasa değeri geçmişi`}
+                        className="block max-w-full truncate text-left font-medium text-text-primary hover:underline cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus rounded-sm"
+                      >
+                        {item.player_name}
+                      </button>
+                      <span className="block text-xs text-text-tertiary tabular-nums">
+                        {item.age ? `${item.age} yaş · ` : ''}{item.date_formatted} · {item.season}
+                      </span>
+                    </div>
+                    <span className="shrink-0 text-right font-medium text-text-primary tabular-nums">{item.fee_formatted}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <StatusDot tone={isArrival ? 'success' : 'muted'} />
+                    <span className={isArrival ? 'text-status-success-text font-medium' : 'text-text-secondary'}>{isArrival ? 'Gelen' : 'Giden'}</span>
+                    <span className="text-text-muted">·</span>
+                    <span className="truncate font-medium text-text-primary">{item.counterpart_club_name}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 text-xs text-text-tertiary">
+                    <span className="truncate">{item.transfer_type}</span>
+                    {item.market_value_formatted && <span className="shrink-0 tabular-nums">Değer {item.market_value_formatted}</span>}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="hidden overflow-x-auto bg-background-primary border border-border-light rounded shadow-sm sm:block">
             <table className="w-full text-left text-sm border-collapse">
               <thead>
                 <tr className="bg-background-secondary border-b border-border-light text-text-secondary">
@@ -254,6 +290,7 @@ export default function TeamTransfersSection({ teamId, season = '2026_27', onSel
               </tbody>
             </table>
           </div>
+          </>
         )}
 
         <p className="text-xs text-text-secondary tabular-nums">

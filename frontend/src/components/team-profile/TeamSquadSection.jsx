@@ -8,13 +8,13 @@ import { SegmentedControl } from '../common/Tabs';
 import { SQUAD_POSITION_TABS, getPositionLabel } from './teamProfileUtils';
 
 const COLUMNS = [
-  { field: 'shirt', label: 'No', align: 'left', title: 'Forma numarasına göre sırala', width: 'w-12' },
+  { field: 'shirt', label: 'No', align: 'left', title: 'Forma numarasına göre sırala', width: 'w-10 sm:w-12' },
   { field: 'name', label: 'Oyuncu', align: 'left', title: 'İsme göre sırala', width: '' },
   { field: 'market_value_eur', label: 'Değer', align: 'right', title: 'Piyasa değerine göre sırala', hideOnMobile: true, width: 'w-24' },
-  { field: 'appearances', label: 'Maç', align: 'right', title: 'Oynadığı maç sayısına göre sırala', width: 'w-16' },
-  { field: 'starts', label: 'İlk 11', align: 'right', title: 'İlk 11 başlama sayısına göre sırala', hideOnMobile: true, width: 'w-16' },
-  { field: 'goals', label: 'Gol', align: 'right', title: 'Gol sayısına göre sırala', width: 'w-16' },
-  { field: 'assists', label: 'Asist', align: 'right', title: 'Asist sayısına göre sırala', width: 'w-16' },
+  { field: 'appearances', label: 'Maç', align: 'right', title: 'Oynadığı maç sayısına göre sırala', width: 'w-12 sm:w-16' },
+  { field: 'starts', label: 'İlk 11', align: 'right', title: 'İlk 11 başlama sayısına göre sırala', hideOnMobile: true, width: 'w-12 sm:w-16' },
+  { field: 'goals', label: 'Gol', align: 'right', title: 'Gol sayısına göre sırala', width: 'w-12 sm:w-16' },
+  { field: 'assists', label: 'Asist', align: 'right', title: 'Asist sayısına göre sırala', width: 'w-12 sm:w-16' },
   { field: 'yellow_cards', label: 'Sarı', align: 'right', title: 'Sarı karta göre sırala', hideOnMobile: true, width: 'w-14' },
   { field: 'red_cards', label: 'Kırm.', align: 'right', title: 'Kırmızı karta göre sırala', hideOnMobile: true, width: 'w-14' },
 ];
@@ -125,12 +125,12 @@ export default function TeamSquadSection({
             <tbody className="divide-y divide-border-light">
               {visibleSquad.map((player) => (
                 <tr key={player.id} className="transition-colors duration-150 ease-out hover:bg-background-tertiary">
-                  <td className="py-2.5 px-3 whitespace-nowrap text-xs font-medium text-text-tertiary tabular-nums">
+                  <td className="py-2.5 px-2 sm:px-3 whitespace-nowrap text-xs font-medium text-text-tertiary tabular-nums">
                     {player.shirt != null && player.shirt !== '' ? player.shirt : '—'}
                   </td>
 
                   <td className="py-2.5 px-3">
-                    <div className="flex items-center gap-3 min-w-44">
+                    <div className="flex items-center gap-2 sm:gap-3 sm:min-w-44">
                       <PlayerAvatar player={player} size="sm" shape="circle" className="h-8 w-8 shrink-0" />
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
