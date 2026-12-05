@@ -39,7 +39,8 @@ def extract_frontend_routes() -> list[str]:
                     continue
                 for m1, m2 in FRONTEND_CALL_RE.findall(raw_line):
                     raw = m1 or m2
-                    if raw.endswith("/*") or raw == "/api/":
+                    # A string ending in "/" is a path prefix (``startsWith('/api/admin/')``), not a call.
+                    if raw.endswith("/*") or raw.endswith("/"):
                         continue
                     norm = re.sub(r"\$\{[^}]*(?:query|param)[^}]*\}$", "", raw, flags=re.IGNORECASE)
                     norm = re.sub(r"\$\{[^}]+\}", "{param}", norm).rstrip("/")

@@ -192,6 +192,8 @@ def test_stats_route_disk_cache_persists_across_restart_and_invalidates_on_chang
     cache_file = tmp_path / ".league_stats_cache.json"
 
     monkeypatch.setattr(stats_route, "STATS_CACHE_PATH", cache_file)
+    # SEASONS comes from the fixture files on disk, which a clean clone (CI) does not have.
+    monkeypatch.setattr(stats_route, "SEASONS", ["2026_27"])
     monkeypatch.setattr(stats_route, "_source_files", lambda: (src_file,))
     monkeypatch.setattr(stats_route, "_player_logs", lambda: LOGS)
     monkeypatch.setattr(stats_route, "get_match_bookings_map", lambda: {})
