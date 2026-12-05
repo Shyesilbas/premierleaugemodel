@@ -217,6 +217,8 @@ jobs:
             data/competitions/premier_league/processed/manager_changes.json
           mkdir -p site
           tar -xzf "$RUNNER_TEMP/demo/static-api.tar.gz" -C site
+          # Drop macOS AppleDouble files (._*) that a tar made on a Mac carried into the export.
+          find site -name '._*' -type f -delete
 
       - name: Sync current-season PL, UCL, and UEL data
         id: sync

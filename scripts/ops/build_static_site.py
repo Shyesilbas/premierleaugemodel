@@ -13,7 +13,13 @@ player profiles for the Premier League only.
 
 Incremental mode (``--keep-existing``, used by .github/workflows/pages.yml): the output directory
 already holds the previous export. Only the ``--season`` seasons are exported again, and the details
-and predictions of finished matches already written are kept.
+and predictions of finished matches already written are kept. Files that only change when a match
+finishes are refreshed per competition only when its inputs changed (``competition_signature``:
+fixtures, results, referee appointments, production models) or the last refresh is older than
+``REFRESH_HOURS``; ``api/_export_state.json`` records both. Otherwise team, referee and player files
+are kept, and of the unplayed matches only those kicking off within ``NEAR_KICKOFF_DAYS`` (lineups,
+referee) are written again. Premier League player profiles (about 6,000 files) are refreshed the same
+way, only for players with a current-season match; closed-season profiles are written once.
 
 Usage:
     PYTHONPATH=. python3 scripts/ops/build_static_site.py --out site                                # full export
@@ -27,6 +33,7 @@ import logging
 import re
 import sys
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit
 
@@ -39,6 +46,13 @@ _UNSAFE_PATH = re.compile(r"[^A-Za-z0-9._/-]")
 _DROPPED_PARAMS = {"force_recalc"}
 DEFAULT_COMPETITION = "premier_league"
 VENUES = ("all", "home", "away")
+REFRESH_HOURS = 24
+NEAR_KICKOFF_DAYS = 7
+_TZ_OFFSETS = {"GMT": 0, "UTC": 0, "BST": 1, "CET": 1, "CEST": 2}
+PLAYER_INPUTS = (
+    "data/competitions/premier_league/processed/players_registry.json",
+    "data/competitions/premier_league/processed/player_match_logs.json",
+)
 
 
 def static_file(url: str) -> str:
@@ -81,6 +95,15 @@ class Exporter:
         self.missing: list[str] = []
         self.seen: set[str] = set()
         self.finished_manifest = out / "api" / "_finished_matches.json"
+        self.state_file = out / "api" / "_export_state.json"
+        self.prev_state: dict[str, dict] = {}
+        self.new_state: dict[str, dict] = {}
+        if keep_existing and self.state_file.exists():
+            try:
+                raw_state = json.loads(self.state_file.read_text(encoding="utf-8"))
+                self.prev_state = raw_state if isinstance(raw_state, dict) else {}
+            except (OSError, ValueError):
+                self.prev_state = {}
         self.prev_finished: set[int] = set()
         self.exported_finished: set[int] = set()
         if keep_existing and self.finished_manifest.exists():
@@ -98,6 +121,27 @@ class Exporter:
             json.dumps(sorted(self.exported_finished), separators=(",", ":")),
             encoding="utf-8",
         )
+
+    def needs_refresh(self, key: str, signature: str) -> bool:
+        """True unless the previous export was built from the same inputs less than ``REFRESH_HOURS`` ago."""
+        prev = self.prev_state.get(key)
+        refresh = True
+        if self.keep_existing and isinstance(prev, dict) and prev.get("signature") == signature:
+            try:
+                exported_at = datetime.strptime(prev["exported_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+                refresh = datetime.now(timezone.utc) - exported_at >= timedelta(hours=REFRESH_HOURS)
+            except (KeyError, TypeError, ValueError):
+                refresh = True
+        if refresh:
+            self.new_state[key] = {
+                "signature": signature,
+                "exported_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            }
+        return refresh
+
+    def save_state(self) -> None:
+        self.state_file.parent.mkdir(parents=True, exist_ok=True)
+        self.state_file.write_text(json.dumps({**self.prev_state, **self.new_state}, sort_keys=True), encoding="utf-8")
 
     def get(self, url: str, optional: bool = False, once: bool = False):
         """Fetch ``url`` in-process and write it; ``once`` keeps a file the previous export already holds."""
@@ -151,8 +195,56 @@ def _matches(grouped) -> list[dict]:
     return found
 
 
+def kickoff_utc(match: dict) -> datetime | None:
+    """Kickoff from ``kickoff_millis`` or a label like ``Sat 5 Dec 2026, 12:30 GMT``; None when unknown."""
+    millis = match.get("kickoff_millis")
+    if millis:
+        return datetime.fromtimestamp(float(millis) / 1000.0, tz=timezone.utc)
+    label = str(match.get("kickoff_label") or "").strip()
+    parts = label.rsplit(" ", 1)
+    offset = _TZ_OFFSETS.get(parts[-1], None) if len(parts) == 2 else None
+    for text, fmt in ((parts[0] if offset is not None else label, "%a %d %b %Y, %H:%M"),
+                      (str(match.get("day_label") or ""), "%a %d %b %Y")):
+        try:
+            return datetime.strptime(text, fmt).replace(tzinfo=timezone.utc) - timedelta(hours=offset or 0)
+        except ValueError:
+            continue
+    return None
+
+
+def competition_signature(competition: str, season: str) -> str:
+    """What the per-entity files of one competition season read: fixtures, results, referees, kickoffs, models."""
+    import hashlib
+
+    from src.competitions.registry import get_competition
+    from src.db.database import get_db
+
+    comp_id = get_competition(competition).id
+    conn = get_db()
+    try:
+        rows = conn.execute(
+            "SELECT match_id, home_score IS NOT NULL AND away_score IS NOT NULL, referee_name, kickoff_label "
+            "FROM matches WHERE competition_id = ? AND season = ? ORDER BY match_id",
+            (comp_id, season),
+        ).fetchall()
+    finally:
+        conn.close()
+    finished = sum(1 for row in rows if row[1])
+    digest = hashlib.sha256(repr([tuple(row) for row in rows]).encode("utf-8"))
+    models = ROOT / "models" / "production" / competition
+    if models.is_dir():
+        for path in sorted(models.rglob("*")):
+            if path.is_file():
+                digest.update(path.name.encode("utf-8"))
+                digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return f"{len(rows)}|{finished}|{digest.hexdigest()[:16]}"
+
+
 def export_season(ex: Exporter, competition: str, season: str, current: str, entity: bool) -> None:
     comp = _comp(competition)
+    refresh = not entity or ex.needs_refresh(f"season:{competition}:{season}", competition_signature(competition, season))
+    near_cutoff = datetime.now(timezone.utc) + timedelta(days=NEAR_KICKOFF_DAYS)
+    kept_upcoming = 0
     teams = (ex.get("/api/teams?" + _q(season=season, **comp)) or {}).get("teams", [])
     ex.get("/api/standings?" + _q(season=season, **comp))
     ex.get("/api/fixtures/pending?" + _q(season=season, **comp))
@@ -171,16 +263,22 @@ def export_season(ex: Exporter, competition: str, season: str, current: str, ent
     if not entity:
         return
 
+    # Team and referee files only change when a match finishes (or a squad/staff update, caught by REFRESH_HOURS).
+    keep = not refresh
     for team in teams:
         tid = team["id"]
-        ex.get("/api/teams/staff?" + _q(season=season, team_id=tid, **comp), optional=True)
+        ex.get("/api/teams/staff?" + _q(season=season, team_id=tid, **comp), optional=True, once=keep)
         for team_season in (season, "all"):
-            ex.get("/api/teams/profile?" + _q(team_id=tid, season=team_season, **comp), optional=True)
-        ex.get("/api/teams/scenarios?" + _q(team_id=tid, season=season), optional=True)
-        ex.get("/api/teams/attacking-leaders?" + _q(team_id=tid, season=season), optional=True)
-        ex.get(f"/api/teams/{tid}/transfers?" + _q(season=season), optional=True)
+            ex.get("/api/teams/profile?" + _q(team_id=tid, season=team_season, **comp), optional=True, once=keep)
+        ex.get("/api/teams/scenarios?" + _q(team_id=tid, season=season), optional=True, once=keep)
+        ex.get("/api/teams/attacking-leaders?" + _q(team_id=tid, season=season), optional=True, once=keep)
+        ex.get(f"/api/teams/{tid}/transfers?" + _q(season=season), optional=True, once=keep)
         for venue in VENUES:
-            ex.get("/api/teams/tactics?" + _q(team_id=tid, season=season, venue=None if venue == "all" else venue), optional=True)
+            ex.get(
+                "/api/teams/tactics?" + _q(team_id=tid, season=season, venue=None if venue == "all" else venue),
+                optional=True,
+                once=keep,
+            )
     for match in _matches(grouped):
         mid = match.get("match_id")
         if mid is None:
@@ -190,32 +288,85 @@ def export_season(ex: Exporter, competition: str, season: str, current: str, ent
         # Only skip when the match was already exported in a finished state; newly finished matches
         # must overwrite their earlier pre-match details/form/prediction snapshots.
         already_finished = finished and mid_int in ex.prev_finished
-        ex.get(f"/api/match/{mid}/details", optional=True, once=already_finished)
-        ex.get(f"/api/match/{mid}/recent-form", optional=True, once=already_finished)
+        # An unplayed match far from kickoff only changes when a match finishes (form, Elo) or the fixtures
+        # change; near kickoff its lineups and referee arrive, so those are always written again.
+        kickoff = kickoff_utc(match)
+        far_upcoming = not finished and keep and kickoff is not None and kickoff > near_cutoff
+        once = already_finished or far_upcoming
+        kept_upcoming += far_upcoming
+        ex.get(f"/api/match/{mid}/details", optional=True, once=once)
+        ex.get(f"/api/match/{mid}/recent-form", optional=True, once=once)
         if match.get("home_id") is not None and match.get("away_id") is not None:
             ex.get("/api/predict?" + _q(
                 home_id=match["home_id"], away_id=match["away_id"], match_id=mid,
                 season=None if season == current else season,
                 **comp,
-            ), optional=True, once=already_finished)
+            ), optional=True, once=once)
         if finished:
             ex.exported_finished.add(mid_int)
     for referee in (referees or {}).get("referees", []):
         name = referee.get("referee_name")
         if name:
-            ex.get(f"/api/referees/{quote(name, safe='')}?" + _q(season=season, **comp), optional=True)
+            ex.get(f"/api/referees/{quote(name, safe='')}?" + _q(season=season, **comp), optional=True, once=keep)
+    print(
+        f"  {competition} {season}: {'inputs changed, full refresh' if refresh else 'inputs unchanged'}"
+        f"{'' if refresh else f', kept {kept_upcoming} unplayed matches beyond {NEAR_KICKOFF_DAYS} days'}",
+        flush=True,
+    )
 
 
-def export_players(ex: Exporter, competition: str, seasons: list[str]) -> None:
+def player_inputs_signature() -> str:
+    """Finished PL matches plus the size of the player registry and match logs: what player profiles read."""
+    from src.db.database import get_db
+
+    conn = get_db()
+    try:
+        finished = conn.execute(
+            "SELECT COUNT(*), MAX(match_date) FROM matches "
+            "WHERE competition_id = 39 AND home_score IS NOT NULL AND away_score IS NOT NULL"
+        ).fetchone()
+    finally:
+        conn.close()
+    sizes = [(ROOT / rel).stat().st_size if (ROOT / rel).exists() else 0 for rel in PLAYER_INPUTS]
+    return f"{finished[0]}|{finished[1]}|{sizes}"
+
+
+def current_season_player_ids(current: str) -> set[str]:
+    """Players with at least one match log in ``current``: the only profiles that can still change."""
+    from src.api import state
+
+    state.get_player_match_logs(0)
+    logs = state._player_logs_dict or {}
+    return {str(pid) for pid, rows in logs.items() if any(row.get("season") == current for row in rows or [])}
+
+
+def export_players(ex: Exporter, competition: str, seasons: list[str], current: str) -> None:
+    """Player profiles; in incremental mode only current-season players are written again, and only when inputs changed."""
     comp = _comp(competition)
+    signature = player_inputs_signature()
+    refresh = ex.needs_refresh(f"players:{competition}", signature)
+    active = current_season_player_ids(current)
     compare = ex.get("/api/players/compare-data?" + _q(**comp), optional=True) or {}
-    for player in compare.get("profiles", []):
+    profiles = compare.get("profiles", [])
+    print(
+        f"  player profiles: {len(profiles)} players, {len(active)} played in {current}; "
+        f"{'refreshing those' if refresh else 'inputs unchanged, keeping existing files'}",
+        flush=True,
+    )
+    for player in profiles:
         pid = player.get("id")
         if pid is None:
             continue
+        # Players without a current-season match are fixed: written once, never again.
+        once = not (refresh and str(pid) in active)
         for season in seasons + ["all"]:
-            ex.get("/api/players/profile?" + _q(player_id=pid, season=season, **comp), optional=True)
-        ex.get(f"/api/players/{pid}/market-value-history?" + _q(name=player.get("name")), optional=True)
+            # Closed seasons never change either.
+            ex.get(
+                "/api/players/profile?" + _q(player_id=pid, season=season, **comp),
+                optional=True,
+                once=once or season not in (current, "all"),
+            )
+        ex.get(f"/api/players/{pid}/market-value-history?" + _q(name=player.get("name")), optional=True, once=once)
 
 
 def main() -> int:
@@ -248,9 +399,11 @@ def main() -> int:
             export_season(ex, competition, season, DEFAULT_SEASON, entity=season in newest)
             print(f"  {competition} {season}: {ex.written} files so far ({time.time() - started:.0f}s)", flush=True)
         if competition == DEFAULT_COMPETITION:
-            export_players(ex, competition, [s for s in newest if not args.season or s in args.season])
+            export_players(ex, competition, [s for s in newest if not args.season or s in args.season], DEFAULT_SEASON)
+            print(f"  {competition} players: {ex.written} files so far ({time.time() - started:.0f}s)", flush=True)
 
     ex.save_finished_manifest()
+    ex.save_state()
     print(f"Static export: {ex.written} files written, {ex.kept} kept, {ex.bytes / 1e6:.1f} MB in {time.time() - started:.0f}s; {len(ex.missing)} URLs without data")
     for line in ex.missing[:30]:
         print("  without data:", line)

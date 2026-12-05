@@ -6,6 +6,8 @@
 # Usage: scripts/ops/publish_pages_data.sh [--full]
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+# macOS tar otherwise adds an AppleDouble ._* file next to every entry.
+export COPYFILE_DISABLE=1
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
