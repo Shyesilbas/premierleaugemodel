@@ -60,6 +60,12 @@ export default function TeamManagerPerformanceModal({
             </div>
             <Skeleton className="h-56 w-full" />
           </div>
+        ) : managerPerformance?.error ? (
+          <EmptyState
+            icon={Activity}
+            title="Veri alınamadı"
+            description="Teknik direktör performansı yüklenemedi. API sunucusunun güncel kodla çalıştığını kontrol edip tekrar deneyin."
+          />
         ) : !managerPerformance?.total?.matches ? (
           <EmptyState
             icon={Activity}

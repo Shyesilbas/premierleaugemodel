@@ -334,7 +334,7 @@ export default function TeamProfilesTab({ selectedSeason, setSelectedSeason, onS
     getManagerPerformance(selectedTeamId, selectedManagerName, { signal: controller.signal })
       .then(data => setManagerPerfResult({ key: managerPerfKey, data }))
       .catch(err => {
-        if (err.name !== 'AbortError') setManagerPerfResult({ key: managerPerfKey, data: null });
+        if (err.name !== 'AbortError') setManagerPerfResult({ key: managerPerfKey, data: { error: err.message || true } });
       });
     return () => controller.abort();
   }, [selectedManager, selectedTeamId, selectedManagerName, managerPerfKey]);

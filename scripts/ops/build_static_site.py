@@ -51,7 +51,7 @@ VENUES = ("all", "home", "away")
 REFRESH_HOURS = 24
 # Bump to run the closed-season backfill again; it only fills files that are still missing.
 # In incremental mode each closed season is backfilled once and then recorded in the export state.
-BACKFILL_VERSION = 2  # v2: head-to-head files and fixture lists with per-team red cards
+BACKFILL_VERSION = 3  # v2: head-to-head files and fixture lists with per-team red cards; v3: manager modal files
 # Bump when the match detail payload or the match rating formula changes: every finished match of the
 # exported seasons is written again once (v2: assists, penalty goals, key passes, Opta player stats; v3: own goals credited to the right side; v4: gameweek in the metadata).
 MATCH_PAGE_VERSION = 4
@@ -257,7 +257,7 @@ def export_season(ex: Exporter, competition: str, season: str, current: str, ent
     ex.get("/api/standings?" + _q(season=season, **comp))
     ex.get("/api/fixtures/pending?" + _q(season=season, **comp))
     ex.get("/api/fixtures/bracket?" + _q(season=season, **comp), optional=True)
-    ex.get("/api/teams/staff?" + _q(season=season, **comp))
+    staff = ex.get("/api/teams/staff?" + _q(season=season, **comp)) or {}
     ex.get("/api/teams/manager-changes?" + _q(season=season), optional=True)
     ex.get("/api/model-audit?" + _q(season=season, **comp))
     grouped = ex.get("/api/fixtures/grouped?" + _q(season=season, **comp))
@@ -287,6 +287,8 @@ def export_season(ex: Exporter, competition: str, season: str, current: str, ent
                 optional=True,
                 once=keep,
             )
+    if competition == DEFAULT_COMPETITION:  # manager records cover league matches only
+        export_manager_performance(ex, staff, once=keep)
     for match in _matches(grouped):
         mid = match.get("match_id")
         if mid is None:
@@ -335,6 +337,20 @@ def export_season(ex: Exporter, competition: str, season: str, current: str, ent
     )
 
 
+def export_manager_performance(ex: Exporter, staff: dict | None, once: bool) -> None:
+    """The manager modal of each team's profile (all-season record of the season's manager against each opponent).
+
+    The file does not depend on the season, so a manager who stayed is written once per run (``Exporter.seen``).
+    """
+    for team_id, manager in ((staff or {}).get("managers") or {}).items():
+        if manager:
+            ex.get(
+                "/api/teams/manager-performance?" + _q(team_id=team_id, season="all", manager_name=manager),
+                optional=True,
+                once=once,
+            )
+
+
 def backfill_match_pages(ex: Exporter, competition: str, season: str) -> None:
     """Match details, pre-match form and head-to-head of a closed season's finished matches, each written only if missing.
 
@@ -344,6 +360,11 @@ def backfill_match_pages(ex: Exporter, competition: str, season: str) -> None:
     from src.db.database import get_db
 
     ex.get("/api/fixtures/grouped?" + _q(season=season, **_comp(competition)), optional=True)
+    if competition == DEFAULT_COMPETITION:  # manager records cover league matches only
+        staff = ex.get("/api/teams/staff?" + _q(season=season, **_comp(competition)), optional=True, once=True)
+        if staff is None:  # kept from an earlier export: read it back (the second call hits ``seen``)
+            staff = ex.get("/api/teams/staff?" + _q(season=season, **_comp(competition)), optional=True)
+        export_manager_performance(ex, staff, once=True)
 
     conn = get_db()
     try:
