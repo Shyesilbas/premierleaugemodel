@@ -9,11 +9,13 @@ path, so the two must stay in step (``tests/test_static_site.py`` pins the mappi
 Scope: the season-wide documents (teams, standings, fixtures, referees, stats, model audit) are
 exported for every stored season of every competition; the per-entity documents (match details and
 predictions, team profiles, referee details) for the newest ``--entity-seasons`` seasons, and the
-player profiles for the Premier League only.
+player profiles for the Premier League only, per season the player has a match in.
 
 Incremental mode (``--keep-existing``, used by .github/workflows/pages.yml): the output directory
 already holds the previous export. Only the ``--season`` seasons are exported again, and the details
-and predictions of finished matches already written are kept. Files that only change when a match
+and predictions of finished matches already written are kept. A closed season whose per-entity files were
+never written gets its finished match pages (details and form, no predictions) and its player profiles
+once (``backfill:<competition>:<season>`` in the state, ``BACKFILL_VERSION``). Files that only change when a match
 finishes are refreshed per competition only when its inputs changed (``competition_signature``:
 fixtures, results, referee appointments, production models) or the last refresh is older than
 ``REFRESH_HOURS``; ``api/_export_state.json`` records both. Otherwise team, referee and player files
@@ -47,6 +49,9 @@ _DROPPED_PARAMS = {"force_recalc"}
 DEFAULT_COMPETITION = "premier_league"
 VENUES = ("all", "home", "away")
 REFRESH_HOURS = 24
+# Bump to run the closed-season backfill again; it only fills files that are still missing.
+# In incremental mode each closed season is backfilled once and then recorded in the export state.
+BACKFILL_VERSION = 1
 # Bump when the match detail payload or the match rating formula changes: every finished match of the
 # exported seasons is written again once (v2: assists, penalty goals, key passes, Opta player stats; v3: own goals credited to the right side).
 MATCH_PAGE_VERSION = 3
@@ -329,6 +334,26 @@ def export_season(ex: Exporter, competition: str, season: str, current: str, ent
     )
 
 
+def backfill_match_pages(ex: Exporter, competition: str, season: str) -> None:
+    """Match details and pre-match form of a closed season's finished matches, each written only if missing."""
+    from src.competitions.registry import get_competition
+    from src.db.database import get_db
+
+    conn = get_db()
+    try:
+        rows = conn.execute(
+            "SELECT match_id FROM matches WHERE competition_id = ? AND season = ? "
+            "AND home_score IS NOT NULL AND away_score IS NOT NULL ORDER BY match_id",
+            (get_competition(competition).id, season),
+        ).fetchall()
+    finally:
+        conn.close()
+    for (mid,) in rows:
+        ex.get(f"/api/match/{mid}/details", optional=True, once=True)
+        ex.get(f"/api/match/{mid}/recent-form", optional=True, once=True)
+        ex.exported_finished.add(int(mid))
+
+
 def finished_match_signature(match_id: int) -> str:
     """What a finished match page is built from beyond the result: the page version and the Opta player stats file."""
     from src.config import MATCHES_RAW_DIR
@@ -356,11 +381,16 @@ def player_inputs_signature() -> str:
 
 def current_season_player_ids(current: str) -> set[str]:
     """Players with at least one match log in ``current``: the only profiles that can still change."""
+    return {pid for pid, seasons in player_log_seasons().items() if current in seasons}
+
+
+def player_log_seasons() -> dict[str, set[str]]:
+    """Seasons each player has a match log in, keyed by player id."""
     from src.api import state
 
     state.get_player_match_logs(0)
     logs = state._player_logs_dict or {}
-    return {str(pid) for pid, rows in logs.items() if any(row.get("season") == current for row in rows or [])}
+    return {str(pid): {str(row.get("season")) for row in rows or []} for pid, rows in logs.items()}
 
 
 def export_players(ex: Exporter, competition: str, seasons: list[str], current: str) -> None:
@@ -369,6 +399,7 @@ def export_players(ex: Exporter, competition: str, seasons: list[str], current: 
     signature = player_inputs_signature()
     refresh = ex.needs_refresh(f"players:{competition}", signature)
     active = current_season_player_ids(current)
+    played = player_log_seasons()
     compare = ex.get("/api/players/compare-data?" + _q(**comp), optional=True) or {}
     profiles = compare.get("profiles", [])
     print(
@@ -383,6 +414,9 @@ def export_players(ex: Exporter, competition: str, seasons: list[str], current: 
         # Players without a current-season match are fixed: written once, never again.
         once = not (refresh and str(pid) in active)
         for season in seasons + ["all"]:
+            # A closed season without a match of this player has no profile page to open.
+            if season not in (current, "all") and season not in played.get(str(pid), ()):
+                continue
             # Closed seasons never change either.
             ex.get(
                 "/api/players/profile?" + _q(player_id=pid, season=season, **comp),
@@ -416,13 +450,28 @@ def main() -> int:
             continue
         newest = seasons[: args.entity_seasons]
         ex.get("/api/teams?" + _q(season="all", **_comp(competition)), optional=True)  # club directory of every season
+        player_seasons = []
         for season in seasons:
             if args.season and season not in args.season:
+                # Incremental runs export only --season; a closed season that never got its match pages
+                # and player profiles is backfilled once (no predictions, team or referee files), then remembered.
+                backfill_key = f"backfill:{competition}:{season}"
+                if not ex.keep_existing or ex.prev_state.get(backfill_key, {}).get("signature") == f"v{BACKFILL_VERSION}":
+                    continue
+                backfill_match_pages(ex, competition, season)
+                ex.new_state[backfill_key] = {
+                    "signature": f"v{BACKFILL_VERSION}",
+                    "exported_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                }
+                print(f"  {competition} {season}: backfilled, {ex.written} files so far ({time.time() - started:.0f}s)", flush=True)
+                player_seasons.append(season)
                 continue
             export_season(ex, competition, season, DEFAULT_SEASON, entity=season in newest)
             print(f"  {competition} {season}: {ex.written} files so far ({time.time() - started:.0f}s)", flush=True)
+            if season in newest:
+                player_seasons.append(season)
         if competition == DEFAULT_COMPETITION:
-            export_players(ex, competition, [s for s in newest if not args.season or s in args.season], DEFAULT_SEASON)
+            export_players(ex, competition, player_seasons, DEFAULT_SEASON)
             print(f"  {competition} players: {ex.written} files so far ({time.time() - started:.0f}s)", flush=True)
 
     ex.save_finished_manifest()
