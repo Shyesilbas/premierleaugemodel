@@ -75,7 +75,7 @@ export default function ModalDialog({
       className={`modal-dialog w-full ${maxWidthClass}`}
     >
       <div
-        className={`max-h-full w-full overflow-y-auto rounded-md border border-border bg-background-primary text-text-primary shadow-md ${panelClassName}`.trim()}
+        className={`max-h-[inherit] w-full overflow-y-auto rounded-md border border-border bg-background-primary text-text-primary shadow-md ${panelClassName}`.trim()}
       >
         {open ? children : null}
       </div>

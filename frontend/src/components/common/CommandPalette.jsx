@@ -293,7 +293,7 @@ function CommandPaletteDialog({
       aria-label="Hızlı arama"
       className="modal-dialog w-full max-w-xl"
     >
-      <div className="flex min-h-0 max-h-full flex-col overflow-hidden rounded-md border border-border bg-background-primary text-text-primary shadow-md" onKeyDown={handleKeyDown}>
+      <div className="flex min-h-0 max-h-[inherit] flex-col overflow-hidden rounded-md border border-border bg-background-primary text-text-primary shadow-md" onKeyDown={handleKeyDown}>
         <div className="flex items-center gap-3 px-4 py-3 border-b border-border-light">
           <Search className="w-4 h-4 text-text-tertiary shrink-0" strokeWidth={1.5} aria-hidden="true" />
           <input
