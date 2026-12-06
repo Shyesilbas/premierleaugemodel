@@ -1,4 +1,4 @@
-import { ArrowLeft, RotateCw } from 'lucide-react';
+import { ArrowLeft, CalendarDays, MapPin, RotateCw, Users, Whistle } from 'lucide-react';
 import { formatKickoffTurkey, formatShortDay } from '../../utils/dateFormatters';
 import { handleTeamBadgeError } from '../../utils/imageFallbacks';
 import TeamForm from '../TeamForm';
@@ -126,12 +126,18 @@ export default function MatchScoreboard({ match, homeTeam, awayTeam, homeManager
   const kickoffTime = kickoff.time;
   const kickoffDay = formatShortDay(kickoffRaw);
 
+  const kickoffText = kickoff.day ? `${kickoff.day}${kickoff.time ? `, ${kickoff.time} TSİ` : ''}` : (kickoffRaw || null);
+  const referee = match.referee_name || meta.referee;
   const contextItems = [
-    match.gameweek ? `${match.gameweek}. Hafta` : null,
-    kickoff.day ? `${kickoff.day}${kickoff.time ? `, ${kickoff.time} TSİ` : ''}` : (kickoffRaw || null),
-    match.ground_name || meta.ground || homeTeam.stadium,
-    (match.referee_name || meta.referee) ? `Hakem: ${match.referee_name || meta.referee}` : null,
-    meta.attendance ? `${Number(meta.attendance).toLocaleString()} seyirci` : null,
+    kickoffText && {
+      key: 'kickoff',
+      icon: CalendarDays,
+      label: 'Tarih',
+      text: (match.gameweek || meta.gameweek) ? `${match.gameweek || meta.gameweek}. hafta · ${kickoffText}` : kickoffText,
+    },
+    (match.ground_name || meta.ground || homeTeam.stadium) && { key: 'ground', icon: MapPin, label: 'Stadyum', text: match.ground_name || meta.ground || homeTeam.stadium },
+    referee && referee !== 'Atanmadı' && { key: 'referee', icon: Whistle, label: 'Hakem', text: referee },
+    meta.attendance && { key: 'attendance', icon: Users, label: 'Seyirci', text: `${Number(meta.attendance).toLocaleString('tr-TR')} seyirci` },
   ].filter(Boolean);
 
   return (
@@ -222,11 +228,15 @@ export default function MatchScoreboard({ match, homeTeam, awayTeam, homeManager
       </div>
 
       {contextItems.length > 0 && (
-        <p className="flex flex-wrap gap-x-3 gap-y-1 border-t border-border-light px-4 py-2.5 text-sm text-text-tertiary sm:px-5">
-          {contextItems.map((item, index) => (
-            <span key={index} className="tabular-nums">{item}</span>
+        <ul className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 border-t border-border-light px-4 py-3 text-sm text-text-secondary sm:px-5">
+          {contextItems.map(({ key, icon: Icon, label, text }) => (
+            <li key={key} className="inline-flex min-w-0 items-center gap-1.5" title={`${label}: ${text}`}>
+              <Icon className="h-3.5 w-3.5 shrink-0 text-text-tertiary" strokeWidth={1.5} aria-hidden="true" />
+              <span className="visually-hidden">{label}: </span>
+              <span className="tabular-nums">{text}</span>
+            </li>
           ))}
-        </p>
+        </ul>
       )}
     </section>
   );

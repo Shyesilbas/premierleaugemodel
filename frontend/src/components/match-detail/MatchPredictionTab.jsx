@@ -1,4 +1,4 @@
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Info } from 'lucide-react';
 import { Badge } from '../common/Badge';
 import { Card } from '../common/Card';
 import InlineError from '../common/InlineError';
@@ -9,6 +9,19 @@ const pct = (value) => (value != null && value !== '' ? `%${value}` : '-');
 const num = (value) => (value != null && value !== '' ? value : '-');
 const fmt1 = (value) => (value != null && !Number.isNaN(Number(value)) ? Number(value).toFixed(1) : '-');
 const signed = (value) => (value > 0 ? `+${value}` : `${value}`);
+
+/** One-line notice above the prediction: model output, not market odds. */
+function ModelNotice({ isCompleted }) {
+  return (
+    <p className="flex items-start gap-2 rounded border border-border-light bg-background-primary px-4 py-2.5 text-sm text-text-secondary shadow-sm">
+      <Info className="mt-0.5 h-4 w-4 shrink-0 text-accent-teal" strokeWidth={1.5} aria-hidden="true" />
+      <span>
+        Bunlar model tahminidir, gerçek bahis oranlarını ifade etmez.
+        {isCompleted && ' Maç öncesi verilerle üretilmiştir; sonuçla karşılaştırmak içindir.'}
+      </span>
+    </p>
+  );
+}
 
 function SkillDot({ skill }) {
   const isModel = skill === 'model';
@@ -63,6 +76,7 @@ export default function MatchPredictionTab({
   onOpenTab,
   failed = false,
   onRetry,
+  isCompleted = false,
 }) {
   if (loadingPrediction || (!prediction && !failed)) {
     return (
@@ -84,7 +98,9 @@ export default function MatchPredictionTab({
       <div className="mx-auto max-w-2xl">
         <InlineError
           title="Tahminler alınamadı"
-          message="Model bu maç için tahmin üretemedi veya sunucuya ulaşılamadı."
+          message={isCompleted
+            ? 'Bu maç için kayıtlı model tahmini yok veya sunucuya ulaşılamadı.'
+            : 'Model bu maç için tahmin üretemedi veya sunucuya ulaşılamadı.'}
           onRetry={onRetry}
         />
       </div>
@@ -165,7 +181,9 @@ export default function MatchPredictionTab({
   countRows.sort((a, b) => Number(b.skill === 'model') - Number(a.skill === 'model'));
 
   return (
-    <div className="grid grid-cols-1 items-start gap-6 animate-fade-in lg:grid-cols-12">
+    <div className="space-y-4 animate-fade-in">
+    <ModelNotice isCompleted={isCompleted} />
+    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
       {/* Primary column: 1X2 and goals */}
       <div className="space-y-4 lg:col-span-7">
         <Card className="space-y-4">
@@ -356,6 +374,7 @@ export default function MatchPredictionTab({
           </Card>
         )}
       </div>
+    </div>
     </div>
   );
 }

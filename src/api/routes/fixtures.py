@@ -158,6 +158,8 @@ def get_grouped_fixtures(season: str = DEFAULT_SEASON, competition: Optional[str
             "referee_id": r.get("referee_id"),
             "total_yellow_cards": r.get("total_yellow_cards"),
             "total_red_cards": r.get("total_red_cards"),
+            "home_red_cards": int(r["home_total_red_card"]) if is_completed and pd.notnull(r.get("home_total_red_card")) else None,
+            "away_red_cards": int(r["away_total_red_card"]) if is_completed and pd.notnull(r.get("away_total_red_card")) else None,
             "total_cards": r.get("total_cards"),
             "total_fouls": r.get("total_fouls"),
             "ref_avg_cards": r.get("ref_avg_cards"),
@@ -646,6 +648,84 @@ def get_standings(season: str = DEFAULT_SEASON, competition: Optional[str] = Non
     if season not in (DEFAULT_SEASON, "current"):
         state._historical_standings_cache[cache_key] = res
     return res
+
+
+HEAD_TO_HEAD_LIMIT = 5
+
+
+def _kickoff_sort_key(kickoff_label: Optional[str], match_date: Optional[str], match_id: int) -> tuple:
+    """Order key from the feed label ("Sun 22 Sep 2019, 16:30 BST"), then ``match_date``, then the id."""
+    label = str(kickoff_label or "").strip()
+    for fmt in ("%a %d %b %Y, %H:%M", "%a %d %b %Y"):
+        try:
+            text = label.rsplit(" ", 1)[0] if fmt.endswith("%M") and label[-3:].isalpha() else label
+            return (datetime.strptime(text, fmt).isoformat(), match_id)
+        except ValueError:
+            continue
+    return (str(match_date or ""), match_id)
+
+
+@router.get("/api/match/{match_id}/head-to-head")
+def get_match_head_to_head(match_id: int):
+    """The two teams' last (up to five) finished meetings in this competition before the match, newest first.
+
+    Either venue counts. ``summary`` counts wins per side of *this* match (``home_wins`` are wins of the
+    current home team, wherever they played) plus draws and goals over the listed meetings.
+    """
+    with closing(get_db()) as conn:
+        selected = conn.execute(
+            "SELECT competition_id, match_date, kickoff_label, home_id, away_id FROM matches WHERE match_id = ?",
+            (match_id,),
+        ).fetchone()
+        if not selected:
+            raise HTTPException(status_code=404, detail="Match not found")
+        home_id, away_id = int(selected["home_id"]), int(selected["away_id"])
+        rows = conn.execute(
+            """
+            SELECT match_id, season, gameweek, stage, match_date, kickoff_label, home_id, home_name, away_id, away_name,
+                   home_score, away_score
+            FROM matches
+            WHERE competition_id = ? AND match_id != ?
+              AND home_score IS NOT NULL AND away_score IS NOT NULL
+              AND ((home_id = ? AND away_id = ?) OR (home_id = ? AND away_id = ?))
+            """,
+            (selected["competition_id"], match_id, home_id, away_id, away_id, home_id),
+        ).fetchall()
+
+    cutoff = _kickoff_sort_key(selected["kickoff_label"], selected["match_date"], match_id)
+    meetings = sorted(
+        (dict(row) for row in rows),
+        key=lambda row: _kickoff_sort_key(row["kickoff_label"], row["match_date"], int(row["match_id"])),
+        reverse=True,
+    )
+    meetings = [
+        row for row in meetings
+        if _kickoff_sort_key(row["kickoff_label"], row["match_date"], int(row["match_id"]))[0] < cutoff[0]
+    ][:HEAD_TO_HEAD_LIMIT]
+
+    summary = {"home_wins": 0, "away_wins": 0, "draws": 0, "home_goals": 0, "away_goals": 0}
+    out = []
+    for row in meetings:
+        hs, as_ = int(row["home_score"]), int(row["away_score"])
+        # Goals and wins from the point of view of this match's home team.
+        ours, theirs = (hs, as_) if int(row["home_id"]) == home_id else (as_, hs)
+        summary["home_goals"] += ours
+        summary["away_goals"] += theirs
+        summary["home_wins" if ours > theirs else "away_wins" if ours < theirs else "draws"] += 1
+        out.append({
+            "match_id": int(row["match_id"]),
+            "season": row["season"],
+            "gameweek": row["gameweek"],
+            "stage": row["stage"],
+            "kickoff_label": row["kickoff_label"] or "",
+            "home_id": int(row["home_id"]),
+            "home_name": row["home_name"],
+            "away_id": int(row["away_id"]),
+            "away_name": row["away_name"],
+            "home_score": hs,
+            "away_score": as_,
+        })
+    return {"match_id": match_id, "home_id": home_id, "away_id": away_id, "meetings": out, "summary": summary}
 
 
 @router.get("/api/match/{match_id}/recent-form")

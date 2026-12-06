@@ -56,6 +56,8 @@ export default {
           ),
           draw: 'var(--color-status-draw)',
         },
+        // Football booking colour (yellow card); red cards use status-error.
+        'booking-yellow': 'var(--color-booking-yellow)',
         pitch: {
           DEFAULT: 'var(--color-pitch)',
           line: 'var(--color-pitch-line)',

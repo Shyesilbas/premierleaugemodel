@@ -805,6 +805,7 @@ def get_match_full_details(match_id: int):
         metadata = {
             "match_id": match_id,
             "kickoff_label": d.get("kickoff", {}).get("label"),
+            "gameweek": (d.get("gameweek") or {}).get("gameweek") if isinstance(d.get("gameweek"), dict) else d.get("gameweek"),
             "ground": d.get("ground", {}).get("name"),
             "attendance": d.get("attendance"),
             "referee": _extract_main_referee(d.get("matchOfficials")),

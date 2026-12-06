@@ -1,4 +1,4 @@
-import { getJson, loadApiFresh, requestJson, withQuery } from './apiClient';
+import { getJson, getJsonChecked, loadApiFresh, requestJson, withQuery } from './apiClient';
 
 export const getMatchDetails = (matchId) => loadApiFresh(`/api/match/${matchId}/details`);
 export async function getRecentMatchForm(matchId) {
@@ -15,3 +15,10 @@ export function getMatchPrediction(homeId, awayId, matchId, season, competition)
     competition: competition && competition !== 'premier_league' ? competition : undefined,
   }));
 }
+
+/** The two teams' last (up to five) finished meetings in this competition before the match. */
+export const getMatchHeadToHead = (matchId) => getJsonChecked(
+  `/api/match/${matchId}/head-to-head`,
+  undefined,
+  'Karşılaşma geçmişi alınamadı',
+);

@@ -338,6 +338,12 @@ Oynanmış her maç için, maç öncesi üretilen saf tahminlerin gerçekleşen 
 * İki takımın bu karşılaşmaya çıkmadan önce oynadığı **son 5 lig maçının sonuçları** (kronolojik: `W`, `D`, `L`).
 * Veri sızıntısını (data leakage) önlemek amacıyla yalnızca bu maçın başlama saatinden önceki maçlar dikkate alınır.
 
+### 1.10 Aralarındaki Son Maçlar (Head-to-Head)
+`/api/match/{match_id}/head-to-head` uç noktası, maç detayındaki **Karşılaştırma** sekmesini (`MatchHeadToHeadTab.jsx`) besler:
+* İki takımın aynı turnuvada, bu maçtan önce oynadığı son 5 maç (iç saha veya deplasman fark etmez, en yeniden eskiye). 5'ten az varsa olanların tümü gelir, hiç yoksa sekme "Önceki karşılaşma yok" boş durumunu gösterir.
+* `summary`: bu maçın ev sahibi açısından galibiyet, beraberlik, rakip galibiyeti ve gol toplamları.
+* Fikstür liste görünümünde (`FixtureMatchRow.jsx`) biten maçlarda kırmızı kart gören takımın adının yanında kart simgesi, 2 ve üzeri için `x2` yazar (`home_red_cards` / `away_red_cards`).
+
 ---
 
 ## 2. Takım (Team) Verileri ve Detayları
@@ -732,6 +738,7 @@ Uygulama `data/football.db` (SQLite, tüm turnuvalar için ortak) ve turnuva baz
 | `/api/match/{match_id}/details` | GET | Maçın kadroları, dizilişleri, oyuncu reytingleri, timeline olayları ve 5 kategoride takım istatistikleri. |
 | `/api/match/{match_id}/odds` | GET | Maçın bahis şirketleri bazında açılış ve kapanış oranları. |
 | `/api/match/{match_id}/recent-form` | GET | Karşılaşma öncesinde iki takımın son 5 maçlık form dizilimi. |
+| `/api/match/{match_id}/head-to-head` | GET | İki takımın bu maçtan önceki son 5 (veya daha az) karşılaşması ve özet. |
 | `/api/predict` | GET | İki takım arasında yapay zeka maç sonucu (1X2), goller, korner, kart, taç, ofsayt, kurtarış ve ilk 11 modülatör tahminleri. |
 | `/api/teams` | GET | Premier League kulüpler listesi ve armaları. |
 | `/api/teams/profile` | GET | Kulüp profili, maç arşivi, kadrosu, Transfermarkt değeri ve 5 yıllık gelişimi. |
@@ -754,7 +761,7 @@ Uygulama `data/football.db` (SQLite, tüm turnuvalar için ortak) ve turnuva baz
 
 ### 5.4 Ön Yüz Bileşenleri (Frontend UI Mapping)
 * **Fikstür ve Maçlar:** `FixturesTab.jsx`, `FixturesGameweeksView.jsx`, `FixturesStandingsView.jsx`, `FixtureMatchRow.jsx`, `FixtureMatchCard.jsx`.
-* **Maç Detayı:** `MatchDetailPage.jsx`, `MatchScoreboard.jsx`, `MatchTimelineTab.jsx`, `MatchStatsTab.jsx`, `MatchLineupsTab.jsx`, `PitchLineup.jsx`, `MatchPredictionTab.jsx`, `PlayerMatchPanel.jsx`. `PlayerMatchPanel` Opta oyuncu istatistiği olan PL maçlarında (`player_stats[].detail_stats`) Pas, Savunma (top kapma, pas arası, top kazanma...), Mücadele (ikili, hava topu, top kaybı, hata) ve kaleciler için Kalecilik gruplarını ekler; olmayan maçlarda olay akışından gelen alanlarla kalır. `MatchScoreboard` başlama saatini Türkiye saatiyle (TSİ) yazar, golleri sayıldığı takımın altında (kendi kalesine goller de lehine olan takımda, KK işaretiyle) asist ve penaltı işaretiyle, kırmızı kartlarla birlikte aynı olay alanında dakika sırasıyla listeler. Kadro, zaman çizelgesi ve oyuncu panelinde sarı kart sarı, kırmızı kart kırmızı gösterilir. Oyuncu karşılaştırma (`PlayerCompareTab.jsx`) Opta metriklerini (`opta_*`: pas ve top, savunma, çalım, büyük şans, kalecilik) yalnızca ilgili mevkideki oyunculara gösterir ve örneklemin kaç maç olduğunu yazar. Ön yüz bahis oranı veya piyasa karşılaştırması göstermez; model yüzdelerinin yanında yalnızca modelin kendi oran karşılığı (`100 / p`) yazar.
+* **Maç Detayı:** `MatchDetailPage.jsx`, `MatchScoreboard.jsx`, `MatchTimelineTab.jsx`, `MatchStatsTab.jsx`, `MatchLineupsTab.jsx`, `PitchLineup.jsx`, `MatchPredictionTab.jsx`, `PlayerMatchPanel.jsx`. `PlayerMatchPanel` Opta oyuncu istatistiği olan PL maçlarında (`player_stats[].detail_stats`) Pas, Savunma (top kapma, pas arası, top kazanma...), Mücadele (ikili, hava topu, top kaybı, hata) ve kaleciler için Kalecilik gruplarını ekler; olmayan maçlarda olay akışından gelen alanlarla kalır. `MatchScoreboard` başlama saatini Türkiye saatiyle (TSİ) yazar, alt satırda hafta ve tarih, stadyum, hakem ve seyirciyi simgeleriyle gösterir, golleri sayıldığı takımın altında (kendi kalesine goller de lehine olan takımda, KK işaretiyle) asist ve penaltı işaretiyle, kırmızı kartlarla birlikte aynı olay alanında dakika sırasıyla listeler. Kadro, zaman çizelgesi ve oyuncu panelinde sarı kart sarı, kırmızı kart kırmızı gösterilir. Oyuncu karşılaştırma (`PlayerCompareTab.jsx`) Opta metriklerini (`opta_*`: pas ve top, savunma, çalım, büyük şans, kalecilik) yalnızca ilgili mevkideki oyunculara gösterir ve örneklemin kaç maç olduğunu yazar. Ön yüz bahis oranı veya piyasa karşılaştırması göstermez; model yüzdelerinin yanında yalnızca modelin kendi oran karşılığı (`100 / p`) yazar. Maç akışı (önemli anlar ve tüm olaylar) sabit yükseklikte kendi içinde kayar. Tahmin sekmesinin üstünde "Bunlar model tahminidir, gerçek bahis oranlarını ifade etmez" bildirimi durur; biten PL maçlarında da "Model tahmini" sekmesi açılır (maç öncesi tahmin, sonuçla karşılaştırmak için).
 * **Takım Profilleri:** `TeamProfilesTab.jsx`, `TeamProfileHero.jsx`, `TeamGameProfileSection.jsx`, `TeamSquadSection.jsx`, `TeamFixturesSection.jsx`, `TeamTransfersSection.jsx`, `TeamManagerHistorySection.jsx`, `TeamManagerPerformanceModal.jsx`, `TeamMarketValueDialogs.jsx`.
 * **Oyuncu Profilleri:** `PlayerProfilesTab.jsx`, `PlayerSearchPanel.jsx`, `PlayerProfileHeader.jsx`, `PlayerMatchHistory.jsx`, `PlayerMarketValueHistoryModal.jsx`.
 * **Hakem Profilleri:** `RefereesTab.jsx`.

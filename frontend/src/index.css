@@ -58,6 +58,7 @@
   --scrollbar-thumb-hover: #94a3b8;
 
   --color-status-draw: #94a3b8;
+  --color-booking-yellow: #eab308;
   --color-pitch: #166534;
   --color-pitch-line: rgba(255, 255, 255, 0.35);
 }
@@ -117,6 +118,7 @@
   --scrollbar-thumb-hover: #334155;
 
   --color-status-draw: #64748b;
+  --color-booking-yellow: #facc15;
   --color-pitch: #14532d;
   --color-pitch-line: rgba(255, 255, 255, 0.3);
 }

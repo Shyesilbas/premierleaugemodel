@@ -96,7 +96,7 @@ function MatchMinuteStrip({ items, isHomeItem, homeTeam, awayTeam }) {
             ? 'bg-accent-teal h-2.5 w-2.5'
             : m.type === 'red_card' || m.type === 'penalty_missed'
               ? 'bg-status-error h-2 w-2'
-              : 'bg-status-warning h-2 w-2';
+              : 'bg-booking-yellow h-2 w-2';
           return (
             <span
               key={m.key}
@@ -252,6 +252,7 @@ export default function MatchTimelineTab({ timeline, homeTeam, awayTeam, homeTea
       <MatchMinuteStrip items={visibleItems} isHomeItem={isHomeItem} homeTeam={homeTeam} awayTeam={awayTeam} />
 
       {/* Chronological feed with center spine */}
+      <div tabIndex={0} role="region" aria-label="Maç akışı olayları" className="max-h-96 overflow-y-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-border-focus">
       <ol className="relative">
         <div className="pointer-events-none absolute bottom-0 left-1/2 top-0 w-px -translate-x-1/2 bg-border-light" aria-hidden="true" />
         {visibleItems.map((item, idx) => {
@@ -315,6 +316,7 @@ export default function MatchTimelineTab({ timeline, homeTeam, awayTeam, homeTea
           );
         })}
       </ol>
+      </div>
     </div>
   );
 }

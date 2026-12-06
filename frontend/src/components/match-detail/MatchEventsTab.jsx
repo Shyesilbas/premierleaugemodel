@@ -37,7 +37,7 @@ function eventDotClass(raw) {
   const key = String(raw || '').toLowerCase();
   if (key.includes('goal')) return 'bg-accent-teal';
   if (key.includes('red') || key.includes('missed')) return 'bg-status-error';
-  if (key.includes('yellow')) return 'bg-status-warning';
+  if (key.includes('yellow')) return 'bg-booking-yellow';
   return 'bg-text-muted';
 }
 
@@ -47,7 +47,7 @@ export default function MatchEventsTab({ events }) {
   }
 
   return (
-    <ul className="divide-y divide-border-light rounded border border-border-light bg-background-primary shadow-sm">
+    <ul tabIndex={0} aria-label="Tüm maç olayları" className="max-h-96 divide-y divide-border-light overflow-y-auto rounded border border-border-light bg-background-primary shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus">
       {events.map((ev, idx) => {
         const rawType = ev.type || ev.event_type;
         const minute = ev.time?.label || (ev.minute != null ? `${ev.minute}'` : '-');

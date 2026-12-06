@@ -1,6 +1,19 @@
 import { ChevronRight, RefreshCw } from 'lucide-react';
 import { handleTeamBadgeError } from '../../utils/imageFallbacks';
 import { penaltyText, tieNote } from '../../utils/knockout';
+import { RedCardIcon } from '../match-detail/eventIcons';
+
+/** Red cards a team got in the match: one card icon, "x2" and up when more than one. */
+function RedCards({ count, teamName }) {
+  if (!count) return null;
+  const label = `${teamName}: ${count} kırmızı kart`;
+  return (
+    <span className="inline-flex shrink-0 items-center gap-0.5" role="img" aria-label={label} title={label}>
+      <RedCardIcon className="h-3.5 w-2.5" />
+      {count > 1 && <span className="text-xs font-medium tabular-nums text-status-error-text">x{count}</span>}
+    </span>
+  );
+}
 
 export default function FixtureMatchRow({
   match: m,
@@ -49,6 +62,7 @@ export default function FixtureMatchRow({
           >
             {home.short || home.name}
           </button>
+          {isCompleted && <RedCards count={m.home_red_cards} teamName={home.name} />}
           <img
             src={home.badge}
             alt=""
@@ -77,6 +91,7 @@ export default function FixtureMatchRow({
           >
             {away.short || away.name}
           </button>
+          {isCompleted && <RedCards count={m.away_red_cards} teamName={away.name} />}
         </div>
       </div>
       {m.group && !note && <p className="mt-1 text-center text-xs text-text-secondary">Grup {m.group}</p>}

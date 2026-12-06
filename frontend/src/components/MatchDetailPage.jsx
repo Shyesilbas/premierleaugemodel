@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, BarChart3, Clock, Sparkles, Users } from 'lucide-react';
+import { AlertCircle, BarChart3, Clock, History, Sparkles, Users } from 'lucide-react';
 import { useCompetition } from '../context/competitionState';
 import { getTeam } from '../data/teams';
 import { invalidateApiCache } from '../services/apiClient';
@@ -13,6 +13,7 @@ import { clearAllCaches } from '../utils/teamProfileCache';
 import InlineError from './common/InlineError';
 import TabBar from './common/TabBar';
 import MatchDetailSkeleton from './match-detail/MatchDetailSkeleton';
+import MatchHeadToHeadTab from './match-detail/MatchHeadToHeadTab';
 import MatchLineupsTab from './match-detail/MatchLineupsTab';
 import MatchOverviewTab from './match-detail/MatchOverviewTab';
 import MatchPredictionTab from './match-detail/MatchPredictionTab';
@@ -71,6 +72,8 @@ export default function MatchDetailPage({ match, onBack, backLabel = 'Fikstür',
   const isPredictable = hasModel && !isCompleted && (
     currentGameweek ? Number(resolvedMatch?.gameweek) === Number(currentGameweek) : true
   );
+  // Finished matches keep the model's pre-match prediction one tab away, to compare with the result.
+  const showsPrediction = isPredictable || (hasModel && isCompleted);
 
   const [activeTab, setActiveTab] = useState(() => {
     const fromUrl = parseUrlRoute().matchTab;
@@ -166,12 +169,12 @@ export default function MatchDetailPage({ match, onBack, backLabel = 'Fikstür',
   const prediction = predictionResult?.key === predRequestKey ? predictionResult.data : null;
   const predictionFailed = Boolean(predictionResult?.key === predRequestKey && predictionResult.error);
   const loadingPrediction = Boolean(
-    !isCompleted && isPredictable && resolvedMatch?.home_id && resolvedMatch?.away_id && predictionResult?.key !== predRequestKey,
+    showsPrediction && resolvedMatch?.home_id && resolvedMatch?.away_id && predictionResult?.key !== predRequestKey,
   );
 
   // Fetch model predictions for upcoming current gameweek matches
   useEffect(() => {
-    if (isCompleted || !isPredictable || !resolvedMatch?.home_id || !resolvedMatch?.away_id) return undefined;
+    if (!showsPrediction || !resolvedMatch?.home_id || !resolvedMatch?.away_id) return undefined;
     let cancelled = false;
     getMatchPrediction(resolvedMatch.home_id, resolvedMatch.away_id, resolvedMatch?.match_id, resolvedMatch?.season, competitionKey)
       .then((data) => {
@@ -182,7 +185,7 @@ export default function MatchDetailPage({ match, onBack, backLabel = 'Fikstür',
         if (!cancelled) setPredictionResult({ key: predRequestKey, data: null, error: true });
       });
     return () => { cancelled = true; };
-  }, [isCompleted, isPredictable, resolvedMatch?.home_id, resolvedMatch?.away_id, resolvedMatch?.match_id, resolvedMatch?.season, competitionKey, predRequestKey]);
+  }, [showsPrediction, resolvedMatch?.home_id, resolvedMatch?.away_id, resolvedMatch?.match_id, resolvedMatch?.season, competitionKey, predRequestKey]);
 
   const lineups = details?.lineups || [];
   const homeLineup = lineups.find((l) => l.team_id === resolvedMatch?.home_id) || lineups[0];
@@ -317,10 +320,13 @@ export default function MatchDetailPage({ match, onBack, backLabel = 'Fikstür',
         { id: 'overview', label: 'Özet', icon: Clock },
         { id: 'stats', label: 'İstatistikler', icon: BarChart3 },
         { id: 'lineups', label: 'Kadrolar', icon: Users },
+        { id: 'h2h', label: 'Karşılaştırma', icon: History },
+        showsPrediction && { id: 'prediction', label: 'Model tahmini', icon: Sparkles },
       ].filter(Boolean)
     : [
         isPredictable && { id: 'prediction', label: 'Özet ve tahmin', icon: Sparkles },
         { id: 'lineups', label: isPredictable ? 'Kadrolar' : 'Kadro bilgisi', icon: Users },
+        { id: 'h2h', label: 'Karşılaştırma', icon: History },
       ].filter(Boolean);
 
   const tabIds = new Set(tabs.map((t) => t.id));
@@ -360,7 +366,9 @@ export default function MatchDetailPage({ match, onBack, backLabel = 'Fikstür',
       )}
 
       <div role="tabpanel" id="match-tab-panel" aria-labelledby={`match-tab-${resolvedTab}`}>
-        {loading && resolvedTab !== 'prediction' ? (
+        {resolvedTab === 'h2h' ? (
+          <MatchHeadToHeadTab matchId={resolvedMatch?.match_id ?? matchId} homeTeam={homeTeam} awayTeam={awayTeam} />
+        ) : loading && resolvedTab !== 'prediction' ? (
           <MatchDetailSkeleton />
         ) : loadError && resolvedTab !== 'prediction' ? (
           <InlineError
@@ -401,6 +409,7 @@ export default function MatchDetailPage({ match, onBack, backLabel = 'Fikstür',
         ) : (
           <MatchPredictionTab
             prediction={prediction}
+            isCompleted={isCompleted}
             loadingPrediction={loadingPrediction}
             failed={predictionFailed}
             onRetry={() => setPredictionSeq((seq) => seq + 1)}

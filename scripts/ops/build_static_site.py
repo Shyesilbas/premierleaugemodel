@@ -51,10 +51,10 @@ VENUES = ("all", "home", "away")
 REFRESH_HOURS = 24
 # Bump to run the closed-season backfill again; it only fills files that are still missing.
 # In incremental mode each closed season is backfilled once and then recorded in the export state.
-BACKFILL_VERSION = 1
+BACKFILL_VERSION = 2  # v2: head-to-head files and fixture lists with per-team red cards
 # Bump when the match detail payload or the match rating formula changes: every finished match of the
-# exported seasons is written again once (v2: assists, penalty goals, key passes, Opta player stats; v3: own goals credited to the right side).
-MATCH_PAGE_VERSION = 3
+# exported seasons is written again once (v2: assists, penalty goals, key passes, Opta player stats; v3: own goals credited to the right side; v4: gameweek in the metadata).
+MATCH_PAGE_VERSION = 4
 NEAR_KICKOFF_DAYS = 7
 _TZ_OFFSETS = {"GMT": 0, "UTC": 0, "BST": 1, "CET": 1, "CEST": 2}
 PLAYER_INPUTS = (
@@ -315,6 +315,7 @@ def export_season(ex: Exporter, competition: str, season: str, current: str, ent
         kept_upcoming += far_upcoming
         ex.get(f"/api/match/{mid}/details", optional=True, once=once)
         ex.get(f"/api/match/{mid}/recent-form", optional=True, once=once)
+        ex.get(f"/api/match/{mid}/head-to-head", optional=True, once=once)
         if match.get("home_id") is not None and match.get("away_id") is not None:
             ex.get("/api/predict?" + _q(
                 home_id=match["home_id"], away_id=match["away_id"], match_id=mid,
@@ -335,9 +336,14 @@ def export_season(ex: Exporter, competition: str, season: str, current: str, ent
 
 
 def backfill_match_pages(ex: Exporter, competition: str, season: str) -> None:
-    """Match details and pre-match form of a closed season's finished matches, each written only if missing."""
+    """Match details, pre-match form and head-to-head of a closed season's finished matches, each written only if missing.
+
+    The season's fixture list is written again too, so it carries fields added since (per-team red cards).
+    """
     from src.competitions.registry import get_competition
     from src.db.database import get_db
+
+    ex.get("/api/fixtures/grouped?" + _q(season=season, **_comp(competition)), optional=True)
 
     conn = get_db()
     try:
@@ -351,6 +357,7 @@ def backfill_match_pages(ex: Exporter, competition: str, season: str) -> None:
     for (mid,) in rows:
         ex.get(f"/api/match/{mid}/details", optional=True, once=True)
         ex.get(f"/api/match/{mid}/recent-form", optional=True, once=True)
+        ex.get(f"/api/match/{mid}/head-to-head", optional=True, once=True)
         ex.exported_finished.add(int(mid))
 
 
