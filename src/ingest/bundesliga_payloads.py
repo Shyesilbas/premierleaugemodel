@@ -14,69 +14,16 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
-from src.api.bundesliga_match_details import _dfl_people, _minutes_played, _num, _position
+from src.api.bundesliga_match_details import _dfl_people, _num
+from src.ingest.derived_payloads import player_stats_from_espn
 
 DERIVED_PROVIDER = "BUNDESLIGA"
 DERIVED_KINDS = ("player_stats", "team_stats")
-FULL_MATCH_MINUTES = 90
-
-
-def _int(value: Any) -> int:
-    number = _num(value)
-    return int(number) if number is not None else 0
-
-
-def _side_ids(match: Dict[str, Any]) -> Dict[str, int]:
-    return {"home": int(match["home_id"]), "away": int(match["away_id"])}
 
 
 def build_player_stats_payload(match: Dict[str, Any], espn: Optional[Dict[str, Any]], dfl_lineup: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-    """Every player named in the matchday squads, ``played`` set for the starters and the substitutes who came on."""
-    if not espn or not espn.get("rosters"):
-        return None
-    spans = _minutes_played(espn.get("events") or [])
-    sides = _side_ids(match)
-    data, coaches = [], {}
-    for roster in espn.get("rosters") or []:
-        side = roster.get("homeAway")
-        if side not in sides:
-            continue
-        team_id = str(sides[side])
-        people = _dfl_people(dfl_lineup, side)
-        head = next((c for c in people["coaches"] if (c.get("role") or "").upper() == "HEADCOACH"), None) or (people["coaches"] or [None])[0]
-        if head and head.get("name"):
-            coaches[team_id] = head["name"]
-        for p in roster.get("players") or []:
-            player_id = str(p.get("id") or "")
-            if not player_id:
-                continue
-            started = bool(p.get("starter"))
-            played = started or bool(p.get("subbedIn"))
-            on, off = spans.get(player_id, (None, None))
-            if not played:
-                minutes = 0
-            elif started:
-                minutes = int(round(off if off is not None else FULL_MATCH_MINUTES))
-            else:
-                minutes = int(round((off if off is not None else FULL_MATCH_MINUTES) - (on if on is not None else FULL_MATCH_MINUTES)))
-            s = p.get("stats") or {}
-            shirt = int(p["jersey"]) if str(p.get("jersey") or "").isdigit() else None
-            data.append({
-                "player_id": player_id, "player_name": p.get("name") or "", "team_id": team_id,
-                "position": people["roles"].get(str(p.get("jersey"))) or _position(p.get("position")), "shirt": shirt, "age": None, "country": None,
-                "photo_url": people["photos"].get(str(p.get("jersey"))), "captain": False,
-                "started": started, "played": played, "minutes_played": max(minutes, 0), "rating": None,
-                "shooting": {"goals": _int(s.get("totalGoals")), "total_shots": _int(s.get("totalShots")),
-                             "shots_on_target": _int(s.get("shotsOnTarget")), "expected_goals": None},
-                "passing": {"assists": _int(s.get("goalAssists")), "total_passes": None, "accurate_passes": None, "key_passes": None},
-                "defending": {"tackles": None, "tackles_won": None, "clearances": None, "ball_recoveries": None, "interceptions": None},
-                "general": {"yellow_cards": _int(s.get("yellowCards")), "red_cards": _int(s.get("redCards")),
-                            "fouls": _int(s.get("foulsCommitted")), "was_fouled": _int(s.get("foulsSuffered")),
-                            "offsides": _int(s.get("offsides")), "touches": None, "own_goals": _int(s.get("ownGoals"))},
-                "goalkeeping": {"saves": _int(s.get("saves")), "goals_conceded": _int(s.get("goalsConceded"))},
-                "physical": {"distance_km": None, "top_speed_kmh": None},
-            })
-    return {"data": data, "coaches": coaches} if data else None
+    """Every player named in the matchday squads, with the DFL photos, roles and head coach by shirt number."""
+    return player_stats_from_espn(match, espn, {side: _dfl_people(dfl_lineup, side) for side in ("home", "away")})
 
 
 def build_team_stats_payload(dfl_stats: Optional[Dict[str, Any]], espn: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:

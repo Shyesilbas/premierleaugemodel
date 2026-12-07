@@ -1,6 +1,7 @@
 import FixturesGameweeksView from './fixtures/FixturesGameweeksView';
 import FixturesStandingsView, { GroupStandingsPanel } from './fixtures/FixturesStandingsView';
 import { formatSeasonLabel } from '../utils/dateFormatters';
+import { seasonsFor } from '../data/seasons';
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Search, 
@@ -595,10 +596,9 @@ export default function FixturesTab({ selectedSeason, setSelectedSeason, onSelec
                 value={selectedSeason}
                 onChange={(event) => setSelectedSeason(event.target.value)}
                 containerClassName="w-32"
-                options={(competitionKey === 'premier_league'
-                  ? ['2026_27', '2025_26', '2024_25', '2023_24', '2022_23', '2021_22', '2020_21', '2019_20']
-                  : ['2026_27', '2025_26', '2024_25', '2023_24', '2022_23']
-                ).map(season => ({ value: season, label: formatSeasonLabel(season) }))}
+                options={seasonsFor(competitionKey)
+                  .filter(season => season !== 'all')
+                  .map(season => ({ value: season, label: formatSeasonLabel(season) }))}
               />
 
               {!STATIC_DATA && (pendingMatchIds.size > 0 || batchStatus.status === 'running') && (

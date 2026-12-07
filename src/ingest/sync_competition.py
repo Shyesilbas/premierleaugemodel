@@ -5,9 +5,10 @@ Usage: python3 -m src.ingest.sync_competition --competition <competition_key> --
 What it does for a UEFA cup (the Premier League has its own pipeline, ``sync_season_data``): refreshes fixtures, results
 and the official table from UEFA (``sync_competition_data``), then the team and player statistics of every finished
 match that does not have them yet (``sync_uefa_match_stats``). Everything comes from UEFA's public feeds: no key, no cost.
-For the Bundesliga it runs ``sync_bundesliga_match_data`` for the season (DFL fixtures and statistics, ESPN summary).
+For the Bundesliga it runs ``sync_bundesliga_match_data`` for the season (DFL fixtures and statistics, ESPN summary),
+for La Liga ``sync_laliga_match_data`` (LaLiga gameweeks and match pages, ESPN summary).
 
-Reads:  UEFA match, standings and matchstats APIs; for the Bundesliga the DFL and ESPN feeds.
+Reads:  UEFA match, standings and matchstats APIs; for the Bundesliga the DFL and ESPN feeds; for La Liga laliga.com and ESPN.
 Writes: ``data/competitions/<key>/raw/uefa/...`` and ``data/football.db``.
 Needs:  nothing. Takes a per-competition lock, prints one ``SYNC_RESULT`` line for the API (``matches``: what received new
         data; ``failed_downloads``; ``warnings``: finished matches whose statistics UEFA has not published yet), and exits
@@ -70,6 +71,22 @@ def sync_bundesliga(season: str) -> Dict[str, Any]:
     return {"matches": matches, "failed_downloads": 0, "warnings": warnings}
 
 
+def sync_laliga(season: str) -> Dict[str, Any]:
+    from src.ingest.sync_laliga_match_data import sync_season
+
+    result = sync_season(season)
+    matches: List[str] = []
+    if result["fixtures"]:
+        matches.append(f"{result['fixtures']} maç güncellendi")
+    if result["matches_stored"]:
+        matches.append(f"{result['matches_stored']} maçın istatistikleri kaydedildi")
+    warnings: List[str] = []
+    missing = result["espn_missing"] + result["espn_unpaired"]
+    if missing:
+        warnings.append(f"{missing} maç verisi henüz yayımlanmadı ya da eşleşmedi; daha sonra tekrar deneyin.")
+    return {"matches": matches, "failed_downloads": 0, "warnings": warnings}
+
+
 def main() -> None:
     configure_logging()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -83,6 +100,8 @@ def main() -> None:
                 result = sync_uefa_cup(comp.key, args.season)
             elif comp.provider == "bundesliga":
                 result = sync_bundesliga(args.season)
+            elif comp.provider == "laliga":
+                result = sync_laliga(args.season)
             else:
                 raise SystemExit(f"{comp.key}: bu turnuva kendi boru hattıyla güncellenir (sync_season_data).")
     except CompetitionSyncRunning:

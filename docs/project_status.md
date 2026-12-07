@@ -1,6 +1,6 @@
 # Project Status
 
-**Snapshot:** 4 Aralık 2026  
+**Snapshot:** 7 Aralık 2026  
 **Belgeler:** [Veri kaynakları haritası](data_sources.md) · [README](../README.md) · [Rapor Merkezi](../reports/README.md) · [Ana Rapor](reports/premier_league_models_comprehensive_report.md) · [Model Raporları](reports/models/) · [Model Benchmarks](../reports/model_benchmarks.md)
 
 ---
@@ -29,6 +29,14 @@
 | Bundesliga (`competition_id` 78) | 2.448 | 2.250 | DFL açık akışı (fikstür, sonuç, hakem, stadyum, takım istatistiği, xG 2021/22'den, kadro) + Transfermarkt (piyasa değeri) + ESPN (kart, kurtarış, olay akışı, oyuncu temel istatistiği, stadyum, DraftKings oranları: 287 maç) |
 
 Sezonlar 2019/20–2026/27 (7 Aralık 2026'da 8 sezon tek seferde indirildi: 4 paralel istekle birkaç dakika, ham dosyalar 138 MB). Her oynanmış maçta DFL `stats`/`lineup` ve ESPN `summary` var; bunlardan türetilen `BUNDESLIGA` `player_stats`/`team_stats` kayıtlarıyla oyuncu listesi, oyuncu profili (sezon kayıtları ve PL formülüyle puan), karşılaştırma (1.852 oyuncu), kulüp kadrosu, teknik direktör ve istatistik sekmesi PL ile aynı biçimde çalışır. Hakem ve stadyum DFL maç günü akışından: 2.250 oynanmış maçın hepsinde hakem var (8 sezonda 37 hakem). Transfermarkt'tan 144 kulüp-sezon ve 4.731 oyuncu piyasa değeri (yaş, uyruk dahil; 7 Aralık 2026, değer geçmişi çekilmedi). Taç verisi ve oyuncu başına Opta istatistiği (pas, xG, tackle, mesafe) yok. Union Berlin - Bochum (2024/25, 14 Aralık 2024) DFL akışında sahada biten 1-1 ile durur; masa başında 0-2 tescil edildiği için resmi tablo ile 2024/25 puan durumunda bu iki takımda fark vardır.
+
+### La Liga (yalnızca veri, model yok)
+
+| Turnuva | Satır | Oynanmış | Kaynak |
+| :--- | :--- | :--- | :--- |
+| La Liga (`competition_id` 140) | 3.040 | 2.810 | laliga.com hafta sayfaları (fikstür, sonuç, hakem, stadyum, rozet) + LaLiga maç sayfaları (Opta takım istatistiği, kadro, diziliş, kaptan, teknik direktör, fotoğraf; 2023/24'ten) + ESPN (oyuncu temel istatistiği, olay akışı, 2023/24 öncesi takım istatistiği, DraftKings oranları: 391 maç) + Transfermarkt (piyasa değeri) |
+
+Sezonlar 2019/20–2026/27 (7 Aralık 2026'da tek seferde indirildi; LaLiga maç sayfası ilk istekte ~7 sn sürdüğü için 2023/24 sonrası 4, sonra 10 paralel istekle; ham dosyalar 133 MB). Oynanmış 2.810 maçın hepsi ESPN ile eşleşti (2025/26 30. haftası saatsiz yayımlandığı için gün içinde skor ve adla eşlenir) ve hepsinde hakem var (8 sezonda 37 hakem; LaLiga'nın hakem yazmadığı 2025/26'daki 15 maçta ESPN'den). Taç ve Opta takım istatistiği 1.290 maçta (2023/24'ten). Türetilmiş `LALIGA` `player_stats`/`team_stats` ile oyuncu listesi, profil, karşılaştırma (2.295 oyuncu), kulüp kadrosu ve istatistik sekmesi PL ile aynı biçimde çalışır. Transfermarkt'tan 160 kulüp-sezon ve 5.408 oyuncu piyasa değeri (7 Aralık 2026, değer geçmişi çekilmedi; 20 kulübün hepsi her sezon eşleşti, "R. Racing Club" = Racing Santander). xG yok (ücretsiz kaynak bulunamadı).
 
 ### Avrupa kupaları (notlar)
 
@@ -67,7 +75,7 @@ Artifact tarihleri: Tüm Premier League modelleri **4 Aralık 2026**'da `2.790` 
 - **Tek lig + Avrupa kupaları sadeleştirmesi:** Yalnızca `premier_league` (39) ve UEFA kupaları (`champions_league` 2, `europa_league` 3) aktif bırakıldı; çoklu ulusal lig iskeleti (`provider: thestatsapi`) genel amaçlı biçimde korundu.
 - **Tam PL pipeline ve rapor senkronu:** `run_full_pipeline.py` ve `prospective_1x2_benchmark score` güncel veritabanıyla (`1.608` oynanmış PL maçı, `2026_27: 88`) yeniden çalıştırıldı; taç modeli `poisson_10`'dan `ridge_100`'e geçti, korner/kart/kurtarış dürüst `training_mean` baz çizgisinde kaldı ve el ile bakımı yapılan tüm model dokümanları yeni `.joblib` çıktılarıyla hizalandı.
 - **Dokümantasyon ve doğrulama hattı:** `AGENTS.md`, modül hub `README.md` dosyaları, `.agents/skills/*` ve `scripts/verify.sh` birleşik kontrol zinciri (`check_no_emoji`, `check_docs`, `check_api_endpoints`, backend testleri, frontend `lint:design`, `oxlint`, `vite build`) kuruldu; frontend yerel `<dialog>` ve semantik karanlık/aydınlık mod token'larına geçirildi.
-- **Testler:** 317/320 geçiyor (ek yerel `thestatsapi` lig modeli olmadığından 3 `test_league_serving` testi atlanıyor).
+- **Testler:** 328/331 geçiyor (ek yerel `thestatsapi` lig modeli olmadığından 3 `test_league_serving` testi atlanıyor).
 
 ### Önceki Kilometre Taşları (24–26 Ekim 2026)
 

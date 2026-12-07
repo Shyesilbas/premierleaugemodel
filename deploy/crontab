@@ -8,12 +8,16 @@ SHELL=/bin/bash
 # Haftalık yeniden eğitim (Pazartesi 04:00 UTC)
 0 4 * * 1 set -a; . /opt/plm/.env; set +a; /opt/plm/deploy/job.sh train /opt/plm/venv/bin/python run_full_pipeline.py
 # İleriye dönük 1X2 testi: tahmini kaydet (script maç başına günde 1 kayıt tutar) ve biten maçları puanla
-3# Bundesliga: PL gibi 30 dakikada bir; DFL fikstür/sonuç, ardından biten maçların DFL istatistik/kadro ve ESPN özeti (açık veri, anahtar gerekmez).
+30 6 * * * set -a; . /opt/plm/.env; set +a; /opt/plm/deploy/job.sh benchmark /opt/plm/venv/bin/python -m src.analytics.prospective_1x2_benchmark snapshot
+15 23 * * * set -a; . /opt/plm/.env; set +a; /opt/plm/deploy/job.sh benchmark /opt/plm/venv/bin/python -m src.analytics.prospective_1x2_benchmark score
+# Bundesliga: PL gibi 30 dakikada bir; DFL fikstür/sonuç, ardından biten maçların DFL istatistik/kadro ve ESPN özeti (açık veri, anahtar gerekmez).
 # Yalnızca yeni biten maçlar indirilir. İlk kurulumda geçmiş bir kez doldurulur:
 #   python -m src.ingest.sync_bundesliga_match_data --seasons 2019_20 2020_21 2021_22 2022_23 2023_24 2024_25 2025_26 2026_27
 15,45 * * * * /opt/plm/deploy/job.sh bundesliga /opt/plm/venv/bin/python -m src.ingest.sync_competition --competition bundesliga --season 2026_27
-0 6 * * * set -a; . /opt/plm/.env; set +a; /opt/plm/deploy/job.sh benchmark /opt/plm/venv/bin/python -m src.analytics.prospective_1x2_benchmark snapshot
-15 23 * * * set -a; . /opt/plm/.env; set +a; /opt/plm/deploy/job.sh benchmark /opt/plm/venv/bin/python -m src.analytics.prospective_1x2_benchmark score
+# La Liga: aynı düzen; laliga.com hafta sayfaları (biten hafta bir kez, açık hafta 10 gün kala / 24 saatte bir), biten maçların
+# LaLiga maç sayfası (Opta, 2023/24'ten) ve ESPN özeti. İlk kurulumda geçmiş bir kez doldurulur:
+#   python -m src.ingest.sync_laliga_match_data --seasons 2019_20 2020_21 2021_22 2022_23 2023_24 2024_25 2025_26 2026_27
+20,50 * * * * /opt/plm/deploy/job.sh laliga /opt/plm/venv/bin/python -m src.ingest.sync_competition --competition la_liga --season 2026_27
 # UCL ve UEL: fikstür, sonuç, tablo ve biten maçların takım ve oyuncu istatistikleri (UEFA'nın açık verisi; anahtar gerekmez).
 0 5 * * * /opt/plm/deploy/job.sh ucl /opt/plm/venv/bin/python -m src.ingest.sync_competition --competition champions_league --season 2026_27
 30 5 * * * /opt/plm/deploy/job.sh uel /opt/plm/venv/bin/python -m src.ingest.sync_competition --competition europa_league --season 2026_27

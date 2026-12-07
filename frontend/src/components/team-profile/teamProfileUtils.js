@@ -37,7 +37,8 @@ export const COMPETITIONS = {
   premier_league: { key: 'premier_league', order: 0, abbr: 'PL', name: 'Premier League', logo: '/competitions/premier_league.svg', className: 'border-border text-text-secondary' },
   champions_league: { key: 'champions_league', order: 1, abbr: 'ŞL', name: 'Şampiyonlar Ligi', logo: '/competitions/champions_league.svg', className: 'border-status-info text-status-info-text' },
   europa_league: { key: 'europa_league', order: 2, abbr: 'AL', name: 'Avrupa Ligi', logo: '/competitions/europa_league.svg', className: 'border-status-warning text-status-warning-text' },
-  bundesliga: { key: 'bundesliga', order: 0, abbr: 'BL', name: 'Bundesliga', logo: null, className: 'border-border text-text-secondary' },
+  bundesliga: { key: 'bundesliga', order: 0, abbr: 'BL', name: 'Bundesliga', logo: '/competitions/bundesliga.svg', className: 'border-border text-text-secondary' },
+  la_liga: { key: 'la_liga', order: 0, abbr: 'LL', name: 'La Liga', logo: '/competitions/la_liga.svg', className: 'border-border text-text-secondary' },
 };
 
 export const competitionOf = (match, fallbackKey = 'premier_league') => COMPETITIONS[match?.competition?.key] || COMPETITIONS[fallbackKey] || COMPETITIONS.premier_league;

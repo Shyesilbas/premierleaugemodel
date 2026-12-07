@@ -19,31 +19,26 @@ from __future__ import annotations
 import json
 import logging
 import re
-import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from zoneinfo import ZoneInfo
 
-import requests
-
 from src.ingest.base_provider import BaseIngestionProvider
+from src.ingest.espn_soccer import ESPN_PROVIDER
+from src.ingest.public_feeds import get_json
 from src.ingest.raw_store import match_payload_path
 
 logger = logging.getLogger("bundesliga_provider")
 
 DFL_PROVIDER = "DFL"
-ESPN_PROVIDER = "ESPN"
 DFL_COMPETITION_ID = "DFL-COM-000001"
 DFL_BASE = "https://wapp.bapi.bundesliga.com"
-ESPN_BASE = "https://site.api.espn.com/apis/site/v2/sports/soccer/ger.1"
+ESPN_LEAGUE = "ger.1"
 MATCH_ID_OFFSET = 3_000_000_000
 TEAM_ID_OFFSET = 30_000_000
 FIRST_SEASON_YEAR = 2017  # earliest season the DFL feed serves
 _SEASON_ANCHOR = ("0001K3", 2019)  # DFL-SEA-0001K3 is 2019/20; later seasons count up in base 36
 DISPLAY_TZ = ZoneInfo("Europe/London")  # same clock as the Premier League and UEFA labels
-USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
-TIMEOUT = 20
-RETRIES = 4
 
 
 def _base36(value: int, width: int = 6) -> str:
@@ -84,30 +79,6 @@ def dfl_season_id(season: str) -> str:
     return f"DFL-SEA-{_base36(int(anchor, 36) + year - anchor_year)}"
 
 
-def get_json(url: str, session: Optional[requests.Session] = None) -> Any:
-    """GET with a browser user agent; retries 429 and 5xx with backoff. 404 returns None."""
-    http = session or requests
-    for attempt in range(RETRIES):
-        try:
-            response = http.get(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"}, timeout=TIMEOUT)
-        except requests.RequestException as exc:
-            if attempt == RETRIES - 1:
-                raise
-            logger.debug("Retrying %s after %s", url, exc)
-            time.sleep(2 ** attempt)
-            continue
-        if response.status_code == 404:
-            return None
-        if response.status_code == 429 or response.status_code >= 500:
-            if attempt == RETRIES - 1:
-                response.raise_for_status()
-            time.sleep(2 ** (attempt + 1))
-            continue
-        response.raise_for_status()
-        return response.json()
-    return None
-
-
 def dfl_matches_url(season: str) -> str:
     return f"{DFL_BASE}/all/{DFL_COMPETITION_ID}/seasons/{dfl_season_id(season)}/matches.json"
 
@@ -129,15 +100,6 @@ def referee_name(entry: Dict[str, Any]) -> Optional[str]:
     first = re.sub(r"^(?:(?:Dr|Prof)\.\s*)+", "", (ref.get("firstName") or "").strip())
     full = " ".join(part for part in (first, ref.get("lastName")) if part).strip()
     return full or (ref.get("displayName") or "").strip() or None
-
-
-def espn_scoreboard_url(day: str) -> str:
-    """day: YYYYMMDD. ESPN keys its soccer scoreboard by US Eastern date, which equals the UTC date for European kick-offs."""
-    return f"{ESPN_BASE}/scoreboard?dates={day}"
-
-
-def espn_summary_url(event_id: str) -> str:
-    return f"{ESPN_BASE}/summary?event={event_id}"
 
 
 def is_finished(fixture: Dict[str, Any]) -> bool:

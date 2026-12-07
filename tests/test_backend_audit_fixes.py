@@ -483,3 +483,38 @@ def test_incremental_player_index_and_season_parquets_match_full_rebuild():
             time.sleep(0.02)
             (matches_dir / "8801_stats.json").touch()
             assert not process_season_data._season_parquets_fresh("2026_27", raw_dir / "fixtures_2026_27.json", m_pq, e_pq)
+
+
+def test_competition_compare_data_lists_current_season_players_first():
+    """The compare page opens on the first two profiles: a player who left the competition must not come first,
+    even with more goals (every player has an "all" bucket, so only the current season counts)."""
+    import json
+    from contextlib import closing
+
+    from src.api.competition_squads import build_compare_data
+
+    def entry(pid, name, team, goals):
+        return {"player_id": pid, "player_name": name, "team_id": team, "position": "F", "played": True, "started": True,
+                "minutes_played": 90, "shooting": {"goals": goals, "total_shots": goals}, "passing": {"assists": 0},
+                "general": {"yellow_cards": 0, "red_cards": 0}}
+
+    with tempfile.TemporaryDirectory() as tmp:
+        db_path = _init_temp_db(tmp)
+        conn = sqlite3.connect(db_path)
+        rows = [(901, "2024_25", "2024-09-15", entry("1", "Old Star", "50", 5)), (902, "2026_27", "2026-09-15", entry("2", "Current Player", "50", 1))]
+        for match_id, season, day, player in rows:
+            conn.execute(
+                "INSERT INTO matches (match_id, competition_id, season, gameweek, match_date, kickoff_label, home_id, home_name, "
+                "away_id, away_name, home_score, away_score, status) VALUES (?, 2, ?, 1, ?, '18:00', 50, 'Real Madrid', 60, 'PSG', 2.0, 0.0, 'COMPLETED')",
+                (match_id, season, day),
+            )
+            conn.execute(
+                "INSERT INTO external_match_payloads (match_id, provider, kind, provider_match_id, payload, fetched_at_utc) "
+                "VALUES (?, 'UEFA', 'player_stats', ?, ?, ?)",
+                (match_id, str(match_id), json.dumps({"data": [player]}), day),
+            )
+        conn.commit()
+        conn.close()
+        with closing(database.get_db(db_path)) as c:
+            body = build_compare_data(c, 2, "champions_league", "2026_27")
+        assert [p["name"] for p in body["profiles"]] == ["Current Player", "Old Star"]

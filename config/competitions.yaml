@@ -58,4 +58,22 @@ competitions:
       - { from: 16, to: 16, key: relegation_playoff, label: "Küme düşme play-off" }
       - { from: 17, to: 18, key: relegation, label: "Küme Düşme" }
 
+  la_liga:
+    id: 140
+    name: "La Liga"
+    type: "domestic_league"
+    country: "Spain"
+    uefa_coefficient: 0.950
+    format: "round_robin"
+    default_season: "2026_27"
+    has_npxg: false
+    provider: "laliga"
+    has_model: false
+    transfermarkt_code: "ES1"
+    zones:
+      - { from: 1, to: 4, key: champions_league, label: "UEFA Şampiyonlar Ligi" }
+      - { from: 5, to: 5, key: europa_league, label: "UEFA Avrupa Ligi" }
+      - { from: 6, to: 6, key: conference_league, label: "UEFA Konferans Ligi elemesi" }
+      - { from: 18, to: 20, key: relegation, label: "Küme Düşme" }
+
 default_competition: "premier_league"

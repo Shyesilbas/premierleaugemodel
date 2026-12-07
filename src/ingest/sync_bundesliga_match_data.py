@@ -27,7 +27,6 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Iterable, List, Optional, Tuple
@@ -36,199 +35,63 @@ import requests
 
 from src.competitions.registry import get_competition
 from src.config import configure_logging
-from src.ingest.club_names import club_similarity
+from src.ingest.bundesliga_payloads import DERIVED_PROVIDER, build_player_stats_payload, build_team_stats_payload
+from src.ingest.espn_soccer import (
+    ESPN_PROVIDER,
+    PairingFixture,
+    american_to_decimal,  # noqa: F401  (re-exported for the tests)
+    load_event_map,
+    num as _num,
+    odds_row,  # noqa: F401
+    pair_finished,
+    read_json as _read,
+    run_parallel,
+    session as _session,
+    store_odds,
+    summary_tasks,
+    team_stat_pair,
+)
+from src.ingest.espn_soccer import pair_events as _pair_espn
 from src.ingest.providers.bundesliga import (
     DFL_PROVIDER,
-    ESPN_PROVIDER,
+    ESPN_LEAGUE,
     dfl_match_url,
     dfl_matchday_url,
-    espn_scoreboard_url,
-    espn_summary_url,
     get_json,
     is_finished,
     kickoff_utc,
     local_match_id,
     referee_name,
 )
-from src.ingest.bundesliga_payloads import DERIVED_PROVIDER, build_player_stats_payload, build_team_stats_payload
 from src.ingest.raw_store import CompetitionSyncRunning, competition_lock, match_payload_path, provider_dir, season_file_path, write_json
 
 logger = logging.getLogger("sync_bundesliga_match_data")
 COMPETITION_KEY = "bundesliga"
 LOCK_EXIT_CODE = 3
 DEFAULT_WORKERS = 4
-PAIRING_WINDOW = timedelta(hours=3)
-NAME_ONLY_MIN_SIMILARITY = 0.9  # both clubs, for pairing a match whose score differs between the feeds
 DFL_KINDS = ("stats", "lineup")
 COMPLETE_KINDS = {f"{DFL_PROVIDER}:stats", f"{DFL_PROVIDER}:lineup", f"{ESPN_PROVIDER}:summary",
                   f"{DERIVED_PROVIDER}:player_stats", f"{DERIVED_PROVIDER}:team_stats"}
 MATCHDAY_LOOKAHEAD = timedelta(days=10)  # referees are named a few days before a matchday
-_local = threading.local()
-
-
-def _session() -> requests.Session:
-    if not hasattr(_local, "session"):
-        _local.session = requests.Session()
-    return _local.session
 
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def _read(path) -> Optional[Any]:
-    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
-
-
-# ---------------------------------------------------------------- ESPN trimming and pairing
-
-
-def trim_espn_summary(summary: Dict[str, Any]) -> Dict[str, Any]:
-    """Keep the fields the app reads (about a third of the response)."""
-    comp = ((summary.get("header") or {}).get("competitions") or [{}])[0]
-    competitors = [
-        {"homeAway": c.get("homeAway"), "team_id": (c.get("team") or {}).get("id"), "team": (c.get("team") or {}).get("displayName"),
-         "score": c.get("score"), "winner": c.get("winner")}
-        for c in comp.get("competitors") or []
-    ]
-    teams = [
-        {"homeAway": t.get("homeAway"), "team_id": (t.get("team") or {}).get("id"), "team": (t.get("team") or {}).get("displayName"),
-         "statistics": {s["name"]: s.get("displayValue") for s in t.get("statistics") or [] if s.get("name")}}
-        for t in (summary.get("boxscore") or {}).get("teams") or []
-    ]
-    rosters = []
-    for roster in summary.get("rosters") or []:
-        players = []
-        for p in roster.get("roster") or []:
-            athlete = p.get("athlete") or {}
-            players.append({
-                "id": athlete.get("id"), "name": athlete.get("displayName"), "jersey": p.get("jersey"),
-                "position": (p.get("position") or {}).get("abbreviation"), "starter": p.get("starter"),
-                "subbedIn": bool(p.get("subbedIn")), "subbedOut": bool(p.get("subbedOut")),
-                "formationPlace": p.get("formationPlace"),
-                "stats": {s["name"]: s.get("value") for s in p.get("stats") or [] if s.get("name")},
-            })
-        rosters.append({"homeAway": roster.get("homeAway"), "team_id": (roster.get("team") or {}).get("id"),
-                        "formation": roster.get("formation"), "players": players})
-    events = []
-    for event in summary.get("keyEvents") or []:
-        events.append({
-            "type": (event.get("type") or {}).get("type") or (event.get("type") or {}).get("text"),
-            "text": (event.get("type") or {}).get("text"), "clock": (event.get("clock") or {}).get("displayValue"),
-            "seconds": (event.get("clock") or {}).get("value"), "period": (event.get("period") or {}).get("number"),
-            "team_id": (event.get("team") or {}).get("id"), "scoring": bool(event.get("scoringPlay")),
-            "penalty": bool(event.get("penaltyKick")), "own_goal": bool(event.get("ownGoal")),
-            "red": bool(event.get("redCard")), "yellow": bool(event.get("yellowCard")),
-            "participants": [{"id": (x.get("athlete") or {}).get("id"), "name": (x.get("athlete") or {}).get("displayName")}
-                             for x in event.get("participants") or []],
-            "description": event.get("text"),
-        })
-    game = summary.get("gameInfo") or {}
-    pick = (summary.get("pickcenter") or [None])[0] or {}
-    return {
-        "event_id": ((summary.get("header") or {}).get("id")),
-        "date": comp.get("date"),
-        "competitors": competitors,
-        "teams": teams,
-        "rosters": rosters,
-        "events": events,
-        "venue": ((game.get("venue") or {}).get("fullName")),
-        "city": (((game.get("venue") or {}).get("address") or {}).get("city")),
-        "attendance": game.get("attendance"),
-        "odds": {
-            "provider": (pick.get("provider") or {}).get("name"),
-            "moneyline": pick.get("moneyline"),
-            "total": pick.get("total"),
-            "overUnder": pick.get("overUnder"),
-        } if pick else None,
-    }
-
-
-def _scoreboard_path(day: str):
-    return provider_dir(COMPETITION_KEY, ESPN_PROVIDER) / "scoreboard" / f"{day}.json"
-
-
-def scoreboard_events(day: str) -> List[Dict[str, Any]]:
-    """ESPN events of one day, cached once every event of that day has finished."""
-    path = _scoreboard_path(day)
-    cached = _read(path)
-    if cached is not None:
-        return cached
-    data = get_json(espn_scoreboard_url(day), _session()) or {}
-    events = []
-    for event in data.get("events") or []:
-        comp = (event.get("competitions") or [{}])[0]
-        sides = {c.get("homeAway"): c for c in comp.get("competitors") or []}
-        if "home" not in sides or "away" not in sides:
-            continue
-        events.append({
-            "id": event["id"], "date": event.get("date"),
-            "finished": ((event.get("status") or {}).get("type") or {}).get("completed", False),
-            "home": (sides["home"].get("team") or {}).get("displayName"), "home_id": (sides["home"].get("team") or {}).get("id"),
-            "away": (sides["away"].get("team") or {}).get("displayName"), "away_id": (sides["away"].get("team") or {}).get("id"),
-            "home_score": sides["home"].get("score"), "away_score": sides["away"].get("score"),
-        })
-    if events and all(e["finished"] for e in events):
-        write_json(path, events)
-    return events
-
-
-def _event_time(event: Dict[str, Any]) -> Optional[datetime]:
-    raw = event.get("date")
-    if not raw:
-        return None
-    return datetime.fromisoformat(raw.replace("Z", "+00:00")).astimezone(timezone.utc)
-
-
-def _score(value: Any) -> Optional[int]:
-    try:
-        return int(float(value))
-    except (TypeError, ValueError):
-        return None
+def pairing_fixture(fixture: Dict[str, Any]) -> PairingFixture:
+    score = fixture.get("score") or {}
+    teams = fixture.get("teams") or {}
+    return PairingFixture(
+        match_id=local_match_id(fixture["matchId"]), kickoff=kickoff_utc(fixture),
+        home=(teams.get("home") or {}).get("nameFull") or "", away=(teams.get("away") or {}).get("nameFull") or "",
+        home_score=(score.get("home") or {}).get("fulltime"), away_score=(score.get("away") or {}).get("fulltime"),
+    )
 
 
 def pair_events(fixtures: List[Dict[str, Any]], events: List[Dict[str, Any]]) -> Dict[int, str]:
-    """local match id -> ESPN event id for one day: kick-off within three hours and the same final score; when several
-    matches remain, the best club-name similarity wins. A second pass pairs what is left by club names alone when both
-    names match closely: a result changed at the table (Union Berlin - Bochum 2024/25, played 1-1, awarded 0-2) keeps
-    the score played in the DFL feed but the awarded one at ESPN."""
-    candidates: List[Tuple[bool, float, float, int, str]] = []
-    for event in events:
-        when = _event_time(event)
-        for fixture in fixtures:
-            ko = kickoff_utc(fixture)
-            if when is None or ko is None or abs(ko - when) > PAIRING_WINDOW:
-                continue
-            score = fixture.get("score") or {}
-            same_score = (_score(event["home_score"]), _score(event["away_score"])) == (
-                (score.get("home") or {}).get("fulltime"), (score.get("away") or {}).get("fulltime"))
-            teams = fixture.get("teams") or {}
-            home = club_similarity(event["home"] or "", (teams.get("home") or {}).get("nameFull") or "")
-            away = club_similarity(event["away"] or "", (teams.get("away") or {}).get("nameFull") or "")
-            candidates.append((same_score, home, away, local_match_id(fixture["matchId"]), event["id"]))
-    result: Dict[int, str] = {}
-    used = set()
-
-    def take(rows) -> None:
-        for _, home, away, match_id, event_id in sorted(rows, key=lambda r: -(r[1] + r[2])):
-            if match_id in result or event_id in used:
-                continue
-            result[match_id] = event_id
-            used.add(event_id)
-
-    take([c for c in candidates if c[0]])
-    take([c for c in candidates if not c[0] and min(c[1], c[2]) >= NAME_ONLY_MIN_SIMILARITY])
-    return result
-
-
-# ---------------------------------------------------------------- match totals and odds
-
-
-def _num(value: Any) -> Optional[float]:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
+    """DFL fixtures paired with one day of ESPN events (``espn_soccer.pair_events``)."""
+    return _pair_espn([pairing_fixture(f) for f in fixtures], events)
 
 
 def _pair(home: Optional[float], away: Optional[float]) -> Optional[Tuple[float, float]]:
@@ -244,12 +107,8 @@ def match_totals(dfl_stats: Optional[Dict[str, Any]], espn: Optional[Dict[str, A
         item = dfl.get(key) or {}
         return _pair(_num(item.get("homeValue")), _num(item.get("awayValue")))
 
-    espn_sides = {t.get("homeAway"): t.get("statistics") or {} for t in (espn or {}).get("teams") or []}
-
     def espn_pair(key: str) -> Optional[Tuple[float, float]]:
-        if "home" not in espn_sides or "away" not in espn_sides:
-            return None
-        return _pair(_num(espn_sides["home"].get(key)), _num(espn_sides["away"].get(key)))
+        return team_stat_pair(espn, key)
 
     corners = dfl_pair("cornerKicks") or espn_pair("wonCorners")
     if corners:
@@ -282,47 +141,6 @@ def match_totals(dfl_stats: Optional[Dict[str, Any]], espn: Optional[Dict[str, A
     return totals
 
 
-def american_to_decimal(value: Any) -> Optional[float]:
-    text = str(value or "").strip().replace("+", "")
-    if not text or text.upper() in {"EVEN", "EV"}:
-        return 2.0 if text else None
-    try:
-        number = float(text)
-    except ValueError:
-        return None
-    if number == 0:
-        return None
-    return round(1 + (number / 100 if number > 0 else 100 / abs(number)), 4)
-
-
-def odds_row(espn: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    odds = (espn or {}).get("odds") or {}
-    moneyline = odds.get("moneyline") or {}
-    if not moneyline:
-        return None
-
-    def price(side: str, when: str) -> Optional[float]:
-        return american_to_decimal(((moneyline.get(side) or {}).get(when) or {}).get("odds"))
-
-    total = odds.get("total") or {}
-    over25 = {}
-    if str(((total.get("over") or {}).get("close") or {}).get("line", "")).lstrip("ou") == "2.5":
-        over25 = {
-            "over_25_open": american_to_decimal(((total.get("over") or {}).get("open") or {}).get("odds")),
-            "under_25_open": american_to_decimal(((total.get("under") or {}).get("open") or {}).get("odds")),
-            "over_25_last_seen": american_to_decimal(((total.get("over") or {}).get("close") or {}).get("odds")),
-            "under_25_last_seen": american_to_decimal(((total.get("under") or {}).get("close") or {}).get("odds")),
-        }
-    row = {
-        "bookmaker": odds.get("provider") or "ESPN",
-        "home_open": price("home", "open"), "draw_open": price("draw", "open"), "away_open": price("away", "open"),
-        "home_last_seen": price("home", "close"), "draw_last_seen": price("draw", "close"), "away_last_seen": price("away", "close"),
-        **over25,
-        "raw_markets_json": json.dumps({"moneyline": moneyline, "total": total}, ensure_ascii=False),
-    }
-    return row if row["home_last_seen"] and row["away_last_seen"] else None
-
-
 # ---------------------------------------------------------------- downloads
 
 
@@ -333,67 +151,6 @@ def _fetch_dfl(fixture: Dict[str, Any], kind: str) -> Tuple[int, str, bool]:
     if usable:
         write_json(match_payload_path(COMPETITION_KEY, DFL_PROVIDER, match_id, kind), payload)
     return match_id, kind, usable
-
-
-def _fetch_espn(match_id: int, event_id: str) -> Tuple[int, str, bool]:
-    payload = get_json(espn_summary_url(event_id), _session())
-    usable = isinstance(payload, dict) and bool((payload.get("boxscore") or {}).get("teams"))
-    if usable:
-        write_json(match_payload_path(COMPETITION_KEY, ESPN_PROVIDER, match_id, "summary"), trim_espn_summary(payload))
-    return match_id, "summary", usable
-
-
-def _run_parallel(tasks: List[Tuple[Any, ...]], workers: int) -> Tuple[int, int]:
-    done = failed = 0
-    if not tasks:
-        return done, failed
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = [pool.submit(fn, *args) for fn, *args in tasks]
-        for i, future in enumerate(as_completed(futures), 1):
-            try:
-                _, _, usable = future.result()
-                done += int(usable)
-                failed += int(not usable)
-            except Exception as exc:  # one bad response must not stop the season
-                failed += 1
-                logger.warning("Download failed: %s", exc)
-            if i % 200 == 0:
-                logger.info("  %d / %d downloads", i, len(tasks))
-    return done, failed
-
-
-def _event_map_path():
-    return provider_dir(COMPETITION_KEY, ESPN_PROVIDER) / "event_map.json"
-
-
-def pair_with_espn(finished: List[Dict[str, Any]], event_map: Dict[str, str], workers: int) -> int:
-    """Fill ``event_map`` (local id -> ESPN event id) for finished matches not paired yet; returns how many stay unpaired."""
-    todo = [f for f in finished if str(local_match_id(f["matchId"])) not in event_map]
-    by_day: Dict[str, List[Dict[str, Any]]] = {}
-    for fixture in todo:
-        ko = kickoff_utc(fixture)
-        if ko is not None:
-            by_day.setdefault(ko.strftime("%Y%m%d"), []).append(fixture)
-    if not by_day:
-        return 0
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        days = dict(zip(by_day, pool.map(_safe_scoreboard, list(by_day))))
-    unpaired = 0
-    for day, fixtures in by_day.items():
-        pairs = pair_events(fixtures, days.get(day) or [])
-        for match_id, event_id in pairs.items():
-            event_map[str(match_id)] = event_id
-        unpaired += len(fixtures) - len(pairs)
-    write_json(_event_map_path(), event_map)
-    return unpaired
-
-
-def _safe_scoreboard(day: str) -> List[Dict[str, Any]]:
-    try:
-        return scoreboard_events(day)
-    except Exception as exc:
-        logger.warning("ESPN scoreboard %s unavailable: %s", day, exc)
-        return []
 
 
 # ---------------------------------------------------------------- database
@@ -428,13 +185,7 @@ def store_match(conn, match_id: int, season: str, event_id: Optional[str]) -> bo
         conn.execute("UPDATE matches SET ground_name = ? WHERE match_id = ? AND COALESCE(ground_name, '') = ''", (venue, match_id))
     if totals:
         conn.execute(f"UPDATE matches SET {', '.join(f'{c} = ?' for c in totals)} WHERE match_id = ?", (*totals.values(), match_id))
-    row = odds_row(espn) if espn else None
-    if row:
-        columns = ["match_id", "provider", "provider_match_id", "provider_season_id", *row.keys(), "fetched_at_utc"]
-        conn.execute(
-            f"INSERT OR REPLACE INTO external_match_odds ({', '.join(columns)}) VALUES ({', '.join('?' * len(columns))})",
-            (match_id, ESPN_PROVIDER, event_id or "", season, *row.values(), now),
-        )
+    store_odds(conn, match_id, season, event_id, espn, now)
     return stored
 
 
@@ -532,19 +283,15 @@ def sync_season(season: str, workers: int = DEFAULT_WORKERS, conn=None, rederive
             (_fetch_dfl, f, kind) for f in finished for kind in DFL_KINDS
             if not match_payload_path(COMPETITION_KEY, DFL_PROVIDER, local_match_id(f["matchId"]), kind).exists()
         ]
-        dfl_done, dfl_failed = _run_parallel(dfl_tasks, workers)
+        dfl_done, dfl_failed = run_parallel(dfl_tasks, workers)
 
-        event_map: Dict[str, str] = _read(_event_map_path()) or {}
-        unpaired = pair_with_espn(finished, event_map, workers)
-        espn_tasks = [
-            (_fetch_espn, local_match_id(f["matchId"]), event_map[str(local_match_id(f["matchId"]))]) for f in finished
-            if str(local_match_id(f["matchId"])) in event_map
-            and not match_payload_path(COMPETITION_KEY, ESPN_PROVIDER, local_match_id(f["matchId"]), "summary").exists()
-        ]
-        espn_done, espn_failed = _run_parallel(espn_tasks, workers)
+        event_map = load_event_map(COMPETITION_KEY)
+        unpaired = pair_finished(COMPETITION_KEY, ESPN_LEAGUE, [pairing_fixture(f) for f in finished], event_map, workers)
+        espn_tasks = summary_tasks(COMPETITION_KEY, ESPN_LEAGUE, [local_match_id(f["matchId"]) for f in finished], event_map)
+        espn_done, espn_failed = run_parallel(espn_tasks, workers)
 
         have = _stored_kinds(conn, comp.id, season)
-        fresh = {t[1]["matchId"] for t in dfl_tasks} | {t[1] for t in espn_tasks}
+        fresh = {t[1]["matchId"] for t in dfl_tasks} | {t[3] for t in espn_tasks}
         stored = 0
         for fixture in finished:
             match_id = local_match_id(fixture["matchId"])

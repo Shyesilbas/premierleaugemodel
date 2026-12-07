@@ -8,6 +8,8 @@ export default {
   ],
   theme: {
     extend: {
+      // dialog panels take the height cap of their positioned wrapper (Safari collapses a percentage there)
+      maxHeight: { inherit: 'inherit' },
       colors: {
         primary: {
           DEFAULT: 'var(--color-primary)',

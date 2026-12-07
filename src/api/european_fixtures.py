@@ -21,6 +21,7 @@ COMPETITIONS = {
     2: {"key": "champions_league", "name": "UEFA Şampiyonlar Ligi", "abbr": "ŞL"},
     3: {"key": "europa_league", "name": "UEFA Avrupa Ligi", "abbr": "AL"},
     78: {"key": "bundesliga", "name": "Bundesliga", "abbr": "BL"},
+    140: {"key": "la_liga", "name": "La Liga", "abbr": "LL"},
 }
 
 

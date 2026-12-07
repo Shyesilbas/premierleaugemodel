@@ -55,7 +55,7 @@ REFRESH_HOURS = 24
 BACKFILL_VERSION = 3  # v2: head-to-head files and fixture lists with per-team red cards; v3: manager modal files
 # A competition whose closed seasons must be written again once: an upgrade rewrites its season-wide documents and
 # match pages instead of keeping them. Bundesliga v4: referees, stadiums and player statistics added after its first export.
-BACKFILL_VERSION_BY_COMPETITION = {"bundesliga": 4}
+BACKFILL_VERSION_BY_COMPETITION = {"bundesliga": 4, "la_liga": 1}
 
 
 def backfill_version(competition: str) -> int:

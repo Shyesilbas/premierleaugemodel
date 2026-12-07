@@ -82,20 +82,30 @@ def _minutes_played(events: List[Dict[str, Any]]) -> Dict[str, Tuple[Optional[fl
 
 
 def build_lineups(espn: Dict[str, Any], dfl_lineup: Optional[Dict[str, Any]], match: Dict[str, Any]) -> List[Dict[str, Any]]:
+    people = {side: _dfl_people(dfl_lineup, side) for side in ("home", "away")}
+    return lineups_from_espn(espn, match, people, bench_position=_position)
+
+
+def lineups_from_espn(espn: Dict[str, Any], match: Dict[str, Any], people_by_side: Dict[str, Dict[str, Any]],
+                      bench_position=_position) -> List[Dict[str, Any]]:
+    """Lineups from the ESPN rosters; each league's feed adds photos, roles, captain, formation and coaches by shirt
+    number (``people_by_side[side]``: ``photos``, ``roles``, ``captains``, ``formation``, ``coaches``)."""
     lineups = []
     for roster in espn.get("rosters") or []:
         side = roster.get("homeAway")
         if side not in ("home", "away"):
             continue
-        dfl = _dfl_people(dfl_lineup, side)
+        people = people_by_side.get(side) or {}
+        photos, roles, captains = people.get("photos") or {}, people.get("roles") or {}, people.get("captains") or set()
         players = sorted(roster.get("players") or [], key=lambda p: int(p.get("formationPlace") or 99))
 
         def entry(p: Dict[str, Any]) -> Dict[str, Any]:
+            jersey = str(p.get("jersey") or "")
             return {
                 "id": int(p["id"]) if str(p.get("id") or "").isdigit() else None, "name": p.get("name") or "",
-                "shirt": int(p["jersey"]) if str(p.get("jersey") or "").isdigit() else None,
-                "position": dfl["roles"].get(str(p.get("jersey"))) or _position(p.get("position")), "captain": False, "country": None,
-                "photo_url": dfl["photos"].get(str(p.get("jersey"))), "rating": None, "is_match_rating": False,
+                "shirt": int(jersey) if jersey.isdigit() else None,
+                "position": roles.get(jersey) or bench_position(p.get("position")), "captain": jersey in captains, "country": None,
+                "photo_url": photos.get(jersey), "rating": None, "is_match_rating": False,
             }
 
         is_home = side == "home"
@@ -103,12 +113,12 @@ def build_lineups(espn: Dict[str, Any], dfl_lineup: Optional[Dict[str, Any]], ma
             "team_id": match["home_id"] if is_home else match["away_id"],
             "team_name": match["home_name"] if is_home else match["away_name"],
             "score": match["home_score"] if is_home else match["away_score"],
-            "formation": dfl["formation"] or roster.get("formation") or "",
+            "formation": people.get("formation") or roster.get("formation") or "",
             "formation_matrix": [],
             "team_ratings": None,
             "starters": [entry(p) for p in players if p.get("starter")],
             "substitutes": [entry(p) for p in players if not p.get("starter")],
-            "coaches": dfl["coaches"],
+            "coaches": people.get("coaches") or [],
         })
     return lineups
 
@@ -279,7 +289,7 @@ def build_player_stats(espn: Dict[str, Any], match: Dict[str, Any], lineups: Lis
             base = by_id.get(pid) or {}
             out[side].append({
                 "id": pid, "name": p.get("name") or "", "shirt": base.get("shirt"), "position": base.get("position") or _position(p.get("position")),
-                "is_starter": starter, "captain": False, "photo_url": base.get("photo_url"),
+                "is_starter": starter, "captain": bool(base.get("captain")), "photo_url": base.get("photo_url"),
                 "minutes": max(minutes, 0),
                 "goals": int(s.get("totalGoals") or 0), "assists": int(s.get("goalAssists") or 0),
                 "shots": int(s.get("totalShots") or 0), "shots_ontarget": int(s.get("shotsOnTarget") or 0),

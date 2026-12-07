@@ -1,9 +1,10 @@
 """Squad, player season totals and managers for clubs of a competition without PulseLive data.
 
-UEFA cups read the per-match payloads stored by ``sync_uefa_match_stats`` (provider ``UEFA``) and the Bundesliga the
-ones ``sync_bundesliga_match_data`` derives from DFL and ESPN (provider ``BUNDESLIGA``, same layout): the squad of a
-club is everyone named in its matchday squads that season, with the shirt, photo and age of the latest one, and the
-manager is the coach of its latest lineup. In both the payload team ids are the local team ids. A national league keeps reading the TheStatsAPI
+UEFA cups read the per-match payloads stored by ``sync_uefa_match_stats`` (provider ``UEFA``), the Bundesliga the
+ones ``sync_bundesliga_match_data`` derives from DFL and ESPN (provider ``BUNDESLIGA``) and La Liga the ones
+``sync_laliga_match_data`` derives from LaLiga and ESPN (provider ``LALIGA``), all in one layout: the squad of a
+club is everyone named in its matchday squads that season, with the shirt, photo and age of the latest one and the
+position it was named in most often, and the manager is the coach of its latest lineup. In both the payload team ids are the local team ids. A national league keeps reading the TheStatsAPI
 files stored earlier (squads and managers as competition payloads, team ids matched by club name). UEFA publishes no
 market values or player ratings, so those stay empty for the cups.
 """
@@ -11,6 +12,7 @@ market values or player ratings, so those stay empty for the cups.
 from __future__ import annotations
 
 import sqlite3
+from collections import Counter
 from typing import Any, Dict, List, Optional, Tuple
 
 from src.analytics.player_ratings import score_external_player_entry
@@ -19,8 +21,9 @@ from src.ingest.club_names import club_similarity
 
 UEFA_PROVIDER = "UEFA"
 BUNDESLIGA_PROVIDER = "BUNDESLIGA"
+LALIGA_PROVIDER = "LALIGA"
 LEGACY_PROVIDER = "TheStatsAPI"
-PER_MATCH_PROVIDERS = {"uefa": UEFA_PROVIDER, "bundesliga": BUNDESLIGA_PROVIDER}  # competition provider -> payload provider
+PER_MATCH_PROVIDERS = {"uefa": UEFA_PROVIDER, "bundesliga": BUNDESLIGA_PROVIDER, "laliga": LALIGA_PROVIDER}  # competition provider -> payload provider
 MATCH_THRESHOLD = 0.95
 
 
@@ -90,16 +93,23 @@ def _uefa_squads(conn: sqlite3.Connection, comp_id: int, season: str) -> List[Di
     """One squad payload per club, in the stored squad layout, from everyone named in its matchday squads."""
     names: Dict[str, str] = {}
     players: Dict[str, Dict[str, Dict[str, Any]]] = {}
+    positions: Dict[Tuple[str, str], Counter] = {}
     for row, payload in _uefa_player_payloads(conn, comp_id, season):
         names[str(row["home_id"])], names[str(row["away_id"])] = row["home_name"], row["away_name"]
         for e in payload.get("data") or []:
             team_id = str(e.get("team_id") or "")
             if not team_id or not e.get("player_id"):
                 continue
+            seen = positions.setdefault((team_id, e["player_id"]), Counter())
+            if e.get("position"):
+                seen[e["position"]] += 1
+            previous = players.get(team_id, {}).get(e["player_id"]) or {}
             players.setdefault(team_id, {})[e["player_id"]] = {  # later matches overwrite: the latest shirt, age and photo win
-                "id": e["player_id"], "name": e.get("player_name"), "position": e.get("position") or "M",
-                "age": e.get("age"), "nationality": e.get("country"), "market_value": None,
-                "current_team": {"jersey_number": e.get("shirt")}, "photo_url": e.get("photo_url"),
+                "id": e["player_id"], "name": e.get("player_name"),
+                "position": seen.most_common(1)[0][0] if seen else "M",  # the most frequent named one (bench entries name none)
+                "age": e.get("age") or previous.get("age"), "nationality": e.get("country") or previous.get("nationality"),
+                "market_value": None, "current_team": {"jersey_number": e.get("shirt")},
+                "photo_url": e.get("photo_url") or previous.get("photo_url"),
             }
     squads = [{"team": {"id": tid, "name": names.get(tid, "")}, "data": list(squad.values())} for tid, squad in players.items()]
     return _with_market_values(squads, _club_market_values(conn, comp_id, season))
@@ -683,12 +693,17 @@ def build_compare_data(conn: sqlite3.Connection, comp_id: int, comp_key: str, de
                 b["xa"] = None
             averages[pid][skey] = _finalize_compare_bucket(b, mv)
 
+    # Players of the current season first (the compare page opens on the first two), like the Premier League; every
+    # player has an "all" bucket, so only the season itself counts. Before a season's first match, the newest season
+    # with data stands in.
+    current = next((s for s in seasons if any(s in a for a in averages.values())), default_season)
+
     def _sort_key(p: Dict[str, Any]) -> Tuple[int, float, int, int, str]:
         p_avgs = averages.get(str(p["id"]), {})
-        active = 1 if (default_season in p_avgs or "all" in p_avgs) else 0
+        active = 1 if current in p_avgs else 0
         mv = float(p.get("market_value_eur") or 0.0)
-        ga = (p_avgs.get(default_season) or p_avgs.get("all") or {}).get("goals_plus_assists", 0)
-        apps = (p_avgs.get(default_season) or p_avgs.get("all") or {}).get("appearances", 0)
+        ga = (p_avgs.get(current) or p_avgs.get("all") or {}).get("goals_plus_assists", 0)
+        apps = (p_avgs.get(current) or p_avgs.get("all") or {}).get("appearances", 0)
         return (-active, -mv, -int(ga), -int(apps), str(p.get("name") or ""))
 
     profiles = sorted(profiles_map.values(), key=_sort_key)

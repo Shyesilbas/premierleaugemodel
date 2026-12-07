@@ -149,7 +149,7 @@ def list_pending_matches(season: str = DEFAULT_SEASON, competition: str = "premi
 
         existing_payloads: Dict[int, set] = {}
         if comp.provider != "pulselive":
-            payload_provider = "ESPN" if comp.provider == "bundesliga" else "UEFA"
+            payload_provider = "ESPN" if comp.provider in {"bundesliga", "laliga"} else "UEFA"
             payload_rows = conn.execute(
                 "SELECT p.match_id, p.kind FROM external_match_payloads p "
                 "JOIN matches m ON m.match_id = p.match_id "
@@ -179,7 +179,7 @@ def list_pending_matches(season: str = DEFAULT_SEASON, competition: str = "premi
         elif comp.provider == "uefa":
             if "player_stats" not in existing_payloads.get(mid, set()):
                 pending_ids.append(mid)
-        elif comp.provider == "bundesliga":
+        elif comp.provider in {"bundesliga", "laliga"}:
             if "summary" not in existing_payloads.get(mid, set()):
                 pending_ids.append(mid)
 
@@ -575,7 +575,7 @@ def get_batch_refresh_status() -> Dict[str, Any]:
         return dict(_batch_job)
 
 
-STARTUP_REFRESH_COMPETITIONS: tuple[str, ...] = ("premier_league", "champions_league", "europa_league", "bundesliga")
+STARTUP_REFRESH_COMPETITIONS: tuple[str, ...] = ("premier_league", "champions_league", "europa_league", "bundesliga", "la_liga")
 
 
 def should_run_startup_refresh() -> bool:

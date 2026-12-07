@@ -13,6 +13,8 @@ from src.api import state
 from src.api.prediction_service import compute_match_prediction
 from fastapi import APIRouter
 
+REARRANGED_DAYS = 4  # an upcoming match this many days past its week's middle date was moved to a later round
+
 router = APIRouter()
 logger = logging.getLogger("api_server")
 
@@ -228,13 +230,30 @@ def get_grouped_fixtures(season: str = DEFAULT_SEASON, competition: Optional[str
             "days": day_list
         })
 
-    # Determine current gameweek. A postponed match keeps an old week "unplayed" for months, so outside the Premier
-    # League the current week is the first one with an upcoming match that has not been left behind by the calendar.
+    # Determine current gameweek: the first week with an upcoming match still on that week's own dates. A postponed
+    # match keeps its old week "unplayed" for months: outside the Premier League one whose date has passed never counts
+    # (``fresh``), and in every competition one moved more than ``REARRANGED_DAYS`` after the middle date of its week
+    # (rescheduled into a later round) stays listed under its week but no longer holds the current week there.
     current_gw = 1
     dates = {int(r["match_id"]): str(r.get("match_date") or "") for r in db_fixtures}
     today = datetime.now(timezone.utc).date().isoformat()
     fresh = (lambda m: dates.get(int(m["match_id"]), "") >= today) if comp_id != 39 else (lambda m: True)
+    week_middle: Dict[int, str] = {}
+    for gw, days in gw_groups.items():
+        week_dates = sorted(dates.get(int(m["match_id"]), "") for d in days.values() for m in d if dates.get(int(m["match_id"])))
+        if week_dates:
+            week_middle[gw] = week_dates[len(week_dates) // 2]
+
+    def on_schedule(gw: int, m: Dict[str, Any]) -> bool:
+        day, middle = dates.get(int(m["match_id"]), ""), week_middle.get(gw)
+        if not day or not middle:
+            return True
+        return (datetime.fromisoformat(day) - datetime.fromisoformat(middle)).days <= REARRANGED_DAYS
+
     upcoming_gws = [
+        gw for gw in sorted(gw_groups.keys())
+        if any(m.get("status") == "UPCOMING" and fresh(m) and on_schedule(gw, m) for d in gw_groups[gw].values() for m in d)
+    ] or [
         gw for gw in sorted(gw_groups.keys())
         if any(m.get("status") == "UPCOMING" and fresh(m) for d in gw_groups[gw].values() for m in d)
     ] or [
@@ -246,7 +265,9 @@ def get_grouped_fixtures(season: str = DEFAULT_SEASON, competition: Optional[str
     elif gw_groups:
         current_gw = max(gw_groups.keys())
 
-    next_unplayed = next((f for f in raw_fixtures if f.get("status") == "UPCOMING" and fresh(f)), None) or next((f for f in raw_fixtures if f.get("status") == "UPCOMING"), None)
+    # the next match by date, not by week: a rearranged match of an old week must not come before tonight's game
+    by_date = sorted(raw_fixtures, key=lambda f: (dates.get(int(f["match_id"]), "") or "9999", f.get("kickoff_millis") or 0))
+    next_unplayed = next((f for f in by_date if f.get("status") == "UPCOMING" and fresh(f)), None) or next((f for f in by_date if f.get("status") == "UPCOMING"), None)
     next_match_info = None
     if next_unplayed:
         next_match_info = {
