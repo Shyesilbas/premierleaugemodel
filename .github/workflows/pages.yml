@@ -46,7 +46,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # a league's first export writes all its closed seasons once (the Bundesliga took ~29 minutes); routine runs take minutes
+    timeout-minutes: 120
     outputs:
       should_deploy: ${{ steps.gate.outputs.needs_run }}
     env:
