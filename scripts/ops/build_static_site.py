@@ -284,22 +284,7 @@ def export_season(ex: Exporter, competition: str, season: str, current: str, ent
 
     # Team and referee files only change when a match finishes (or a squad/staff update, caught by REFRESH_HOURS).
     keep = not refresh
-    stored_transfers = stored_team_transfers()
-    for team in teams:
-        tid = team["id"]
-        ex.get("/api/teams/staff?" + _q(season=season, team_id=tid, **comp), optional=True, once=keep)
-        for team_season in (season, "all"):
-            ex.get("/api/teams/profile?" + _q(team_id=tid, season=team_season, **comp), optional=True, once=keep)
-        ex.get("/api/teams/scenarios?" + _q(team_id=tid, season=season), optional=True, once=keep)
-        ex.get("/api/teams/attacking-leaders?" + _q(team_id=tid, season=season), optional=True, once=keep)
-        if (tid, season) in stored_transfers:  # stored only: the export never scrapes Transfermarkt
-            ex.get(f"/api/teams/{tid}/transfers?" + _q(season=season), optional=True, once=keep)
-        for venue in VENUES:
-            ex.get(
-                "/api/teams/tactics?" + _q(team_id=tid, season=season, venue=None if venue == "all" else venue),
-                optional=True,
-                once=keep,
-            )
+    export_team_files(ex, competition, season, teams, once=keep)
     if competition == DEFAULT_COMPETITION or _is_national_league(competition):  # manager records cover league matches only
         export_manager_performance(ex, staff, once=keep)
     for match in _matches(grouped):
@@ -348,6 +333,28 @@ def export_season(ex: Exporter, competition: str, season: str, current: str, ent
         f"{'' if refresh else f', kept {kept_upcoming} unplayed matches beyond {NEAR_KICKOFF_DAYS} days'}",
         flush=True,
     )
+
+
+def export_team_files(ex: Exporter, competition: str, season: str, teams: list, once: bool) -> None:
+    """A season's per-team files: staff, profile, score states, attacking leaders, stored transfers and tactics."""
+    comp = _comp(competition)
+    stored_transfers = stored_team_transfers()
+    for team in teams:
+        tid = team["id"]
+        ex.get("/api/teams/staff?" + _q(season=season, team_id=tid, **comp), optional=True, once=once)
+        for team_season in (season, "all"):
+            ex.get("/api/teams/profile?" + _q(team_id=tid, season=team_season, **comp), optional=True, once=once)
+        if competition == DEFAULT_COMPETITION:  # score states need minute-by-minute events the other feeds lack
+            ex.get("/api/teams/scenarios?" + _q(team_id=tid, season=season), optional=True, once=once)
+        ex.get("/api/teams/attacking-leaders?" + _q(team_id=tid, season=season), optional=True, once=once)
+        if (tid, season) in stored_transfers:  # stored only: the export never scrapes Transfermarkt
+            ex.get(f"/api/teams/{tid}/transfers?" + _q(season=season), optional=True, once=once)
+        for venue in VENUES:
+            ex.get(
+                "/api/teams/tactics?" + _q(team_id=tid, season=season, venue=None if venue == "all" else venue),
+                optional=True,
+                once=once,
+            )
 
 
 def export_manager_performance(ex: Exporter, staff: dict | None, once: bool) -> None:
@@ -608,9 +615,13 @@ def main() -> int:
                 previous = ex.prev_state.get(backfill_key, {}).get("signature")
                 if not ex.keep_existing or previous == version:
                     if ex.keep_existing and _is_national_league(competition):
-                        # the manager modal of that season's managers (added after the first backfill), each file once
+                        # the manager modal of that season's managers and the season's team files (team profile tab,
+                        # manager changes; added after the first backfill), each file once
                         staff = ex.get("/api/teams/staff?" + _q(season=season, **_comp(competition)), optional=True)
                         export_manager_performance(ex, staff, once=True)
+                        ex.get("/api/teams/manager-changes?" + _q(season=season, **_comp(competition)), optional=True, once=True)
+                        teams = (ex.get("/api/teams?" + _q(season=season, **_comp(competition)), optional=True) or {}).get("teams", [])
+                        export_team_files(ex, competition, season, teams, once=True)
                     continue
                 # an earlier backfill of this season under an older competition version: rewrite instead of keep
                 backfill_match_pages(ex, competition, season, rewrite=previous is not None and competition in BACKFILL_VERSION_BY_COMPETITION)

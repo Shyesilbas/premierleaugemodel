@@ -1,213 +1,324 @@
-# Premier League Match Analysis & Predictive Modeling System
+# Premier League Model App
 
-Premier League maçları için uçtan uca maç analizi ve tahmin platformu: ham maç verisinden maç öncesi özellikler (`shift(1)`, veri sızıntısız), gol skor matrisi modeli, 1X2 maç sonucu sınıflandırma modeli, beş sayım modeli (korner, kart, kurtarış, ofsayt, taç), FastAPI backend servisi ve React/Vite kullanıcı arayüzü.
+Çok ligli bir futbol analiz platformu. Python 3.12 ile yazılmış bir veri, özellik ve model hattı ile bir FastAPI servisi var; arayüz React 19, Vite ve Tailwind ile yazıldı.
 
-**Veri ve Model Kapsamı:** 5 sezon, 1.900 fikstür (1.608 oynanmış maç; 2026/27 kilitli canlı sezon, 88 oynanmış maç). Ayrıntılı durum için: [docs/project_status.md](docs/project_status.md).
+- **Premier League:** maç öncesi tahmin modelleri, model denetim sayfası ve ileriye dönük tahmin kaydı (paper trading).
+- **Bundesliga, La Liga, Serie A:** yalnızca veri, model yok. Fikstür, puan durumu, maç detayı, takım ve oyuncu profilleri, teknik direktör geçmişi, taktik profil, transferler ve Transfermarkt piyasa değerleri PL ile aynı ortak kodla sunulur.
+- **Şampiyonlar Ligi ve Avrupa Ligi:** yalnızca veri, model yok.
+
+**Canlı demo:** [shyesilbas.github.io/premierleaugemodel](https://shyesilbas.github.io/premierleaugemodel/). Bu, API'nin statik bir kopyasıdır ve GitHub Actions ile güncellenir (bkz. [Canlı demo](#canlı-demo-github-pages)).
+
+Güncel veri sayıları, model metrikleri ve bilinen sınırlar tek yerde tutulur: [docs/project_status.md](docs/project_status.md).
 
 ---
 
-## Kurulum ve Calistirma Rehberi
+## İçindekiler
 
-Bu depoyu yeni klonlayan bir gelistiricinin projeyi yerel ortaminda calisir duruma getirmesi icin asagidaki adimlari izlemesi gerekmektedir.
+1. [Kapsam](#kapsam)
+2. [Kurulum](#kurulum)
+3. [Çalıştırma](#çalıştırma)
+4. [Veri ve senkronizasyon](#veri-ve-senkronizasyon)
+5. [Modeller (yalnızca Premier League)](#modeller-yalnızca-premier-league)
+6. [İleriye dönük ölçüm (paper trading)](#ileriye-dönük-ölçüm-paper-trading)
+7. [Değerlendirme ilkeleri](#değerlendirme-ilkeleri)
+8. [Canlı demo (GitHub Pages)](#canlı-demo-github-pages)
+9. [Test ve doğrulama](#test-ve-doğrulama)
+10. [Proje yapısı ve dokümantasyon](#proje-yapısı-ve-dokümantasyon)
+
+---
+
+## Kapsam
+
+Bütün turnuvalar tek bir yapılandırma dosyasında tanımlıdır: [config/competitions.yaml](config/competitions.yaml). Puan tablosu bölgeleri (Şampiyonlar Ligi, küme düşme vb.) de buradan okunur.
+
+| Turnuva | Anahtar | `competition_id` | Sezonlar | Model | Ana kaynaklar |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Premier League | `premier_league` | 39 | 2019/20–2026/27 | Var | PulseLive (Opta), TheStatsAPI (xG, oran), Transfermarkt |
+| Bundesliga | `bundesliga` | 78 | 2019/20–2026/27 | Yok | DFL açık akışı, ESPN, Transfermarkt |
+| La Liga | `la_liga` | 140 | 2019/20–2026/27 | Yok | laliga.com, ESPN, Transfermarkt |
+| Serie A | `serie_a` | 135 | 2019/20–2026/27 | Yok | Lega Serie A API, ESPN, Transfermarkt |
+| Şampiyonlar Ligi | `champions_league` | 2 | 2022/23–2026/27 | Yok | UEFA açık API, TheStatsAPI |
+| Avrupa Ligi | `europa_league` | 3 | 2022/23–2026/27 | Yok | UEFA açık API, TheStatsAPI |
+
+Kaynakların ayrıntısı: [docs/data_sources.md](docs/data_sources.md).
+
+**Sadece Premier League'de olan özellikler:**
+
+- Tahmin ve model denetim sayfaları. Diğer turnuvalarda `/api/predict` 404 döner.
+- Takım profilindeki skor durumu sekmesi. Bu sekme dakika dakika şut ve korner olaylarına ihtiyaç duyar; diğer liglerin kayıtlı akışlarında bu olaylar yok.
+
+Arayüz bu farkları turnuva yetenek bayraklarıyla (`hasModel`, `hasAudit`, `hasTeamProfile`, `hasScoreStates`) yönetir; ayrıntı için [frontend/src/context/README.md](frontend/src/context/README.md).
+
+---
+
+## Kurulum
 
 ### Gereksinimler
 
-- **Python:** 3.12 (veya 3.11+)
-- **Node.js:** Node ^20.19.0 veya >=22.12.0 (Vite 8 destegi icin)
-- **Paket Yoneticisi:** `npm` (veya `pnpm` / `yarn`)
-- **Isletim Sistemi:** Linux, macOS veya WSL (Windows Subsystem for Linux)
+- Python 3.12
+- Node.js `^20.19.0` veya `>=22.12.0` (Vite 8 bu sürümleri ister)
+- macOS, Linux veya WSL
+- İsteğe bağlı: veri paketini indirmek için `gh` (GitHub CLI)
 
----
-
-### Adim 1: Depoyu Klonlayin
+### 1. Depoyu klonlayın
 
 ```bash
-git clone https://github.com/Serhathy/premierLeaugeModelApp.git
-cd premierLeaugeModelApp
+git clone https://github.com/Shyesilbas/premierleaugemodel.git
 ```
-
----
-
-### Adim 2: Python Sanal Ortamini Olusturun ve Bagimliliklari Yukleyin
 
 ```bash
-# Sanal ortam olusturma
-python3 -m venv .venv
-
-# Sanal ortami etkinlestirme
-# macOS / Linux:
-source .venv/bin/activate
-# Windows (PowerShell):
-# .venv\Scripts\Activate.ps1
-
-# Temel calisma zamani bagimliliklarini yukleme
-pip install -r requirements.txt
-
-# Gelistirme, test ve linter bagimliliklarini yukleme (onerilen)
-pip install -r requirements-dev.txt
+cd premierleaugemodel
 ```
 
----
-
-### Adim 3: Frontend Bagimliliklarini Yukleyin
+### 2. Python ortamını kurun
 
 ```bash
-cd frontend
-npm install
-cd ..
+python3 -m venv .venv && source .venv/bin/activate
 ```
+
+```bash
+pip install -r requirements.txt -r requirements-dev.txt
+```
+
+### 3. Frontend bağımlılıklarını kurun
+
+```bash
+cd frontend && npm install && cd ..
+```
+
+### 4. Veriyi indirin
+
+Veri dosyaları git'te tutulmaz: `data/football.db`, Parquet dosyaları ve ham maç önbelleği yeniden üretilebilir oldukları için `.gitignore`'dadır. Git'te yalnızca üretim modelleri (`models/production/premier_league/`), donmuş tahmin kaydı (`1x2_forecast_log.jsonl`) ve `manager_changes.json` vardır.
+
+En hızlı yol, canlı demonun kullandığı veri paketini `demo-data` sürümünden indirmektir. Paket `data/football.db` ve `data/competitions/` klasörlerini içerir:
+
+```bash
+gh release download demo-data -p data-lake.tar.gz && tar -xzf data-lake.tar.gz && rm data-lake.tar.gz
+```
+
+Paketteki kopyalar eski olabilir. Git'te tutulan iki dosyanın güncel halini geri almak için:
+
+```bash
+git checkout -- data/competitions/premier_league/processed/1x2_forecast_log.jsonl data/competitions/premier_league/processed/manager_changes.json
+```
+
+Veriyi sıfırdan çekmek de mümkün; komutlar [Veri ve senkronizasyon](#veri-ve-senkronizasyon) bölümünde.
+
+### 5. Ortam değişkenleri (isteğe bağlı)
+
+Arayüzü yerelde açmak için hiçbiri gerekmez. Yalnızca ilgili işi yapacaksanız tanımlayın:
+
+| Değişken | Ne için |
+| :--- | :--- |
+| `THESTATSAPI_API_KEY` | PL, UCL ve UEL için xG, oran ve oyuncu verisi |
+| `API_FOOTBALL_KEY`, `RAPIDAPI_KEY` | Yedek kaynaklar |
+| `PLM_ADMIN_TOKEN` | API'deki yönetici uçları (senkron tetikleme) |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Senkron bildirimleri |
+| `PLM_DATA_DIR`, `PLM_MODELS_DIR`, `PLM_MODELS_ROOT`, `PLM_REPORTS_DIR` | Deneyleri üretim dosyalarından ayrı bir klasörde çalıştırmak |
+| `PLM_SEASON` | Varsayılan sezonu değiştirmek |
+| `PLM_CORS_ORIGINS` | API'ye izin verilen ek arayüz adresleri |
+
+Anahtarları hiçbir zaman depoya yazmayın.
 
 ---
 
-### Adim 4: Uygulamayi Baslatin
+## Çalıştırma
 
-Uygulamayi hem FastAPI backend hem de Vite frontend servisleriyle birlikte tek komutla calistirabilirsiniz:
+Backend ve frontend'i birlikte başlatmak için:
 
 ```bash
 python3 start.py
-# veya
-./start.sh
 ```
 
-Bu baslatici:
-- Gerekli portlari (FastAPI icin `8000`, Vite icin `5173`) kontrol eder ve eski surecleri temizler.
-- `frontend/node_modules` eksikse otomatik olarak yukler.
-- Her iki servisi paralel baslatir ve `Ctrl+C` ile her ikisini de duzenli sekilde kapatir.
+`./start.sh` aynı işi yapar. Başlatıcı şunları yapar:
 
-Baslatma sonrasi erisim noktalari:
-- **Web Arayuzu (Dashboard):** [http://localhost:5173](http://localhost:5173)
-- **Model API (FastAPI):** [http://127.0.0.1:8000](http://127.0.0.1:8000)
-- **Swagger API Dokumantasyonu:** [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
+- Bu projenin 8000 ve 5173 portlarında kalmış eski süreçlerini kapatır. Başka bir programın tuttuğu portu yalnızca `--force` ile kapatır.
+- `git pull --ff-only` ile güncellemeleri çeker ve oynanmayı bekleyen maçları arka planda yeniler. `--no-sync` ikisini de atlar.
+- `--dev` ile canlı yenileme açılır (`uvicorn --reload` ve `vite dev`).
+- `Ctrl+C` iki servisi birlikte kapatır.
 
-#### Alternatif: Servisleri Ayri Ayri Calistirma
+Erişim adresleri:
 
-Gelistirme sirasinda servisleri ayri terminallerde calistirmak isterseniz:
+- Arayüz: http://localhost:5173
+- API: http://127.0.0.1:8000
+- Swagger: http://127.0.0.1:8000/docs
+
+Servisleri ayrı terminallerde çalıştırmak için:
 
 ```bash
-# Terminal 1 - Backend API:
 uvicorn src.api.server:app --reload --host 127.0.0.1 --port 8000
+```
 
-# Terminal 2 - Frontend Dashboard:
+```bash
 cd frontend && npm run dev
 ```
 
----
-
-### Adim 5: Testleri ve Kod Kalitesini Dogrulayin
-
-Kod tabaninin dogrulugunu teyit etmek icin test paketini ve statik analiz araclarini calistirin:
-
-```bash
-# Python test paketini calistirma (90+ birim ve entegrasyon testi)
-pytest
-
-# Python linter kontrolu (Ruff)
-ruff check .
-
-# Frontend tip ve lint kontrolu
-cd frontend && npm run lint
-
-# Frontend production derleme kontrolu
-npm run build
-```
+API uçlarının listesi: [src/api/README.md](src/api/README.md).
 
 ---
 
-### Adim 6: (Opsiyonel) Veri ve Model Pipeline'ini Calistirin
+## Veri ve senkronizasyon
 
-Depo icerisinde egitilmis uretim modelleri (`models/production/premier_league/*.joblib`) ve islenmis yerel veritabani (`data/football.db`) hazir olarak bulunmaktadir. Uygulamayi calistirmak icin pipeline'i tekrar kosturmaniz **gerekmez**.
+Bütün turnuvalar aynı SQLite veritabanını paylaşır: `data/football.db`. Her satır kendi turnuvasının `competition_id` değerini taşır. Turnuvaya özel ham ve işlenmiş dosyalar `data/competitions/<anahtar>/` altında durur.
 
-Eger ham veriden ozellik cikarimini, model egitimlerini ve otomatik benchmark raporlarini sifirdan yeniden uretmek isterseniz:
+Sık kullanılan komutlar:
+
+| İş | Komut |
+| :--- | :--- |
+| PL sezonunu senkronla | `python3 -m src.ingest.sync_season_data --season-name 2026_27 --season-id <id>` |
+| PL maç öncesi kadrolar | `python3 -m src.ingest.sync_prematch_lineups --season 2026_27 --hours-ahead 2` |
+| UCL veya UEL | `python3 -m src.ingest.sync_competition --competition champions_league --season 2026_27` |
+| Bundesliga | `python3 -m src.ingest.sync_bundesliga_match_data --workers 4` |
+| La Liga | `python3 -m src.ingest.sync_laliga_match_data --workers 4` |
+| Serie A | `python3 -m src.ingest.sync_seriea_match_data --workers 4` |
+| Lig piyasa değerleri | `python3 -m src.ingest.fetch_transfermarkt_league --competition <anahtar> --skip-history` |
+| Türetilmiş PL tablolarını yeniden kur | `python3 -m src.pipeline.rebuild` |
+
+Bütün araçların listesi `python3 -m src.ingest` komutuyla görülür; her aracın `--help` çıktısı vardır. Tam referans: [docs/scripts_reference.md](docs/scripts_reference.md).
+
+Uyarılar:
+
+- Ham dosyalar bir kez indirildikten sonra tekrar indirilmez; senkronlar yalnızca eksikleri çeker.
+- `transfermarkt-api.fly.dev` hız sınırlıdır: sıralı isteklerde yaklaşık saniyede 1, paralelde hemen 429 döner. Piyasa değeri geçmişlerini sıralı ve bekleme süreli çekin.
+- Veritabanına dosya olarak bakmayın; `sqlite3 data/football.db "SELECT ... LIMIT 5;"` kullanın.
+
+---
+
+## Modeller (yalnızca Premier League)
+
+Üretim modelleri `models/production/premier_league/` klasöründedir. Model mimarileri ve güncel metrikler [docs/project_status.md](docs/project_status.md) dosyasında ve model raporlarında tutulur; buradaki tablo yalnızca özet içindir.
+
+| Model | Kısa tanım | Rapor |
+| :--- | :--- | :--- |
+| Gol (skor matrisi) | Bağımsız Poisson ve Dixon-Coles ile 13x13 skor matrisi, 60 özellik. 1X2 olasılıklarına hizalanır; 1,5, 2,5 ve 3,5 üst ile karşılıklı gol olasılıkları kalibre edilir. | [goals_model.md](docs/reports/models/goals_model.md) |
+| 1X2 maç sonucu | 74 özellikli çok terimli lojistik regresyon ve OOF sıcaklık/bias kalibrasyonu | [outcome_1x2_model.md](docs/reports/models/outcome_1x2_model.md) |
+| Sayım modelleri | Taç, ofsayt, kart ve şut özellikli modellerle çalışır. Korner ve kurtarış eğitim ortalamasını (`training_mean`) kullanır. | [docs/reports/models/](docs/reports/models/) |
+
+Bir sayım modeli, hem çapraz doğrulama kapısını hem de kronolojik dış sezon kapısını geçerse özellikli modele alınır. Geçemezse eğitim ortalaması kullanılır ve API `model_skill: "baseline"` döner.
+
+Modelleri yeniden eğitmek için:
 
 ```bash
 python3 run_full_pipeline.py
 ```
 
-- Pipeline yerel ham onbellekten calisir; dis agdan veri cekmez ve SQLite semasini bozmaz.
-- Pipeline calistirildiktan sonra yeni modellerin bellege yuklenmesi icin API servisini yeniden baslatin.
+- Hat yerel önbellekten çalışır ve dışarıdan veri çekmez.
+- Aşamaları sırasıyla `rebuild`, `audits`, `counts`, `outcome` ve `goals`'tur.
+- Eğitimden sonra yeni modellerin yüklenmesi için API'yi yeniden başlatın.
+- Deneylerde `models/production/` klasörünün üzerine yazmayın; `PLM_*` değişkenleriyle ayrı bir klasörde çalışın.
 
 ---
 
-## Modeller
+## İleriye dönük ölçüm (paper trading)
 
-| Model | Uretimdeki Mimarisi | Performans & Durum | Rapor |
-| :--- | :--- | :--- | :--- |
-| **Gol (Skor Matrisi)** | 13x13 matris (`v1.6`): bagimsiz Poisson x Dixon-Coles tau, lambda = lambda_Feat (`w_dc=0`), full 60 ozellik (`exp_match_xg_10` ve `exp_venue_match_xg` dahil), alpha=3; egitim/degerlendirme/API'de 1X2 (`v1.4`) marjinaline hizalanir | [Uretimde] Skor dagilimi (NLL 2.9673), 2.5 Ust'te prior'i 3/3 sezonda ve anlamli geciyor (LL 0.6763, haftalik refit 0.6752, Delta -0.0085); KG LL 0.6805 (etiket kilitli) | [goals_model.md](docs/reports/models/goals_model.md) |
-| **1X2 Mac Sonucu** | 74 ozellikli (`v1.4`) L2 duzenlilestirilmis cok terimli lojistik regresyon (`C=0.003`) + ayristirilmis L2 cezali OOF sicaklik/bias kalibrasyonu (`reg_temp=0.10, reg_bias=0.50`) | [Uretimde] 3 dis sezonda (`N=1,140`) Pooled LL 0.9732 (Brier 0.5790, RPS 0.1977, Isabet %54.47); 304 holdout LL 1.024 (`Acc %50.33`) vs 1.092 | [outcome_1x2_model.md](docs/reports/models/outcome_1x2_model.md) |
-| **Korner** | Sabit ortalama (`training_mean`) | [Baseline] Gelistirme dis sezon kapisinda (1/2) elendigi icin durust ortalama korundu (holdout RMSE 3.2276) | [corners_model.md](docs/reports/models/corners_model.md) |
-| **Tac** | Ridge (`alpha=100.0`), 14 ozellik | [Uretimde] Gelistirme dis sezon 2/2 basarim (holdout RMSE 6.9994 vs 7.3884) | [throws_model.md](docs/reports/models/throws_model.md) |
-| **Ofsayt** | Ridge (`alpha=250.0`), 10 ozellik | [Uretimde] Gelistirme dis sezon 2/2 basarim (holdout RMSE 1.9263 vs 2.0356) | [offsides_model.md](docs/reports/models/offsides_model.md) |
-| **Kart** | Sabit ortalama (`training_mean`) | [Baseline] Ozellikli aday dis sezon kapisini gecemedigi (1/2) icin durust ortalama korundu (holdout RMSE 1.9744) | [cards_model.md](docs/reports/models/cards_model.md) |
-| **Kurtaris** | Sabit ortalama (`training_mean`) | [Baseline] Dis sezon kapisi gecilemedigi (0/2) icin durust ortalama korundu (holdout RMSE 2.3633) | [saves_model.md](docs/reports/models/saves_model.md) |
+Kilitli 2026/27 sezonunda modelin piyasaya karşı başarısı ileriye dönük olarak ölçülür.
 
-Sayim modellerinde ozellikli bir model ancak hem CV kapisini hem de kronolojik dis sezon test kapisini gecerse uretim modeline alinir. Gecemezse sabit ortalama kullanilir ve API `model_skill: "baseline"` degeri doner.
-
----
-
-## Ileriye Donuk Olcum (Paper Trading)
-
-Canli 2026/27 sezonunda model tahminlerinin piyasaya karsi performansini ileriye donuk (out-of-sample forward test) olcmek icin:
+Önümüzdeki 14 günün tahminlerini dondurmak için:
 
 ```bash
-# Gelecek 14 gunun mac tahminlerini dondurarak log dosyasina ekle:
 python3 -m src.analytics.prospective_1x2_benchmark snapshot --horizon-days 14
+```
 
-# Oynanmis ve sonuclanmis maclari puanla:
+Sonuçlanan maçları puanlamak için:
+
+```bash
 python3 -m src.analytics.prospective_1x2_benchmark score
 ```
 
-Tahminler `data/competitions/premier_league/processed/1x2_forecast_log.jsonl` dosyasina yalnizca ekleme (append-only) yontemiyle yazilir; puan karti `reports/prospective_1x2_scorecard.json` uzerinden takip edilir. Protokol kurallari: [Paper Trading Protokolu](docs/paper_trading_protocol_2026_27.md).
+Tahminler `data/competitions/premier_league/processed/1x2_forecast_log.jsonl` dosyasına yalnızca eklenerek yazılır; eski kayıtlar değiştirilmez. Puan kartı `reports/prospective_1x2_scorecard.json` dosyasındadır. Kurallar: [docs/paper_trading_protocol_2026_27.md](docs/paper_trading_protocol_2026_27.md).
 
 ---
 
-## Degerlendirme Ilkeleri (Sifir Sizinti / Zero Leakage)
+## Değerlendirme ilkeleri
 
-Metodolojik kurallarin tamami: [Metodolojik Anayasa (Ana Rapor, Bolum 8)](docs/reports/premier_league_models_comprehensive_report.md#bölüm-8-metodolojik-anayasa--sıfır-sızıntı-zero-leakage).
+Kuralların tamamı ana raporun 8. bölümündedir: [Metodolojik Anayasa](docs/reports/premier_league_models_comprehensive_report.md#bölüm-8-metodolojik-anayasa--sıfır-sızıntı-zero-leakage).
 
-1. **Sifir Veri Sizintisi (Zero Leakage):** Tum mac oncesi metrikler `shift(1)` ile gecmis maclardan hesaplanir; ayni baslama saatindeki maclar birbirinden bagimsiz tutulur.
-2. **Kilitli Sezon:** 2026/27 sezonu model egitiminde veya hiperparametre seciminde kullanilmaz, yalnizca ileriye donuk raporlanir.
-3. **Ic Ice Gecmis Degerlendirme (Nested CV):** Model kararlari yalnizca egitim sezonlarindaki expanding-window katlariyla verilir; test setine sizma yapilmaz.
-4. **Sadelik Kapisi:** Karmasik model, basit referans modelini kronolojik dis testte anlamli derecede gecmedikce reddedilir; uretimde gereksiz karmasiklik barindirilmaz.
-5. **Istatistiki Belirsizlik:** Alt grup analizlerinde bootstrap guven araliklari (%95 CI) ve coklu hipotez duzeltmesi (BH-FDR) uygulanir.
+1. **Sızıntı yok:** Maç öncesi bütün metrikler `shift(1)` ile yalnızca daha önce oynanmış maçlardan hesaplanır. Aynı saatte başlayan maçlar birbirini görmez. Eğitim ve canlı tahmin aynı özellik kodunu kullanır.
+2. **Kilitli sezon:** 2026/27 eğitimde, hiperparametre seçiminde ve kapı kararlarında kullanılmaz; yalnızca ileriye dönük raporlanır.
+3. **İç içe değerlendirme:** Model kararları yalnızca eğitim sezonlarındaki genişleyen pencere katlarıyla verilir.
+4. **Sadelik kapısı:** Karmaşık bir model, basit referansı kronolojik dış testte anlamlı biçimde geçmedikçe reddedilir.
+5. **Belirsizlik:** Alt grup analizlerinde bootstrap güven aralıkları (%95) ve BH-FDR düzeltmesi kullanılır.
 
 ---
 
-## Dokumantasyon Haritasi
+## Canlı demo (GitHub Pages)
 
-```
-README.md                      <- Genel bakis ve kurulum rehberi
-AGENTS.md                      <- Ajanlar icin kurallar, risk haritasi ve modül yönlendirme (CLAUDE/GEMINI/CODEX)
-data/
-├── football.db                <- Ortak SQLite; her mac satiri competition_id tasir (39 PL, 2 UCL, 3 UEL)
-└── competitions/<anahtar>/    <- Turnuva basina raw/ ve processed/ (parquet, ozellikler, tahmin gunlugu)
-models/production/<anahtar>/   <- Turnuva basina egitilmis modeller
-docs/
-├── README.md                  <- Tum /docs mimari haritasi
-├── project_status.md          <- Guncel proje durumu, bilinen sinirlar, yol haritasi
-├── artifact_registry.md       <- Veri setleri ve model artefaktlari kayit defteri
-├── data_and_ui_catalog.md     <- Veri semasi, taktik metrikler ve arayuz gosterimleri
-├── data_sources.md            <- Turnuva veri kaynaklari ve script kataloğu
-├── model_api_integration.md   <- Model ciktilari -> FastAPI uclari -> React bilesenleri
-├── paper_trading_protocol_2026_27.md  <- 2026/27 sezonu canli test protokolü
-├── scripts_reference.md       <- Tum scriptlerin gorevleri ve kullanim referansi
-└── reports/                   <- El ile tutulan model ve sistem mimari raporlari (`models/*.md`)
-reports/
-├── README.md                  <- Üretilmiş raporlar ve tarihsel denetim indeksi
-├── model_benchmarks.md        <- Pipeline tarafindan uretilen benchmark skorlari
-├── data_quality.md            <- Veri kalitesi ve eksik veri analiz raporu
-├── audits/                    <- Tarihsel adli denetim kayitlari
-└── experiments/               <- Tarih damgali deney/ablasyon ciktisi
-```
+Demo, FastAPI uygulamasının statik JSON kopyasıyla çalışır; arka planda sunucu yoktur. Bu kopyayı [scripts/ops/build_static_site.py](scripts/ops/build_static_site.py) üretir.
 
-| Konu | Baglanti |
+- **İş akışı:** [.github/workflows/pages.yml](.github/workflows/pages.yml).
+- **Ne zaman çalışır:** 30 dakikalık zamanlayıcı yalnızca bir maç bittiğinde veya bir PL maçı yaklaştığında devam eder. Bu kontrol bir kapı adımında yapılır.
+- **Ne yapar:**
+  1. `demo-data` sürümünden veri paketini ve önceki export'u indirir.
+  2. Güncel sezonu senkronlar.
+  3. Yalnızca güncel sezonu yeniden export eder.
+  4. Sonucu sürüme geri yükleyip yayınlar.
+- **Kapanmış sezonlar:** Her biri bir kez yazılır ve `_export_state.json` dosyasına kaydedilir.
+- **Yeni bir lig veya büyük bir veri eklerken:** Ağır işi yerelde yapın:
+  1. Senkronları ve önbellekleri doldurun.
+  2. İlk export'u yerelde çalıştırın.
+  3. Veri paketini `scripts/ops/publish_pages_data.sh` ile yükleyin.
+  4. Kodu bundan sonra gönderin.
+- **Harici istek yok:** Export, dosya başına harici API çağırmaz. Örneğin Transfermarkt geçmişleri ve transferleri yalnızca veritabanında kayıtlıysa yazılır.
+
+Ayrıntı: [docs/scripts_reference.md](docs/scripts_reference.md).
+
+---
+
+## Test ve doğrulama
+
+| Kontrol | Komut |
 | :--- | :--- |
-| Tum Dokumantasyon Haritasi | [docs/README.md](docs/README.md) |
-| Model Mimarileri, Sonuclar ve Deneyler | [docs/reports/models/](docs/reports/models/) |
-| Kapsamli Sistem Raporu & Anayasa | [Ana Rapor](docs/reports/premier_league_models_comprehensive_report.md) |
-| Guncel Model Benchmark Sonuclari | [Model Benchmarks](reports/model_benchmarks.md) |
-| Veri Kalitesi ve Kapsam | [Data Quality](reports/data_quality.md) |
-| Veri Semasi ve Taktik Alanlar | [Veri Kataloğu](docs/data_and_ui_catalog.md) |
-| API Alan Eslestirmeleri | [Model API Entegrasyonu](docs/model_api_integration.md) |
-| Canli Sezon Takibi (Paper Trading) | [Paper Trading Protokolu](docs/paper_trading_protocol_2026_27.md) |
-| Script Referansi ve Envanteri | [Script Referansi](docs/scripts_reference.md) |
-| Uretilen Raporlar & Denetimler | [reports/README.md](reports/README.md) |
+| Python testleri | `pytest -q` |
+| Python lint | `ruff check .` |
+| Frontend tasarım kuralları | `cd frontend && npm run lint:design` |
+| Frontend lint | `cd frontend && npm run lint` |
+| Frontend derleme | `cd frontend && npm run build` |
+| Hepsi birden | `./scripts/verify.sh` |
+
+`verify.sh` sırayla şunları çalıştırır:
+
+- emoji, doküman ve API ucu kontrolleri (`check_no_emoji.py`, `check_docs.py`, `check_api_endpoints.py`)
+- temel pytest kontrolleri
+- frontend tasarım kuralları, lint ve derleme
+
+Güncel test sayısı [docs/project_status.md](docs/project_status.md) dosyasındadır.
+
+---
+
+## Proje yapısı ve dokümantasyon
+
+```
+config/competitions.yaml        Turnuva kayıtları, kaynaklar ve puan tablosu bölgeleri
+src/
+  ingest/                       Veri çekme araçları (python3 -m src.ingest listeler)
+  processing/, features/        Maç tabloları ve maç öncesi özellikler
+  pipeline/                     Türetilmiş tabloları sırayla yeniden kurar
+  models/                       Eğitim ve kapı kodu
+  analytics/                    Benchmark, paper trading ve takım analizleri
+  api/                          FastAPI uygulaması ve rotalar
+  db/, competitions/            SQLite şeması ve turnuva yardımcıları
+frontend/                       React 19 + Vite + Tailwind arayüzü
+data/                           Yeniden üretilebilir veri (git'te yok, demo-data sürümünden indirilir)
+models/production/<anahtar>/    Üretim modelleri
+scripts/                        Kontroller ve operasyon betikleri (ops/)
+docs/                           Modüller arası rehberler, kayıt defterleri ve model raporları
+reports/                        Üretilmiş raporlar ve donmuş denetimler
+tests/                          pytest paketi
+```
+
+Her modülün kuralları kendi `README.md` dosyasındadır (`src/<modül>/README.md`, `frontend/src/<modül>/README.md`). Yapay zeka ajanları için kurallar [AGENTS.md](AGENTS.md) dosyasındadır.
+
+| Konu | Belge |
+| :--- | :--- |
+| Bütün dokümanların haritası | [docs/README.md](docs/README.md) |
+| Güncel durum, sayılar ve sınırlar | [docs/project_status.md](docs/project_status.md) |
+| Veri kaynakları | [docs/data_sources.md](docs/data_sources.md) |
+| Veri şeması ve arayüz gösterimleri | [docs/data_and_ui_catalog.md](docs/data_and_ui_catalog.md) |
+| Model çıktısından API'ye ve arayüze | [docs/model_api_integration.md](docs/model_api_integration.md) |
+| Veri ve model artefaktları | [docs/artifact_registry.md](docs/artifact_registry.md) |
+| Bütün betikler | [docs/scripts_reference.md](docs/scripts_reference.md) |
+| Model raporları | [docs/reports/models/](docs/reports/models/) |
+| Kapsamlı sistem raporu | [Ana rapor](docs/reports/premier_league_models_comprehensive_report.md) |
+| Benchmark ve veri kalitesi | [reports/model_benchmarks.md](reports/model_benchmarks.md), [reports/data_quality.md](reports/data_quality.md) |
+| Paper trading protokolü | [docs/paper_trading_protocol_2026_27.md](docs/paper_trading_protocol_2026_27.md) |
+| Üretilmiş raporlar ve denetimler | [reports/README.md](reports/README.md) |
