@@ -766,6 +766,13 @@ def _formation_usage(rows: list[dict[str, Any]], limit: int = 3) -> list[dict[st
 @lru_cache(maxsize=256)
 def get_team_tactical_profile(team_id: int, season: str = "all", venue: str = "all") -> dict[str, Any]:
     by_team, team_names = load_team_match_rows()
+    return tactical_profile_from_rows(by_team, team_names, team_id, season, venue)
+
+
+def tactical_profile_from_rows(
+    by_team: dict[int, list[dict[str, Any]]], team_names: dict[int, str], team_id: int, season: str = "all", venue: str = "all"
+) -> dict[str, Any]:
+    """The profile of one team against the other teams of ``by_team`` (one league's team-match rows, any source)."""
     venue_key = venue if venue in ("home", "away") else "all"
     selected = [
         row

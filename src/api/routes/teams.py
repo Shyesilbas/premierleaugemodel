@@ -226,8 +226,13 @@ def get_teams(season: Optional[str] = None, competition: Optional[str] = None):
 
 
 @router.get("/api/teams/manager-changes")
-def get_manager_changes(season: str = DEFAULT_SEASON):
+def get_manager_changes(season: str = DEFAULT_SEASON, competition: Optional[str] = None):
     """Place verified appointment events on each team's first subsequent league fixture."""
+    comp_id = _competition_id(competition)
+    if comp_id != PREMIER_LEAGUE_ID:  # other leagues: the head coach named in each match's payload
+        from src.api.competition_squads import manager_changes
+        with closing(get_db()) as conn:
+            return manager_changes(conn, comp_id, season)
     if season not in (DEFAULT_SEASON, "all") and season in state._historical_manager_changes_cache:
         return state._historical_manager_changes_cache[season]
 
@@ -291,6 +296,11 @@ def get_manager_changes(season: str = DEFAULT_SEASON):
 @router.get("/api/teams/manager-performance")
 def get_manager_performance(team_id: int, manager_name: str, season: str = "all"):
     """Summarize a manager's completed league matches against each opponent."""
+    from src.api.competition_squads import manager_performance, team_competition
+    with closing(get_db()) as conn:
+        comp_id = team_competition(conn, team_id)
+        if comp_id is not None:  # Bundesliga, La Liga, Serie A: head coach per match from the stored payloads
+            return manager_performance(conn, comp_id, team_id, manager_name, season)
     changes_path = PROCESSED_DIR / "manager_changes.json"
     rosters_path = PROCESSED_DIR / "team_manager_rosters.json"
     staff_path = PROCESSED_DIR / "team_staff.json"
@@ -915,7 +925,8 @@ def fetch_club_transfers_from_tm(tm_club_id: int, season_year: int, team_id: int
                 "arrivals_count": 0, "departures_count": 0
             },
             "arrivals": [],
-            "departures": []
+            "departures": [],
+            "fetch_failed": True,  # not cached: the next request tries again
         }
 
     soup = BeautifulSoup(html, "html.parser") if BeautifulSoup else None
@@ -1090,6 +1101,11 @@ def get_team_transfers(team_id: int, season: Optional[str] = None):
 
         team_info = state.teams_dict.get(team_id, {})
         team_name = team_info.get("name", "")
+        if not team_name:  # a team of another league: its name from the match list
+            name_row = conn.execute(
+                "SELECT home_name FROM matches WHERE home_id = ? ORDER BY match_date DESC LIMIT 1", (team_id,)
+            ).fetchone()
+            team_name = name_row["home_name"] if name_row else ""
 
         # If 2026_27 and already in team_transfers_cache, use it!
         if season_key == DEFAULT_SEASON:
@@ -1110,6 +1126,8 @@ def get_team_transfers(team_id: int, season: Optional[str] = None):
             season_year = 2026
 
         result = fetch_club_transfers_from_tm(tm_club_id, season_year, team_id, team_name)
+        if result.pop("fetch_failed", False):
+            return result
         conn.execute(
             "INSERT OR REPLACE INTO team_season_transfers_cache (team_id, season, tm_club_id, data_json, updated_at) VALUES (?, ?, ?, ?, datetime('now'))",
             (team_id, season_key, tm_club_id, json.dumps(result))
@@ -1124,7 +1142,14 @@ def get_team_transfers(team_id: int, season: Optional[str] = None):
 def get_team_tactics(team_id: int, season: Optional[str] = "all", venue: Optional[str] = "all"):
     """Returns a team-level tactical profile and same-season league benchmarks."""
     if team_id not in state.teams_dict:
-        raise HTTPException(status_code=404, detail="Team not found")
+        from src.analytics.team_tactics import tactical_profile_from_rows
+        from src.api.competition_squads import league_tactics_rows, team_competition
+        with closing(get_db()) as conn:
+            comp_id = team_competition(conn, team_id)
+            if comp_id is None:
+                raise HTTPException(status_code=404, detail="Team not found")
+            by_team, names = league_tactics_rows(conn, comp_id)
+        return tactical_profile_from_rows(by_team, names, team_id, season or "all", venue or "all")
     return get_team_tactical_profile(team_id, season or "all", venue or "all")
 
 
@@ -1132,7 +1157,12 @@ def get_team_tactics(team_id: int, season: Optional[str] = "all", venue: Optiona
 def get_team_attacking_leaders_endpoint(team_id: int, season: Optional[str] = "all"):
     """Return the team's top three players by explainable attacking rating."""
     if team_id not in state.teams_dict:
-        raise HTTPException(status_code=404, detail="Team not found")
+        from src.api.competition_squads import league_attacking_leaders, team_competition
+        with closing(get_db()) as conn:
+            comp_id = team_competition(conn, team_id)
+            if comp_id is None:
+                raise HTTPException(status_code=404, detail="Team not found")
+            return league_attacking_leaders(conn, comp_id, team_id, season or "all")
     return get_team_attacking_leaders(team_id, season or "all")
 
 

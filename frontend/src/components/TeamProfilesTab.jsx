@@ -29,7 +29,7 @@ import {
 } from '../services/teamService';
 
 export default function TeamProfilesTab({ selectedSeason, setSelectedSeason, onSelectMatch, onSelectPlayer, selectedTeamId = 1, onSelectTeam }) {
-  const { competitionKey, hasRichData } = useCompetition();
+  const { competitionKey, hasTeamProfile, hasScoreStates } = useCompetition();
   const [seasonOverride, setSeasonOverride] = useState({ prop: selectedSeason, value: selectedSeason });
   const [activeTeamTab, setActiveTeamTab] = useState(() => parseUrlRoute().teamTab || 'fixtures');
   const [tacticalVenue, setTacticalVenue] = useState('all');
@@ -191,25 +191,25 @@ export default function TeamProfilesTab({ selectedSeason, setSelectedSeason, onS
 
   const requestedChangesSeason = teamSeason === 'all' ? 'all' : teamSeason;
   const isPastSeason = requestedChangesSeason !== '2026_27' && requestedChangesSeason !== 'all';
-  const changesKey = `${selectedTeamId}:${requestedChangesSeason}:${refreshKey}`;
+  const changesKey = `${selectedTeamId}:${competitionKey}:${requestedChangesSeason}:${refreshKey}`;
 
   const cachedChanges = useMemo(() => {
     if (!isPastSeason) return null;
-    const cached = getCachedTeamData('manager_changes', 'all', requestedChangesSeason);
+    const cached = getCachedTeamData('manager_changes', competitionKey, requestedChangesSeason);
     if (!cached?.data) return null;
     return Object.values(cached.data.events_by_match || {})
       .flat()
       .filter(event => Number(event.team_id) === Number(selectedTeamId))
       .sort((a, b) => a.appointment_date.localeCompare(b.appointment_date));
-  }, [isPastSeason, requestedChangesSeason, selectedTeamId]);
+  }, [isPastSeason, requestedChangesSeason, selectedTeamId, competitionKey]);
 
   useEffect(() => {
     if (cachedChanges) return undefined;
     const controller = new AbortController();
-    getManagerChanges(requestedChangesSeason, { signal: controller.signal })
+    getManagerChanges(requestedChangesSeason, { signal: controller.signal }, competitionKey)
       .then(data => {
         if (isPastSeason) {
-          setCachedTeamData('manager_changes', 'all', requestedChangesSeason, data, null, 'Geçmiş sezon teknik direktör geçmişi');
+          setCachedTeamData('manager_changes', competitionKey, requestedChangesSeason, data, null, 'Geçmiş sezon teknik direktör geçmişi');
         }
         const changes = Object.values(data.events_by_match || {})
           .flat()
@@ -224,11 +224,11 @@ export default function TeamProfilesTab({ selectedSeason, setSelectedSeason, onS
         }
       });
     return () => controller.abort();
-  }, [cachedChanges, requestedChangesSeason, isPastSeason, selectedTeamId, changesKey]);
+  }, [cachedChanges, requestedChangesSeason, isPastSeason, selectedTeamId, changesKey, competitionKey]);
 
   const managerChanges = cachedChanges || (changesResult.key === changesKey ? changesResult.data : []);
 
-  const resolvedTeamTab = !hasRichData && activeTeamTab === 'profile' ? 'fixtures' : activeTeamTab;
+  const resolvedTeamTab = !hasTeamProfile && activeTeamTab === 'profile' ? 'fixtures' : activeTeamTab;
 
   const handleSelectTeamTab = (nextTab) => {
     setActiveTeamTab(nextTab);
@@ -237,10 +237,10 @@ export default function TeamProfilesTab({ selectedSeason, setSelectedSeason, onS
 
   const sectionKey = `${selectedTeamId}:${teamSeason}:${refreshKey}`;
   const tacticsSectionKey = `${selectedTeamId}:${teamSeason}:${tacticalVenue}:${refreshKey}`;
-  const isProfileTabActive = hasRichData && resolvedTeamTab === 'profile';
+  const isProfileTabActive = hasTeamProfile && resolvedTeamTab === 'profile';
 
   useEffect(() => {
-    if (!isProfileTabActive || activeTacticalTab !== 'game-state') return undefined;
+    if (!isProfileTabActive || !hasScoreStates || activeTacticalTab !== 'game-state') return undefined;
     const controller = new AbortController();
     getTeamScenarios(selectedTeamId, teamSeason, { signal: controller.signal })
       .then(data => {
@@ -253,10 +253,10 @@ export default function TeamProfilesTab({ selectedSeason, setSelectedSeason, onS
         }
       });
     return () => controller.abort();
-  }, [isProfileTabActive, activeTacticalTab, selectedTeamId, teamSeason, sectionKey]);
+  }, [isProfileTabActive, hasScoreStates, activeTacticalTab, selectedTeamId, teamSeason, sectionKey]);
 
   const scenarioProfile = isProfileTabActive && scenariosResult.key === sectionKey ? scenariosResult.data : null;
-  const scenariosLoading = Boolean(isProfileTabActive && activeTacticalTab === 'game-state' && scenariosResult.key !== sectionKey);
+  const scenariosLoading = Boolean(isProfileTabActive && hasScoreStates && activeTacticalTab === 'game-state' && scenariosResult.key !== sectionKey);
 
   useEffect(() => {
     if (!isProfileTabActive) return undefined;
@@ -342,7 +342,8 @@ export default function TeamProfilesTab({ selectedSeason, setSelectedSeason, onS
   const managerPerformanceLoading = Boolean(selectedManager && managerPerfResult.key !== managerPerfKey);
   const managerPerformance = managerPerfResult.key === managerPerfKey ? managerPerfResult.data : null;
 
-  const activeTab = TEAM_TACTICAL_TABS.find(tab => tab.id === activeTacticalTab) || TEAM_TACTICAL_TABS[0];
+  const tacticalTabs = hasScoreStates ? TEAM_TACTICAL_TABS : TEAM_TACTICAL_TABS.filter(tab => tab.id !== 'game-state');
+  const activeTab = tacticalTabs.find(tab => tab.id === activeTacticalTab) || tacticalTabs[0];
   const formatNumber = value => Number(value).toLocaleString('tr-TR', { maximumFractionDigits: 1 });
 
   const profileSquad = profile?.squad;
@@ -431,9 +432,10 @@ export default function TeamProfilesTab({ selectedSeason, setSelectedSeason, onS
   const profileMatches = profile?.matches;
   const last5Matches = useMemo(() => {
     if (!profileMatches?.length) return [];
-    const played = profileMatches.filter(m => m.team_score !== null && m.team_score !== undefined && m.result && (!m.competition || m.competition.key === 'premier_league'));
+    // league form: the active competition's own matches (a club's European games are listed too)
+    const played = profileMatches.filter(m => m.team_score !== null && m.team_score !== undefined && m.result && (!m.competition || m.competition.key === competitionKey));
     return played.slice(-5);
-  }, [profileMatches]);
+  }, [profileMatches, competitionKey]);
 
   return (
     <div className="space-y-6">
@@ -460,7 +462,7 @@ export default function TeamProfilesTab({ selectedSeason, setSelectedSeason, onS
         setActiveTeamTab={handleSelectTeamTab}
         displayedSquad={displayedSquad}
         managerChanges={managerChanges}
-        showGameProfile={hasRichData}
+        showGameProfile={hasTeamProfile}
       />
 
       <TeamManagerHistorySection
@@ -481,18 +483,18 @@ export default function TeamProfilesTab({ selectedSeason, setSelectedSeason, onS
         />
       )}
 
-      {hasRichData && (
+      {hasTeamProfile && (
         <TeamGameProfileSection
           activeTeamTab={resolvedTeamTab}
           isProfileCached={isProfileCached}
           handleManualRefresh={handleManualRefresh}
           isRefreshing={isRefreshing}
           tacticalProfile={tacticalProfile}
-          activeTacticalTab={activeTacticalTab}
+          activeTacticalTab={activeTab.id}
           setActiveTacticalTab={setActiveTacticalTab}
           tacticalVenue={tacticalVenue}
           setTacticalVenue={setTacticalVenue}
-          tacticalTabs={TEAM_TACTICAL_TABS}
+          tacticalTabs={tacticalTabs}
           activeTab={activeTab}
           scenariosLoading={scenariosLoading}
           scenarioProfile={scenarioProfile}

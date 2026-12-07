@@ -43,6 +43,9 @@ export function CompetitionProvider({ children }) {
     hasModel: activeCompetition.hasModel,
     hasAudit: activeCompetition.hasAudit,
     hasRichData: activeCompetition.richData,
+    // team profile tab (tactics, attacking leaders): the PL and every national league; score states: PL event streams only
+    hasTeamProfile: activeCompetition.hasTeamProfile,
+    hasScoreStates: activeCompetition.hasScoreStates,
     isChampionsLeague: competitionKey === 'champions_league',
     isEuropaLeague: competitionKey === 'europa_league',
     competitionsList: Object.values(COMPETITIONS),

@@ -50,8 +50,18 @@ def test_overview_page_gives_every_club_of_that_season():
 def test_squad_page_rows_carry_id_position_birth_nationality_and_value():
     courtois, pineiro = parse_squad(SQUAD)
     assert courtois == {"tm_player_id": "108390", "name": "Thibaut Courtois", "position": "Goalkeeper", "birth_date": "1992-05-11",
-                        "age": 31, "joined": None, "nationality": "Belgium", "market_value": 45_000_000}
+                        "age": 31, "joined": None, "nationality": "Belgium", "market_value": 45_000_000, "photo_url": None}
     assert pineiro["name"] == "Diego Piñeiro" and pineiro["market_value"] is None
+
+
+def test_squad_row_portrait_becomes_the_medium_size_photo():
+    row = ('<div class="items"><table><tr class="odd"><td><img src="https://img.a.transfermarkt.technology/portrait/small/'
+           '406625-1695024988.jpg?lm=1" /><a href="/x/profil/spieler/406625">Lautaro Martínez</a></td></tr>'
+           '<tr class="even"><td><img src="https://img.a.transfermarkt.technology/portrait/small/default.jpg?lm=1" />'
+           '<a href="/x/profil/spieler/1">Nobody</a></td></tr></table></div>')
+    lautaro, nobody = parse_squad('class="items"' + row)
+    assert lautaro["photo_url"] == "https://img.a.transfermarkt.technology/portrait/medium/406625-1695024988.jpg"
+    assert nobody["photo_url"] is None  # the placeholder carries no player id
 
 
 def test_clubs_match_teams_exactly_first_then_by_unique_subset():

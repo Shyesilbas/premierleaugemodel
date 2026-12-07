@@ -247,6 +247,9 @@ def competition_signature(competition: str, season: str) -> str:
         conn.close()
     finished = sum(1 for row in rows if row[1])
     digest = hashlib.sha256(repr([tuple(row) for row in rows]).encode("utf-8"))
+    if competition != DEFAULT_COMPETITION and _is_national_league(competition):
+        # team squads show the Transfermarkt values and portraits
+        digest.update(league_player_inputs_signature(competition).encode("utf-8"))
     models = ROOT / "models" / "production" / competition
     if models.is_dir():
         for path in sorted(models.rglob("*")):
@@ -266,7 +269,7 @@ def export_season(ex: Exporter, competition: str, season: str, current: str, ent
     ex.get("/api/fixtures/pending?" + _q(season=season, **comp))
     ex.get("/api/fixtures/bracket?" + _q(season=season, **comp), optional=True)
     staff = ex.get("/api/teams/staff?" + _q(season=season, **comp)) or {}
-    ex.get("/api/teams/manager-changes?" + _q(season=season), optional=True)
+    ex.get("/api/teams/manager-changes?" + _q(season=season, **comp), optional=True)
     ex.get("/api/model-audit?" + _q(season=season, **comp))
     grouped = ex.get("/api/fixtures/grouped?" + _q(season=season, **comp))
     referees = ex.get("/api/referees?" + _q(season=season, **comp))
@@ -281,6 +284,7 @@ def export_season(ex: Exporter, competition: str, season: str, current: str, ent
 
     # Team and referee files only change when a match finishes (or a squad/staff update, caught by REFRESH_HOURS).
     keep = not refresh
+    stored_transfers = stored_team_transfers()
     for team in teams:
         tid = team["id"]
         ex.get("/api/teams/staff?" + _q(season=season, team_id=tid, **comp), optional=True, once=keep)
@@ -288,14 +292,15 @@ def export_season(ex: Exporter, competition: str, season: str, current: str, ent
             ex.get("/api/teams/profile?" + _q(team_id=tid, season=team_season, **comp), optional=True, once=keep)
         ex.get("/api/teams/scenarios?" + _q(team_id=tid, season=season), optional=True, once=keep)
         ex.get("/api/teams/attacking-leaders?" + _q(team_id=tid, season=season), optional=True, once=keep)
-        ex.get(f"/api/teams/{tid}/transfers?" + _q(season=season), optional=True, once=keep)
+        if (tid, season) in stored_transfers:  # stored only: the export never scrapes Transfermarkt
+            ex.get(f"/api/teams/{tid}/transfers?" + _q(season=season), optional=True, once=keep)
         for venue in VENUES:
             ex.get(
                 "/api/teams/tactics?" + _q(team_id=tid, season=season, venue=None if venue == "all" else venue),
                 optional=True,
                 once=keep,
             )
-    if competition == DEFAULT_COMPETITION:  # manager records cover league matches only
+    if competition == DEFAULT_COMPETITION or _is_national_league(competition):  # manager records cover league matches only
         export_manager_performance(ex, staff, once=keep)
     for match in _matches(grouped):
         mid = match.get("match_id")
@@ -467,17 +472,43 @@ def league_player_inputs_signature(competition: str) -> str:
     from src.competitions.registry import get_competition
     from src.db.database import get_db
 
+    from src.db.database import ensure_market_value_tables
+
     comp_id = get_competition(competition).id
     conn = get_db()
     try:
+        ensure_market_value_tables(conn)
         finished = conn.execute(
             "SELECT COUNT(*), MAX(match_date) FROM matches WHERE competition_id = ? AND home_score IS NOT NULL AND away_score IS NOT NULL",
             (comp_id,),
         ).fetchone()
-        values = conn.execute("SELECT COUNT(*), MAX(updated_at) FROM player_market_values WHERE competition_id = ?", (comp_id,)).fetchone()
+        # the values themselves, not updated_at: CI reloads the stored Transfermarkt pages on every run
+        values = conn.execute(
+            "SELECT COUNT(*), SUM(market_value), COUNT(photo_url) FROM player_market_values WHERE competition_id = ?", (comp_id,)
+        ).fetchone()
     finally:
         conn.close()
-    return f"{finished[0]}|{finished[1]}|{values[0]}|{values[1]}"
+    return f"{finished[0]}|{finished[1]}|{values[0]}|{values[1]}|{values[2]}"
+
+
+def stored_team_transfers() -> set[tuple[int, str]]:
+    """(team id, season) pairs whose Transfermarkt transfers are stored (``team_season_transfers_cache``; the current
+    season also in the older ``team_transfers_cache``), the only ones the export asks for."""
+    from src.config import DEFAULT_SEASON
+    from src.db.database import get_db
+
+    conn = get_db()
+    try:
+        pairs = {(int(r[0]), str(r[1])) for r in conn.execute("SELECT team_id, season FROM team_season_transfers_cache WHERE data_json IS NOT NULL")}
+        try:
+            pairs |= {(int(r[0]), DEFAULT_SEASON) for r in conn.execute("SELECT team_id FROM team_transfers_cache WHERE data_json IS NOT NULL")}
+        except Exception:
+            pass
+        return pairs
+    except Exception:  # table not created yet
+        return set()
+    finally:
+        conn.close()
 
 
 def stored_market_value_histories() -> set[str]:
@@ -576,6 +607,10 @@ def main() -> int:
                 version = f"v{backfill_version(competition)}"
                 previous = ex.prev_state.get(backfill_key, {}).get("signature")
                 if not ex.keep_existing or previous == version:
+                    if ex.keep_existing and _is_national_league(competition):
+                        # the manager modal of that season's managers (added after the first backfill), each file once
+                        staff = ex.get("/api/teams/staff?" + _q(season=season, **_comp(competition)), optional=True)
+                        export_manager_performance(ex, staff, once=True)
                     continue
                 # an earlier backfill of this season under an older competition version: rewrite instead of keep
                 backfill_match_pages(ex, competition, season, rewrite=previous is not None and competition in BACKFILL_VERSION_BY_COMPETITION)

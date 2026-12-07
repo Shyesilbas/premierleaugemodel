@@ -110,6 +110,7 @@ def parse_squad(page: str) -> List[Dict[str, Any]]:
         birth = re.search(r'<td class="zentriert">(\d\d)/(\d\d)/(\d{4}) \((\d+)\)</td>', row)
         joined = re.search(r'<td class="zentriert">(\d\d)/(\d\d)/(\d{4})</td>', row)  # first plain date: joined the club
         value = re.search(r'marktwertverlauf/spieler/\d+">([^<]*)</a>', row)
+        portrait = re.search(r'(https://img\.a\.transfermarkt\.technology/portrait/)[a-z]+(/[^"\s]+\.(?:jpg|png|webp))', row)
         players.append({
             "tm_player_id": player.group(1),
             "name": html.unescape(player.group(2)),
@@ -119,6 +120,8 @@ def parse_squad(page: str) -> List[Dict[str, Any]]:
             "joined": f"{joined.group(3)}-{joined.group(2)}-{joined.group(1)}" if joined else None,
             "nationality": ", ".join(html.unescape(n) for n in re.findall(r'title="([^"]+)" alt="[^"]*" class="flaggenrahmen"', row)),
             "market_value": parse_money(value.group(1)) if value else None,
+            # the "medium" size (about 4 KB); the default placeholder has no player id in its name
+            "photo_url": f"{portrait.group(1)}medium{portrait.group(2)}" if portrait and "default" not in portrait.group(2) else None,
         })
     return list({p["tm_player_id"]: p for p in players}.values())
 
@@ -308,14 +311,15 @@ def load(conn: sqlite3.Connection, competition_id: int, teams_by_season: Dict[st
                     continue
                 cursor = conn.execute(
                     """INSERT INTO player_market_values (player_id, team_id, name, position, market_value, market_value_eur, age,
-                           nationality, season, updated_at, competition_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                           nationality, season, updated_at, competition_id, photo_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                        ON CONFLICT(player_id, season) DO UPDATE SET team_id = excluded.team_id, name = excluded.name,
                            position = excluded.position, market_value = excluded.market_value,
                            market_value_eur = excluded.market_value_eur, age = excluded.age,
-                           nationality = excluded.nationality, updated_at = excluded.updated_at
+                           nationality = excluded.nationality, updated_at = excluded.updated_at, photo_url = excluded.photo_url
                        WHERE player_market_values.competition_id = excluded.competition_id""",
                     (player["tm_player_id"], team_id, player["name"], player["position"], player["market_value"],
-                     round(player["market_value"] / 1e6, 2), player["age"], player["nationality"], season, now, competition_id),
+                     round(player["market_value"] / 1e6, 2), player["age"], player["nationality"], season, now, competition_id,
+                     player.get("photo_url")),
                 )
                 counts["players" if cursor.rowcount else "players_held_by_other_competition"] += 1
     for player_id, graph in histories.items():

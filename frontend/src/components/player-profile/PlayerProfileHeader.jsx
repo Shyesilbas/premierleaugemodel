@@ -42,7 +42,9 @@ export default function PlayerProfileHeader({
   onBack,
   onSelectTeam,
 }) {
-  const { activeCompetition, competitionKey, hasRichData } = useCompetition();
+  const { activeCompetition, competitionKey } = useCompetition();
+  // every league's profile carries its career totals (total_*); an older static file without them shows the season
+  const hasCareer = player?.total_appearances !== undefined && player?.total_appearances !== null;
   const { isFavoritePlayer, toggleFavoritePlayer } = useFavorites();
   const isFav = isFavoritePlayer(player?.id);
   const seasonChoices = SEASONS
@@ -185,13 +187,13 @@ export default function PlayerProfileHeader({
           </div>
 
           <p className="text-xs tabular-nums text-text-tertiary">
-            {hasRichData ? `${activeCompetition.name} kariyeri` : `${activeCompetition.name} · ${formatSeasonLabel(season)}`}
+            {hasCareer ? `${activeCompetition.name} kariyeri` : `${activeCompetition.name} · ${formatSeasonLabel(season)}`}
             <span className="mx-1.5" aria-hidden="true">·</span>
-            {(hasRichData ? player.total_appearances : appearances) || 0} maç
+            {(hasCareer ? player.total_appearances : appearances) || 0} maç
             <span className="mx-1.5" aria-hidden="true">·</span>
-            {(hasRichData ? player.total_goals : goals) || 0} gol
+            {(hasCareer ? player.total_goals : goals) || 0} gol
             <span className="mx-1.5" aria-hidden="true">·</span>
-            {(hasRichData ? player.total_assists : assists) || 0} asist
+            {(hasCareer ? player.total_assists : assists) || 0} asist
             {europeanStats && (
               <>
                 <span className="mx-1.5" aria-hidden="true">·</span>

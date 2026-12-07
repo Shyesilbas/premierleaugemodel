@@ -91,8 +91,7 @@ def _club_market_values(conn: sqlite3.Connection, comp_id: int, season: str) -> 
     """Transfermarkt rows of the season per local team id (``fetch_transfermarkt_league``); empty when never fetched."""
     try:
         rows = conn.execute(
-            "SELECT player_id, team_id, name, market_value, age, nationality FROM player_market_values WHERE competition_id = ? AND season = ?",
-            (comp_id, season),
+            "SELECT * FROM player_market_values WHERE competition_id = ? AND season = ?", (comp_id, season),
         ).fetchall()
     except sqlite3.OperationalError:  # a database without the market value tables
         return {}
@@ -103,7 +102,7 @@ def _club_market_values(conn: sqlite3.Connection, comp_id: int, season: str) -> 
 
 
 def _with_market_values(squads: List[Dict[str, Any]], values: Dict[str, List[sqlite3.Row]]) -> List[Dict[str, Any]]:
-    """Market value, age, nationality and Transfermarkt id from the club's Transfermarkt squad, the player matched by name.
+    """Market value, age, nationality, Transfermarkt id and (when the feed has none) photo from the club's Transfermarkt squad, the player matched by name.
 
     Once a competition has Transfermarkt rows, every player carries ``tm_id`` (``None`` when unmatched), so the market
     value history is never looked up with a feed id that happens to be numeric too."""
@@ -119,6 +118,9 @@ def _with_market_values(squads: List[Dict[str, Any]], values: Dict[str, List[sql
             player["market_value"] = match["market_value"]
             player["age"] = player.get("age") or match["age"]
             player["nationality"] = player.get("nationality") or match["nationality"]
+            # the feed's photo wins; Lega Serie A has none small enough, so its players show the Transfermarkt portrait
+            if not player.get("photo_url") and "photo_url" in match.keys():
+                player["photo_url"] = match["photo_url"]
     return squads
 
 
@@ -389,6 +391,26 @@ def list_squad_players(conn: sqlite3.Connection, comp_id: int, season: str, team
     return {"players": players[:limit], "total": len(players)}
 
 
+def career_totals(conn: sqlite3.Connection, comp_id: int, player_id: str) -> Dict[str, int]:
+    """Matches, goals and assists over every stored season of the competition (the PL profile's ``total_*`` fields);
+    every player's totals are counted once per database version."""
+    def build():
+        totals: Dict[str, Dict[str, int]] = {}
+        seasons = [r["season"] for r in conn.execute("SELECT DISTINCT season FROM matches WHERE competition_id = ?", (comp_id,))]
+        for season in seasons:
+            for _, payload in _uefa_player_payloads(conn, comp_id, season):
+                for e in payload.get("data") or []:
+                    if not e.get("played") or not e.get("player_id"):
+                        continue
+                    t = totals.setdefault(e["player_id"], {"total_appearances": 0, "total_goals": 0, "total_assists": 0})
+                    t["total_appearances"] += 1
+                    t["total_goals"] += (e.get("shooting") or {}).get("goals") or 0
+                    t["total_assists"] += (e.get("passing") or {}).get("assists") or 0
+        return totals
+    found = _cached(conn, ("career", comp_id), build).get(player_id)
+    return dict(found) if found else {"total_appearances": 0, "total_goals": 0, "total_assists": 0}
+
+
 def build_player_profile(conn: sqlite3.Connection, comp_id: int, season: str, player_id: str) -> Optional[Dict[str, Any]]:
     teams = _local_team_ids(conn, comp_id, season)
     found, provider_team_id = None, None
@@ -442,6 +464,7 @@ def build_player_profile(conn: sqlite3.Connection, comp_id: int, season: str, pl
             "market_value": {**_market_value(found.get("market_value")), "tm_id": found.get("tm_id")}
             if found.get("market_value") else None,
             "tm_id": found.get("tm_id"),
+            **career_totals(conn, comp_id, player_id),
         },
         "season": season,
         "season_stats": {
@@ -470,6 +493,188 @@ def club_managers(conn: sqlite3.Connection, comp_id: int, season: str) -> Dict[i
         if local is not None:
             managers[local[0]] = entry["name"]
     return managers
+
+
+def team_competition(conn: sqlite3.Connection, team_id: int) -> Optional[int]:
+    """The per-match competition (Bundesliga, La Liga, Serie A) a local team id plays its league matches in; None otherwise."""
+    from src.competitions.registry import get_competition
+    for row in conn.execute(
+        "SELECT competition_id, COUNT(*) AS n FROM matches WHERE home_id = ? OR away_id = ? GROUP BY competition_id ORDER BY n DESC",
+        (team_id, team_id),
+    ):
+        comp = get_competition(row["competition_id"])
+        if comp.is_domestic and _per_match_squads(comp.id):
+            return comp.id
+    return None
+
+
+def manager_performance(conn: sqlite3.Connection, comp_id: int, team_id: int, manager_name: str, season: str = "all") -> Dict[str, Any]:
+    """The manager modal outside the PL, in the PL's shape (``/api/teams/manager-performance``): the club's finished
+    league matches in which the per-match payload names this manager as its head coach (``coaches``), per opponent."""
+    from src.api.european_fixtures import same_person
+    seasons = [season] if season != "all" else [r["season"] for r in conn.execute(
+        "SELECT DISTINCT season FROM matches WHERE competition_id = ? ORDER BY season", (comp_id,))]
+    summary: Dict[int, Dict[str, Any]] = {}
+    total = {"matches": 0, "wins": 0, "draws": 0, "losses": 0, "gf": 0, "ga": 0}
+    for s in seasons:
+        for row, payload in _uefa_player_payloads(conn, comp_id, s):
+            home = row["home_id"] == team_id
+            if not home and row["away_id"] != team_id:
+                continue
+            coach = (payload.get("coaches") or {}).get(str(team_id))
+            if not coach or not (coach.casefold() == manager_name.casefold() or same_person(coach, manager_name)):
+                continue
+            scored, conceded = (row["home_score"], row["away_score"]) if home else (row["away_score"], row["home_score"])
+            if scored is None or conceded is None:
+                continue
+            scored, conceded = int(scored), int(conceded)
+            opponent_id = int(row["away_id"] if home else row["home_id"])
+            item = summary.setdefault(opponent_id, {"opponent_id": opponent_id, "opponent": row["away_name"] if home else row["home_name"],
+                                                    "matches": 0, "wins": 0, "draws": 0, "losses": 0, "gf": 0, "ga": 0})
+            result = "wins" if scored > conceded else "losses" if scored < conceded else "draws"
+            for bucket in (item, total):
+                bucket["matches"] += 1
+                bucket["gf"] += scored
+                bucket["ga"] += conceded
+                bucket[result] += 1
+    return {"team_id": team_id, "manager_name": manager_name, "season": season, "total": total,
+            "opponents": sorted(summary.values(), key=lambda item: str(item["opponent"]).casefold())}
+
+
+def manager_changes(conn: sqlite3.Connection, comp_id: int, season: str) -> Dict[str, Any]:
+    """``/api/teams/manager-changes`` outside the PL, in its shape: a change is a club's first match whose payload names
+    another head coach than its previous match (the season's first match is compared with the previous season's last).
+
+    The feeds give no appointment date or interim flag: the match date stands in for the date, the type is
+    ``permanent``. A different spelling of the same coach (``D. Ballardini`` / ``Davide Ballardini``) is no change."""
+    from src.api.european_fixtures import same_person
+
+    def build():
+        seasons = [r["season"] for r in conn.execute(
+            "SELECT DISTINCT season FROM matches WHERE competition_id = ? ORDER BY season", (comp_id,))]
+        wanted = seasons if season == "all" else [season]
+        events: Dict[str, List[Dict[str, Any]]] = {}
+        last_coach: Dict[int, str] = {}
+        for index, s in enumerate(seasons):
+            if s > max(wanted):
+                break
+            if index:  # a club back after a season or more away starts afresh: no change against an old coach
+                played_before = {r["home_id"] for r, _ in _uefa_player_payloads(conn, comp_id, seasons[index - 1])} | \
+                                {r["away_id"] for r, _ in _uefa_player_payloads(conn, comp_id, seasons[index - 1])}
+                last_coach = {team: coach for team, coach in last_coach.items() if team in played_before}
+            for row, payload in _uefa_player_payloads(conn, comp_id, s):
+                coaches = payload.get("coaches") or {}
+                for team_id, team_name in ((row["home_id"], row["home_name"]), (row["away_id"], row["away_name"])):
+                    coach = coaches.get(str(team_id))
+                    if not coach:
+                        continue
+                    previous = last_coach.get(team_id)
+                    last_coach[team_id] = coach
+                    if s not in wanted or not previous or previous.casefold() == coach.casefold() or same_person(previous, coach):
+                        continue
+                    events.setdefault(str(row["match_id"]), []).append({
+                        "team_id": team_id, "team_name": team_name, "outgoing_manager": previous, "incoming_manager": coach,
+                        "appointment_date": row["match_date"], "appointment_type": "permanent", "season": s,
+                        "gameweek": row["gameweek"], "effective_match_date": row["kickoff_label"],
+                    })
+        return {"season": season, "events_by_match": events}
+    return _cached(conn, ("manager_changes", comp_id, season), build)
+
+
+# League team statistics (``team_stats`` payloads) under the Opta names the PL tactics rows use (src/analytics/team_tactics.py)
+TEAM_STATS_TO_OPTA = {
+    "possession": "possession_percentage", "passes": "total_pass", "shots": "total_scoring_att",
+    "shots_on_target": "ontarget_scoring_att", "crosses": "total_cross", "crosses_completed": "accurate_cross",
+    "interceptions": "interception", "tackles": "total_tackle", "tackles_won": "won_tackle",
+    "clearances": "total_clearance", "fouls": "fk_foul_lost", "corners": "won_corners",
+    "yellow_cards": "total_yel_card", "red_cards": "total_red_card",
+}
+
+
+def _team_stats_rows(conn: sqlite3.Connection, comp_id: int, season: str) -> List[Tuple[sqlite3.Row, Dict[str, Any]]]:
+    def build():
+        rows = conn.execute(
+            "SELECT m.*, p.payload FROM external_match_payloads p JOIN matches m ON m.match_id = p.match_id "
+            "WHERE m.competition_id = ? AND m.season = ? AND p.provider = ? AND p.kind = 'team_stats' ORDER BY m.match_date, m.match_id",
+            (comp_id, season, provider_for(comp_id)),
+        ).fetchall()
+        return [(r, decode_payload(r["payload"]) or {}) for r in rows]
+    return _cached(conn, ("team_stats", comp_id, season), build)
+
+
+def league_tactics_rows(conn: sqlite3.Connection, comp_id: int) -> Tuple[Dict[int, List[Dict[str, Any]]], Dict[int, str]]:
+    """Team-match rows of every stored season in the shape ``team_tactics.load_team_match_rows`` gives for the PL, from
+    the league's team statistics: the metrics the feeds have (possession, passes, shots, crosses, tackles, xG ...);
+    zone metrics (final third, recoveries by third, PPDA) stay absent, so the profile shows them without a value."""
+    def build():
+        by_team: Dict[int, List[Dict[str, Any]]] = {}
+        names: Dict[int, str] = {}
+        seasons = [r["season"] for r in conn.execute("SELECT DISTINCT season FROM matches WHERE competition_id = ?", (comp_id,))]
+        for season in seasons:
+            for row, payload in _team_stats_rows(conn, comp_id, season):
+                if row["home_score"] is None or row["away_score"] is None:
+                    continue
+                for venue, team_id, team_name, own, other, scored, conceded in (
+                    ("home", row["home_id"], row["home_name"], "home", "away", row["home_score"], row["away_score"]),
+                    ("away", row["away_id"], row["away_name"], "away", "home", row["away_score"], row["home_score"]),
+                ):
+                    stats, opp = payload.get(own) or {}, payload.get(other) or {}
+                    if not stats:
+                        continue
+                    metrics = {opta: stats[key] for key, opta in TEAM_STATS_TO_OPTA.items() if stats.get(key) is not None}
+                    metrics["goals_for"], metrics["goals_against"] = float(scored), float(conceded)
+                    if opp.get("shots") is not None:
+                        metrics["shots_conceded"] = opp["shots"]
+                    if stats.get("expected_goals") is not None and opp.get("expected_goals") is not None:
+                        metrics["xg_for"], metrics["xg_against"] = stats["expected_goals"], opp["expected_goals"]
+                    names[team_id] = team_name
+                    by_team.setdefault(team_id, []).append(
+                        {"match_id": row["match_id"], "season": season, "venue": venue, "metrics": metrics})
+        return by_team, names
+    return _cached(conn, ("tactics", comp_id), build)
+
+
+def league_attacking_leaders(conn: sqlite3.Connection, comp_id: int, team_id: int, season: str = "all") -> Dict[str, Any]:
+    """``/api/teams/attacking-leaders`` outside the PL: the PL's ranking (``team_attackers.rank_attackers``) over the
+    club's per-match player payloads; key passes stand in for shot assists (none of the current feeds has them, so the
+    score uses shots, assists and goals and ``has_shot_assists`` is false)."""
+    from src.analytics.team_attackers import rank_attackers
+    seasons = [season] if season and season != "all" else [
+        r["season"] for r in conn.execute("SELECT DISTINCT season FROM matches WHERE competition_id = ?", (comp_id,))]
+    players: Dict[str, Dict[str, Any]] = {}
+    registry: Dict[str, Dict[str, Any]] = {}
+    for s in seasons:
+        for row, payload in _uefa_player_payloads(conn, comp_id, s):
+            if team_id not in (row["home_id"], row["away_id"]):
+                continue
+            for e in payload.get("data") or []:
+                if str(e.get("team_id")) != str(team_id) or not e.get("played") or not e.get("player_id"):
+                    continue
+                shooting, passing = e.get("shooting") or {}, e.get("passing") or {}
+                stats = players.setdefault(e["player_id"], {"minutes": 0, "appearances": 0, "goals": 0, "assists": 0,
+                                                            "shots": 0, "shot_assists": 0})
+                minutes = int(e.get("minutes_played") or 0)
+                stats["minutes"] += minutes
+                stats["appearances"] += int(minutes > 0)
+                stats["goals"] += int(shooting.get("goals") or 0)
+                stats["assists"] += int(passing.get("assists") or 0)
+                stats["shots"] += int(shooting.get("total_shots") or 0)
+                stats["shot_assists"] += int(passing.get("key_passes") or 0)
+                registry[e["player_id"]] = {"name": e.get("player_name"), "position": e.get("position"),
+                                            "photo_url": e.get("photo_url") or registry.get(e["player_id"], {}).get("photo_url")}
+    if season and season != "all":  # the squad's photo (Transfermarkt portrait for Serie A) where the payload has none
+        for squad in _competition_payloads(conn, comp_id, season, "squad"):
+            for p in squad.get("data") or []:
+                if p["id"] in registry and not registry[p["id"]].get("photo_url"):
+                    registry[p["id"]]["photo_url"] = p.get("photo_url")
+    result = rank_attackers(team_id, season or "all", players, registry, None)
+    if not any(stats["shot_assists"] for stats in players.values()):  # the feeds carry no key passes: no such column
+        result["has_shot_assists"] = False
+        for player in result["players"]:
+            player["shot_assists"] = None
+    if not players:
+        result["reason"] = "Bu sezon için oyuncu maç bazlı dakika ve katkı kaydı bulunamadı."
+    return result
 
 
 def _finalize_compare_bucket(acc: Dict[str, Any], market_value_eur: Optional[float]) -> Dict[str, Any]:

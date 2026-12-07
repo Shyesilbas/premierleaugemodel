@@ -11,7 +11,10 @@ export async function getTeamManagers(season, competition = null) {
 }
 export const getTeamProfile = (teamId, season, options, competition = null) =>
   getJson(withQuery('/api/teams/profile', { team_id: teamId, season, ...(competition ? { competition } : {}) }), options).then(registerLogosFrom);
-export const getManagerChanges = (season, options) => getJsonChecked(withQuery('/api/teams/manager-changes', { season }), options, 'Manager history request failed');
+export const getManagerChanges = (season, options, competition) => getJsonChecked(withQuery('/api/teams/manager-changes', {
+  season,
+  competition: competition && competition !== 'premier_league' ? competition : undefined,
+}), options, 'Manager history request failed');
 export const getTeamScenarios = (teamId, season, options) => loadApiFresh(withQuery('/api/teams/scenarios', { team_id: teamId, season }), options);
 export const getTeamTactics = (teamId, season, options, venue = 'all') => loadApiFresh(withQuery('/api/teams/tactics', { team_id: teamId, season, ...(venue && venue !== 'all' ? { venue } : {}) }), options);
 export const getTeamAttackingLeaders = (teamId, season, options) => loadApiFresh(withQuery('/api/teams/attacking-leaders', { team_id: teamId, season }), options);

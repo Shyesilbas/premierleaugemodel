@@ -123,6 +123,15 @@ def get_team_attacking_leaders(team_id: int, season: str = "all") -> dict[str, A
         if ids[1] in players_by_match.get(match_id, set()):
             players[ids[1]]["shot_assists"] += 1
 
+    return rank_attackers(team_id, season, players, registry,
+                          round(described_assists / team_shots * 100, 1) if team_shots else None)
+
+
+def rank_attackers(team_id: int, season: str, players: dict[Any, dict[str, Any]], registry: dict[Any, dict[str, Any]],
+                   shot_assist_coverage_pct: float | None) -> dict[str, Any]:
+    """The three best of ``players`` ({id: minutes, appearances, goals, assists, shots, shot_assists}) by the per-90
+    attack score; ``registry`` gives name, photo and position (a player missing there is not ranked). Shared by the
+    PL (player logs and shot events) and the other leagues (per-match player payloads)."""
     eligible = [
         (player_id, stats)
         for player_id, stats in players.items()
@@ -182,5 +191,5 @@ def get_team_attacking_leaders(team_id: int, season: str = "all") -> dict[str, A
         "reason": None if selected else "En az 180 dakika oynayan oyuncu bulunamadı.",
         "players": selected,
         "minimum_minutes": MIN_MINUTES,
-        "shot_assist_coverage_pct": round(described_assists / team_shots * 100, 1) if team_shots else None,
+        "shot_assist_coverage_pct": shot_assist_coverage_pct,
     }

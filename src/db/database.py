@@ -180,6 +180,9 @@ def ensure_market_value_tables(conn: sqlite3.Connection) -> None:
         columns = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
         if "competition_id" not in columns:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN competition_id INTEGER NOT NULL DEFAULT 39;")
+    player_columns = {row[1] for row in conn.execute("PRAGMA table_info(player_market_values)")}
+    if "photo_url" not in player_columns:  # Transfermarkt portrait (about 4 KB), for feeds without small photos (Lega Serie A)
+        conn.execute("ALTER TABLE player_market_values ADD COLUMN photo_url TEXT;")
     conn.execute("""
     CREATE TABLE IF NOT EXISTS player_market_value_history_cache (
         tm_id TEXT PRIMARY KEY,

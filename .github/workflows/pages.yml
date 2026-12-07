@@ -328,6 +328,11 @@ jobs:
             echo "Fetching Bundesliga market values (first run)..."
             PYTHONPATH=. python3 -m src.ingest.fetch_transfermarkt_league --competition bundesliga --skip-history \
               || echo "[WARN] Bundesliga Transfermarkt fetch failed; squads stay without market values"
+          else
+            # reload the stored squad pages (no network, a few seconds): fields added to the loader since, such as the
+            # Transfermarkt portrait (photo_url), reach the lake's rows
+            PYTHONPATH=. python3 -m src.ingest.fetch_transfermarkt_league --competition bundesliga --skip-history --offline \
+              || echo "[WARN] Bundesliga Transfermarkt reload failed; continuing"
           fi
 
           # Every La Liga season from 2019/20, the same way: finished gameweeks and match files are read once and kept
@@ -342,6 +347,11 @@ jobs:
             echo "Fetching La Liga market values (first run)..."
             PYTHONPATH=. python3 -m src.ingest.fetch_transfermarkt_league --competition la_liga --skip-history \
               || echo "[WARN] La Liga Transfermarkt fetch failed; squads stay without market values"
+          else
+            # reload the stored squad pages (no network, a few seconds): fields added to the loader since, such as the
+            # Transfermarkt portrait (photo_url), reach the lake's rows
+            PYTHONPATH=. python3 -m src.ingest.fetch_transfermarkt_league --competition la_liga --skip-history --offline \
+              || echo "[WARN] La Liga Transfermarkt reload failed; continuing"
           fi
 
           # Every Serie A season from 2019/20, the same way: a finished season's match list and every match file are read
@@ -357,6 +367,11 @@ jobs:
             echo "Fetching Serie A market values (first run)..."
             PYTHONPATH=. python3 -m src.ingest.fetch_transfermarkt_league --competition serie_a --skip-history \
               || echo "[WARN] Serie A Transfermarkt fetch failed; squads stay without market values"
+          else
+            # reload the stored squad pages (no network, a few seconds): fields added to the loader since, such as the
+            # Transfermarkt portrait (photo_url), reach the lake's rows
+            PYTHONPATH=. python3 -m src.ingest.fetch_transfermarkt_league --competition serie_a --skip-history --offline \
+              || echo "[WARN] Serie A Transfermarkt reload failed; continuing"
           fi
 
           AFTER_SIG=$(db_sig)

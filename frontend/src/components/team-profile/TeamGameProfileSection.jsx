@@ -29,6 +29,13 @@ export default function TeamGameProfileSection({
   attackingLeaders,
   onSelectPlayer,
 }) {
+  // A league whose feed lacks a metric (zone and PPDA data exist for the PL only) never counted it: no card, and a
+  // category without any such metric is not offered.
+  // the other leagues' feeds name no shot assists (key passes): their leaders are rated on shots, assists and goals
+  const hasShotAssists = attackingLeaders?.has_shot_assists !== false;
+  const hasMetricData = key => !tacticalProfile?.metrics || (tacticalProfile.metrics[key]?.matches ?? 0) > 0;
+  const visibleTabs = tacticalTabs.filter(tab => !tab.keys?.length || tab.keys.some(hasMetricData));
+
   const compareWithLeague = key => {
     const metric = tacticalProfile?.metrics?.[key];
     if (metric?.value == null || metric?.difference == null) return null;
@@ -146,7 +153,7 @@ export default function TeamGameProfileSection({
         </div>
 
         <Tabs
-          items={tacticalTabs.map(tab => ({ id: tab.id, label: tab.label }))}
+          items={visibleTabs.map(tab => ({ id: tab.id, label: tab.label }))}
           activeKey={activeTacticalTab}
           onChange={setActiveTacticalTab}
           ariaLabel="Takım oyun profili kategorileri"
@@ -235,7 +242,7 @@ export default function TeamGameProfileSection({
                   <p className="mt-3 text-xs text-text-tertiary">Maça başlanan diziliş; maç içi değişiklikleri göstermez.</p>
                 </Card>
               )}
-              {activeTab.keys.map(key => (
+              {activeTab.keys.filter(hasMetricData).map(key => (
                 <TeamTacticalMetric key={key} metric={tacticalProfile.metrics?.[key]} totalMatches={tacticalProfile.matches} />
               ))}
             </div>
@@ -249,7 +256,7 @@ export default function TeamGameProfileSection({
                 <div className="mb-3">
                   <h4 id="team-attacking-leaders-title" className="text-sm font-semibold text-text-primary">Ofansif reytingde öne çıkan 3 oyuncu</h4>
                   <p className="mt-1 text-xs leading-4 text-text-secondary">
-                    Reyting; 90 dakika başına şut pası, şut, asist ve gol oranlarının takım içindeki en yüksek oranlara göre eşit ağırlıklı puanıdır. En az 180 dakika oynayanlar sıralanır.
+                    Reyting; 90 dakika başına {hasShotAssists ? 'şut pası, şut, asist ve gol' : 'şut, asist ve gol'} oranlarının takım içindeki en yüksek oranlara göre eşit ağırlıklı puanıdır. En az 180 dakika oynayanlar sıralanır.
                   </p>
                 </div>
                 {attackersLoading ? (
@@ -293,9 +300,9 @@ export default function TeamGameProfileSection({
                                 <p className="text-xl font-semibold tabular-nums text-text-primary">{formatNumber(player.rating)}</p>
                               </div>
                             </div>
-                            <div className="mt-4 grid grid-cols-4 divide-x divide-border-light border-t border-border-light pt-3">
+                            <div className={`mt-4 grid ${hasShotAssists ? 'grid-cols-4' : 'grid-cols-3'} divide-x divide-border-light border-t border-border-light pt-3`}>
                               {[
-                                ['Şut pası', player.shot_assists],
+                                ...(hasShotAssists ? [['Şut pası', player.shot_assists]] : []),
                                 ['Şut', player.shots],
                                 ['Asist', player.assists],
                                 ['Gol', player.goals],
@@ -310,10 +317,12 @@ export default function TeamGameProfileSection({
                         );
                       })}
                     </div>
-                    <p className="mt-2 text-xs leading-4 text-text-muted">
-                      Şut pası, şut olayında doğrudan asist yapan olarak kaydedilen oyuncuyu sayar; bu, tüm yaratılan fırsatların resmi toplamı değildir.
-                      {attackingLeaders.shot_assist_coverage_pct != null && ` Takım şutlarının %${formatNumber(attackingLeaders.shot_assist_coverage_pct)} kadarında bu bilgi mevcut.`}
-                    </p>
+                    {hasShotAssists && (
+                      <p className="mt-2 text-xs leading-4 text-text-muted">
+                        Şut pası, şut olayında doğrudan asist yapan olarak kaydedilen oyuncuyu sayar; bu, tüm yaratılan fırsatların resmi toplamı değildir.
+                        {attackingLeaders.shot_assist_coverage_pct != null && ` Takım şutlarının %${formatNumber(attackingLeaders.shot_assist_coverage_pct)} kadarında bu bilgi mevcut.`}
+                      </p>
+                    )}
                   </>
                 )}
               </section>

@@ -1,6 +1,6 @@
 # Context Module (`frontend/src/context/`)
 
-Global competition selection state and capability-flag registry (`hasModel`, `hasAudit`, `richData`, `syncKinds`).
+Global competition selection state and capability-flag registry (`hasModel`, `hasAudit`, `richData`, `hasTeamProfile`, `hasScoreStates`, `syncKinds`).
 
 > [!NOTE]
 > **Related Documentation & Runbooks:**
@@ -13,5 +13,7 @@ Global competition selection state and capability-flag registry (`hasModel`, `ha
   - `hasModel`: `true` for `premier_league`; `false` for UEFA cups.
   - `hasAudit`: `true` strictly for `premier_league` (`ModelAuditTab`).
   - `richData`: `true` for `premier_league`; `false` elsewhere (pre-loads club badges on mount via `getTeams`).
+  - `hasTeamProfile`: `true` for `premier_league`, `bundesliga`, `la_liga`, `serie_a`: the team profile's game profile tab (tactics from `/api/teams/tactics`, attacking leaders from `/api/teams/attacking-leaders`; the other leagues show only the metrics their feeds record).
+  - `hasScoreStates`: `true` for `premier_league` only: the score-state tab (`/api/teams/scenarios`) needs minute-by-minute shot and corner events, which the stored ESPN summaries of the other leagues do not keep.
 - **Persistence:** Persists selected competition key in `localStorage` (`plm_competition`). There is no per-competition accent: every competition uses the shared teal accent.
 - **Change rule:** Keep capability flags aligned with `config/competitions.yaml` and `src/api/routes/predict.py`.

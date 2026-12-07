@@ -494,6 +494,7 @@ Transfermarkt API üzerinden kulübün sezonluk transfer bilançosu:
   - Belirli bir teknik direktörün takımın başında çıktığı tüm maçlar taranarak:
   - Toplam Maç, Galibiyet, Beraberlik, Mağlubiyet, Atılan Gol, Yenilen Gol.
   - **Rakip Bazlı Döküm:** Ligdeki her bir rakibe karşı menajerin performansı (Örn: Pep Guardiola vs Arsenal: 14 maç, 10G, 2B, 2M, 32AG, 12YG).
+  - **Diğer ulusal ligler (Bundesliga, La Liga, Serie A):** aynı endpoint ve aynı yanıt; takım bu liglerden birindeyse (`competition_squads.team_competition`) maç başına kayıtlı oyuncu verisindeki teknik direktör adından (`coaches`) hesaplanır (`competition_squads.manager_performance`). Statik dışa aktarım her sezonun teknik direktörleri için dosyayı bir kez yazar.
 
 ---
 

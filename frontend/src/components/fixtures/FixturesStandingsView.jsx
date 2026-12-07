@@ -40,12 +40,22 @@ const LEGENDS = {
     { dot: 'bg-status-success', label: 'Üst tur: Son 16 (1)' },
     { dot: 'bg-status-warning', label: 'Play-off turu (2)' },
   ],
-  premier_league: [
-    { dot: 'bg-status-info', label: 'Şampiyonlar Ligi (1-4)' },
-    { dot: 'bg-status-warning', label: 'Avrupa Ligi (5)' },
-    { dot: 'bg-status-error', label: 'Küme düşme (18-20)' },
-  ],
 };
+
+// A national league's legend comes from its own zones (config/competitions.yaml via the API), in rank order.
+function leagueLegend(rows) {
+  const byZone = new Map();
+  for (const row of rows) {
+    if (!row.zone || row.zone === 'none' || !ZONE_BAR[row.zone] || !Number.isFinite(row.rank)) continue;
+    const seen = byZone.get(row.zone);
+    byZone.set(row.zone, seen
+      ? { ...seen, from: Math.min(seen.from, row.rank), to: Math.max(seen.to, row.rank) }
+      : { label: row.zone_label || row.zone, from: row.rank, to: row.rank, dot: ZONE_BAR[row.zone] });
+  }
+  return [...byZone.values()]
+    .sort((a, b) => a.from - b.from)
+    .map(z => ({ dot: z.dot, label: `${z.label} (${z.from === z.to ? z.from : `${z.from}-${z.to}`})` }));
+}
 
 function formScore(form) {
   if (!Array.isArray(form) || form.length === 0) return -1;
@@ -235,7 +245,7 @@ export function GroupStandingsPanel({ group, rows, loading, onSelectTeam }) {
 export default function FixturesStandingsView({ displayedStandings, groups = [], standingsType, setStandingsType, loadingStandings, onSelectTeam }) {
   const { competitionKey, activeCompetition, isCup } = useCompetition();
   const isGrouped = groups.length > 0;
-  const legend = isGrouped ? LEGENDS[`groups_${competitionKey}`] : isCup ? LEGENDS.league : LEGENDS.premier_league;
+  const legend = isGrouped ? LEGENDS[`groups_${competitionKey}`] : isCup ? LEGENDS.league : leagueLegend(displayedStandings);
   const subtitle = isGrouped
     ? `Grup Aşaması (${groups.length} grup)`
     : isCup ? 'Lig Aşaması (36 Takım Sıralaması)' : 'Sezon Sıralaması';
