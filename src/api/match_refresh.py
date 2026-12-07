@@ -327,6 +327,7 @@ def _invalidate_match_caches(match_id: int) -> None:
     state._historical_standings_cache.clear()
     state._fixture_pred_cache.clear()
     state._player_compare_cache.clear()
+    state._competition_squads_cache.clear()
     load_team_match_rows.cache_clear()
     load_team_match_scenarios.cache_clear()
     _load_attacker_inputs.cache_clear()

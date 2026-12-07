@@ -85,6 +85,8 @@ _season_players_cache: Dict[str, Dict[int, Dict[str, Any]]] = {}
 _player_logs_dict: Optional[Dict[str, Any]] = None
 _player_cards_dict: Optional[Dict[str, Any]] = None
 _player_compare_cache: Dict[Tuple[str, int, int], Dict[str, Any]] = {}
+# Per-match competitions: decoded season player payloads, squads and managers (src/api/competition_squads.py)
+_competition_squads_cache: Dict[Tuple[Any, ...], Any] = {}
 _loaded_data_version: int = 0
 _data_reload_lock = threading.Lock()
 
@@ -313,6 +315,7 @@ def reload_runtime_datasets() -> None:
     _historical_standings_cache.clear()
     _historical_fixtures_grouped_cache.clear()
     _player_compare_cache.clear()
+    _competition_squads_cache.clear()
     load_team_match_rows.cache_clear()
     load_team_match_scenarios.cache_clear()
     _load_attacker_inputs.cache_clear()

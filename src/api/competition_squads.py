@@ -12,6 +12,7 @@ market values or player ratings, so those stay empty for the cups.
 
 from __future__ import annotations
 
+import os
 import sqlite3
 from collections import Counter
 from typing import Any, Dict, List, Optional, Tuple
@@ -47,14 +48,43 @@ def provider_for(comp_id: int) -> str:
     return PER_MATCH_PROVIDERS.get(get_competition(comp_id).provider, LEGACY_PROVIDER)
 
 
+def _db_version(conn: sqlite3.Connection) -> Optional[Tuple[int, int]]:
+    """mtime of the database file and its WAL, so a sync that writes new payloads drops the cached season; None for in-memory."""
+    path = next((r["file"] for r in conn.execute("PRAGMA database_list") if r["name"] == "main"), "")
+    if not path:
+        return None
+    stamps = [os.stat(f).st_mtime_ns if os.path.exists(f) else 0 for f in (path, path + "-wal")]
+    return stamps[0], stamps[1]
+
+
+def _cached(conn: sqlite3.Connection, key: Tuple[Any, ...], build):
+    """Season data built once per database version, like the PL's season player cache (state._season_players_cache)."""
+    from src.api import state
+    version = _db_version(conn)
+    if version is None:
+        return build()
+    full_key = (*key, version)
+    if full_key not in state._competition_squads_cache:
+        for stale in [k for k in state._competition_squads_cache if k[:-1] == key]:
+            state._competition_squads_cache.pop(stale, None)
+        state._competition_squads_cache[full_key] = build()
+    return state._competition_squads_cache[full_key]
+
+
 def _uefa_player_payloads(conn: sqlite3.Connection, comp_id: int, season: str) -> List[Tuple[sqlite3.Row, Dict[str, Any]]]:
-    rows = conn.execute(
-        "SELECT m.match_id, m.home_id, m.home_name, m.away_id, m.away_name, p.payload FROM external_match_payloads p "
-        "JOIN matches m ON m.match_id = p.match_id WHERE m.competition_id = ? AND m.season = ? AND p.provider = ? "
-        "AND p.kind = 'player_stats' ORDER BY m.match_date, m.match_id",
-        (comp_id, season, provider_for(comp_id)),
-    ).fetchall()
-    return [(r, decode_payload(r["payload"])) for r in rows]
+    """Every match of the season with its decoded player_stats payload, decoded once per database version.
+
+    Callers only read the rows and payloads; never mutate them.
+    """
+    def build():
+        rows = conn.execute(
+            "SELECT m.*, p.payload FROM external_match_payloads p "
+            "JOIN matches m ON m.match_id = p.match_id WHERE m.competition_id = ? AND m.season = ? AND p.provider = ? "
+            "AND p.kind = 'player_stats' ORDER BY m.match_date, m.match_id",
+            (comp_id, season, provider_for(comp_id)),
+        ).fetchall()
+        return [(r, decode_payload(r["payload"]) or {}) for r in rows]
+    return _cached(conn, ("player_stats", comp_id, season), build)
 
 
 def _club_market_values(conn: sqlite3.Connection, comp_id: int, season: str) -> Dict[str, List[sqlite3.Row]]:
@@ -131,9 +161,9 @@ def _uefa_managers(conn: sqlite3.Connection, comp_id: int, season: str) -> Dict[
 def _competition_payloads(conn: sqlite3.Connection, comp_id: int, season: str, kind: str) -> List[Dict[str, Any]]:
     if _per_match_squads(comp_id):
         if kind == "squad":
-            return _uefa_squads(conn, comp_id, season)
+            return _cached(conn, ("squad", comp_id, season), lambda: _uefa_squads(conn, comp_id, season))
         if kind == "managers":
-            managers = _uefa_managers(conn, comp_id, season)
+            managers = _cached(conn, ("managers", comp_id, season), lambda: _uefa_managers(conn, comp_id, season))
             return [managers] if managers["managers"] else []
         return []
     rows = conn.execute(
@@ -180,17 +210,12 @@ def _newest_photo(current: Optional[str], candidate: Optional[str]) -> Optional[
 def _season_totals(conn: sqlite3.Connection, comp_id: int, season: str, provider_team_id: str) -> Dict[str, Dict[str, Any]]:
     teams = _local_team_ids(conn, comp_id, season)
     local_team_id, _ = teams.get(provider_team_id, (None, None))
-    rows = conn.execute(
-        "SELECT m.home_id, m.home_score, m.away_score, p.payload FROM external_match_payloads p JOIN matches m ON m.match_id = p.match_id "
-        "WHERE m.competition_id = ? AND m.season = ? AND p.provider = ? AND p.kind = 'player_stats'",
-        (comp_id, season, provider_for(comp_id)),
-    ).fetchall()
     totals: Dict[str, Dict[str, Any]] = {}
-    for row in rows:
+    for row, payload in _uefa_player_payloads(conn, comp_id, season):
         is_home = local_team_id is not None and row["home_id"] == local_team_id
         team_score = row["home_score"] if is_home else row["away_score"]
         opp_score = row["away_score"] if is_home else row["home_score"]
-        for entry in (decode_payload(row["payload"]) or {}).get("data") or []:
+        for entry in payload.get("data") or []:
             if entry.get("team_id") != provider_team_id or not entry.get("played"):
                 continue
             t = totals.setdefault(entry["player_id"], {"appearances": 0, "starts": 0, "minutes": 0, "goals": 0, "assists": 0, "yellow": 0, "red": 0, "ratings": []})
@@ -316,26 +341,17 @@ def _market_value(raw: Any) -> Optional[Dict[str, Any]]:
 
 def stats_roster(conn: sqlite3.Connection, comp_id: int, season: str) -> Dict[str, Dict[str, Any]]:
     """Everyone who played in the season, from the match player stats (covers players who have since left)."""
-    rows = conn.execute(
-        "SELECT p.payload FROM external_match_payloads p JOIN matches m ON m.match_id = p.match_id "
-        "WHERE m.competition_id = ? AND m.season = ? AND p.provider = ? AND p.kind = 'player_stats'",
-        (comp_id, season, provider_for(comp_id)),
-    ).fetchall()
     roster: Dict[str, Dict[str, Any]] = {}
-    for row in rows:
-        for e in (decode_payload(row["payload"]) or {}).get("data") or []:
+    for _, payload in _uefa_player_payloads(conn, comp_id, season):
+        for e in payload.get("data") or []:
             if e.get("played") and e.get("player_id"):
                 roster.setdefault(e["player_id"], {"name": e.get("player_name"), "position": e.get("position"), "provider_team_id": e.get("team_id")})
     return roster
 
 
 def _appeared_player_ids(conn: sqlite3.Connection, comp_id: int, season: str) -> set:
-    rows = conn.execute(
-        "SELECT p.payload FROM external_match_payloads p JOIN matches m ON m.match_id = p.match_id "
-        "WHERE m.competition_id = ? AND m.season = ? AND p.provider = ? AND p.kind = 'player_stats'",
-        (comp_id, season, provider_for(comp_id)),
-    ).fetchall()
-    return {e["player_id"] for r in rows for e in (decode_payload(r["payload"]) or {}).get("data") or [] if e.get("played")}
+    return {e["player_id"] for _, payload in _uefa_player_payloads(conn, comp_id, season)
+            for e in payload.get("data") or [] if e.get("played")}
 
 
 def list_squad_players(conn: sqlite3.Connection, comp_id: int, season: str, team_id: Optional[int], search: Optional[str], limit: int) -> Dict[str, Any]:
@@ -390,13 +406,8 @@ def build_player_profile(conn: sqlite3.Connection, comp_id: int, season: str, pl
 
     local_id, local_name = teams.get(provider_team_id, (None, found.get("current_team", {}).get("name", "")))
     matches, ratings = [], []
-    rows = conn.execute(
-        "SELECT m.*, p.payload FROM external_match_payloads p JOIN matches m ON m.match_id = p.match_id "
-        "WHERE m.competition_id = ? AND m.season = ? AND p.provider = ? AND p.kind = 'player_stats' ORDER BY m.match_date, m.match_id",
-        (comp_id, season, provider_for(comp_id)),
-    ).fetchall()
-    for row in rows:
-        entry = next((e for e in (decode_payload(row["payload"]) or {}).get("data") or [] if e["player_id"] == player_id), None)
+    for row, payload in _uefa_player_payloads(conn, comp_id, season):
+        entry = next((e for e in payload.get("data") or [] if e["player_id"] == player_id), None)
         if not entry or not entry.get("played"):
             continue
         is_home = row["home_id"] == local_id
