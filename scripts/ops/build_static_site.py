@@ -480,6 +480,19 @@ def league_player_inputs_signature(competition: str) -> str:
     return f"{finished[0]}|{finished[1]}|{values[0]}|{values[1]}"
 
 
+def stored_market_value_histories() -> set[str]:
+    """Transfermarkt ids whose market value history is already in ``player_market_value_history_cache``."""
+    from src.db.database import get_db
+
+    conn = get_db()
+    try:
+        return {str(r[0]) for r in conn.execute("SELECT tm_id FROM player_market_value_history_cache WHERE data_json IS NOT NULL")}
+    except Exception:  # table not created yet: nothing stored
+        return set()
+    finally:
+        conn.close()
+
+
 def export_players(ex: Exporter, competition: str, seasons: list[str], current: str) -> None:
     """Player profiles; in incremental mode only current-season players are written again, and only when inputs changed.
 
@@ -488,6 +501,7 @@ def export_players(ex: Exporter, competition: str, seasons: list[str], current: 
     Transfermarkt id the profile carries (``tm_id``)."""
     comp = _comp(competition)
     compare = ex.get("/api/players/compare-data?" + _q(**comp), optional=True) or {}
+    stored_histories = stored_market_value_histories()
     profiles = compare.get("profiles", [])
     is_pl = competition == DEFAULT_COMPETITION
     if is_pl:
@@ -522,8 +536,10 @@ def export_players(ex: Exporter, competition: str, seasons: list[str], current: 
             )
         if is_pl:
             ex.get(f"/api/players/{pid}/market-value-history?" + _q(name=player.get("name")), optional=True, once=once)
-        elif player.get("tm_id") and player.get("market_value_eur"):
-            # the modal asks by Transfermarkt id (the feed id is numeric too) with the feed's spelling of the name
+        elif player.get("tm_id") and player.get("market_value_eur") and str(player["tm_id"]) in stored_histories:
+            # the modal asks by Transfermarkt id (the feed id is numeric too) with the feed's spelling of the name;
+            # only histories already stored, so the export never calls transfermarkt-api.fly.dev (rate limited,
+            # up to 4 s a player); a player whose history arrives later gets the file then (it is still missing)
             ex.get(f"/api/players/{player['tm_id']}/market-value-history?" + _q(name=player.get("name")), optional=True, once=once)
 
 
