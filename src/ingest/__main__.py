@@ -22,6 +22,7 @@ TOOLS = (
         ("sync_uefa_match_stats", "team and player statistics of finished UCL/UEL matches from UEFA's public feeds (no key)"),
         ("sync_bundesliga_match_data", "Bundesliga fixtures, match and player statistics, referees from the DFL and ESPN public feeds (no key)"),
         ("sync_laliga_match_data", "La Liga fixtures, referees, Opta match statistics and lineups from laliga.com, players and events from ESPN (no key)"),
+        ("sync_seriea_match_data", "Serie A fixtures, team statistics and lineups from the Lega Serie A API, players and events from ESPN, older referees from Transfermarkt (no key)"),
         ("load_thestatsapi_league", "load a national league's previously saved TheStatsAPI files into the database (no network)"),
         ("fetch_openfootball_schedule", "full-season calendar for weeks the provider has not published"),
         ("fetch_team_badges", "club badges and league emblem from TheSportsDB"),

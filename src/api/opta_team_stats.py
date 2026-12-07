@@ -2,7 +2,7 @@
 
 The Premier League reads them from the PulseLive ``stats`` file, La Liga from the LaLiga match page; both carry the same
 Opta keys and leave a zero count out, so a missing key reads as 0. ``xg_label`` adds the expected goals row first
-(None: no xG row, for feeds without xG).
+(None: no xG row, for feeds without xG); ``only_present`` drops the rows a feed does not collect.
 """
 
 from __future__ import annotations
@@ -10,8 +10,30 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional, Tuple
 
 
+# Opta keys behind each row, for ``only_present``
+ROW_KEYS = {
+    "Toplam Şut": ("total_scoring_att",), "İsabetli Şut": ("ontarget_scoring_att",), "İsabetsiz Şut": ("shot_off_target",),
+    "Bloklanan Şut": ("blocked_scoring_att",), "Ceza Sahası İçi Şut": ("attempts_ibox",), "Ceza Sahası Dışı Şut": ("attempts_obox",),
+    "Yaratılan Net Fırsat": ("big_chance_created",), "Kaçan Net Fırsat": ("big_chance_missed",),
+    "Rakip Ceza Sahasında Topla Buluşma": ("touches_in_opp_box",), "Kilit Pas / Şut Pası": ("total_att_assist",),
+    "Topa Sahip Olma": ("possession_percentage",), "Toplam Pas": ("total_pass",), "İsabetli Pas": ("accurate_pass",),
+    "Pas İsabet Oranı": ("total_pass",), "3. Bölge (Final Third) Pasları": ("total_final_third_passes",),
+    "Başarılı 3. Bölge Pasları": ("successful_final_third_passes",), "Toplam Orta / İsabet": ("total_cross",),
+    "Uzun Toplar": ("total_long_balls",), "Kazanılan Korner": ("won_corners",), "Ceza Sahasına İsabetli Korner": ("accurate_corners_intobox",),
+    "Toplam Taç": ("total_throws",), "İsabetli Taç": ("accurate_throws",), "PPDA (Pres Baskı İndeksi)": ("ppda",),
+    "Top Kapma (Kazanılan)": ("total_tackle",), "Pas Arası (Interception)": ("interception",),
+    "Tehlike Uzaklaştırma (Clearance)": ("total_clearance",), "Bloklanan Şut & Pas": ("outfielder_block", "blocked_pass"),
+    "Sahipsiz Top Kazanma": ("ball_recovery",), "Kazanılan İkili Mücadele": ("duel_won",), "Kazanılan Hava Topu": ("aerial_won",),
+    "Toplam Kurtarış": ("saves",), "Ceza Sahası İçi Kurtarış": ("saved_ibox",), "Yapılan Faul": ("fk_foul_lost",),
+    "Alınan Faul": ("fk_foul_won",), "Ofsayt": ("total_offside",), "Sarı Kart": ("total_yel_card",), "Kırmızı Kart": ("total_red_card",),
+}
+
+
 def opta_team_stat_categories(hm: Dict[str, float], am: Dict[str, float], h_xg: Optional[float] = None,
-                              a_xg: Optional[float] = None, xg_label: Optional[str] = "TheStatsAPI Beklenen Gol (xG)") -> List[Dict[str, Any]]:
+                              a_xg: Optional[float] = None, xg_label: Optional[str] = "TheStatsAPI Beklenen Gol (xG)",
+                              only_present: bool = False) -> List[Dict[str, Any]]:
+    """``only_present``: drop the rows whose keys neither side has (a feed that does not collect them, such as Lega
+    Serie A, instead of showing 0-0)."""
     def m_pair(key: str, def_val: float = 0.0) -> Tuple[float, float]:
         return hm.get(key, def_val), am.get(key, def_val)
 
@@ -84,6 +106,11 @@ def opta_team_stat_categories(hm: Dict[str, float], am: Dict[str, float], h_xg: 
             ]
         }
     ]
+    if only_present:
+        for category in categories:
+            category["items"] = [item for item in category["items"]
+                                 if any(k in hm or k in am for k in ROW_KEYS.get(item["label"], ()))]
+        categories = [c for c in categories if c["items"]]
     if xg_label:
         categories[0]["items"].insert(0, {
             "label": xg_label,

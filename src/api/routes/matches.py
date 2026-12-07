@@ -620,8 +620,8 @@ def _load_match_payloads(match_id: int, provider: str) -> Dict[str, Dict[str, An
 
 
 def _database_match_details(match: Dict[str, Any]) -> Dict[str, Any]:
-    """Match page of a competition without PulseLive data: UEFA feeds for the cups, stored DFL and ESPN payloads for the
-    Bundesliga, stored TheStatsAPI files for other national leagues."""
+    """Match page of a competition without PulseLive data: UEFA feeds for the cups, stored DFL / LaLiga / Lega Serie A and
+    ESPN payloads for the Bundesliga, La Liga and Serie A, stored TheStatsAPI files for other national leagues."""
     from src.competitions.registry import get_competition
 
     comp = get_competition(match["competition_id"])
@@ -648,6 +648,15 @@ def _database_match_details(match: Dict[str, Any]) -> Dict[str, Any]:
 
         laliga, espn = _load_match_payloads(match["match_id"], "LALIGA"), _load_match_payloads(match["match_id"], "ESPN")
         result = build_laliga_match_details(match, laliga, espn, get_match_odds_list(match["match_id"]))
+        if match["status"] == "COMPLETED" and "summary" in espn:
+            state._completed_match_details_cache[match["match_id"]] = result
+        return result
+
+    if comp.provider == "legaseriea":
+        from src.api.seriea_match_details import build_seriea_match_details
+
+        lega, espn = _load_match_payloads(match["match_id"], "LEGASERIEA"), _load_match_payloads(match["match_id"], "ESPN")
+        result = build_seriea_match_details(match, lega, espn, get_match_odds_list(match["match_id"]))
         if match["status"] == "COMPLETED" and "summary" in espn:
             state._completed_match_details_cache[match["match_id"]] = result
         return result

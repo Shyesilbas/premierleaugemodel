@@ -118,18 +118,23 @@ def _side(stats: Dict[str, Any], side: str, key: str) -> Optional[float]:
         return None
 
 
-def match_totals(page: Optional[Dict[str, Any]], espn: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    """``matches`` columns: the Opta statistics of the LaLiga match page first (from 2023/24), ESPN otherwise.
+def match_totals(page: Optional[Dict[str, Any]], espn: Optional[Dict[str, Any]], missing_is_zero: bool = True) -> Dict[str, Any]:
+    """``matches`` columns: Opta-keyed team totals first (``page["stats"]``: the LaLiga match page from 2023/24, or the
+    Lega Serie A statistics under Opta keys), ESPN otherwise.
 
     Opta leaves a zero count out of a side (no red card -> no ``total_red_card``), so a missing key on a page that has
-    statistics counts as 0; ESPN values are used only where the page has none."""
+    statistics counts as 0; with ``missing_is_zero=False`` (Lega drops what it did not record) a missing key falls back
+    to ESPN. ESPN values are used only where the page has none."""
     stats = (page or {}).get("stats") or {}
     has_opta = bool(stats.get("home") and stats.get("away"))
 
     def opta(key: str) -> Optional[Tuple[float, float]]:
         if not has_opta:
             return None
-        return (_side(stats, "home", key) or 0.0, _side(stats, "away", key) or 0.0)
+        home, away = _side(stats, "home", key), _side(stats, "away", key)
+        if not missing_is_zero and (home is None or away is None):
+            return None
+        return (home or 0.0, away or 0.0)
 
     totals: Dict[str, Any] = {}
     corners = opta("won_corners") or team_stat_pair(espn, "wonCorners")

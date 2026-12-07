@@ -139,19 +139,24 @@ def history_record(tm_player_id: str, graph: Dict[str, Any]) -> Dict[str, Any]:
 
 def match_clubs(clubs: List[Dict[str, Any]], teams: Dict[int, str]) -> Dict[int, int]:
     """Transfermarkt club id -> local team id. Same words after dropping club-form words first; then, among the teams
-    still free, a unique subset match ("RCD Espanyol Barcelona" -> Espanyol once Barcelona is taken)."""
+    still free, a unique subset match ("RCD Espanyol Barcelona" -> Espanyol once Barcelona is taken), repeated while it
+    makes progress ("Inter Milan" fits Inter and Milan until "AC Milan" has taken Milan)."""
     tokens = {team_id: name_tokens(name) for team_id, name in teams.items()}
     mapping: Dict[int, int] = {}
     for exact in (True, False):
-        for club in clubs:
-            if club["tm_club_id"] in mapping:
-                continue
-            club_tokens = name_tokens(club["tm_name"])
-            free = {t: words for t, words in tokens.items() if t not in mapping.values() and words}
-            pick = [t for t, words in free.items()
-                    if (words == club_tokens if exact else (words <= club_tokens or club_tokens <= words))]
-            if len(pick) == 1:
-                mapping[club["tm_club_id"]] = pick[0]
+        progress = True
+        while progress:
+            progress = False
+            for club in clubs:
+                if club["tm_club_id"] in mapping:
+                    continue
+                club_tokens = name_tokens(club["tm_name"])
+                free = {t: words for t, words in tokens.items() if t not in mapping.values() and words}
+                pick = [t for t, words in free.items()
+                        if (words == club_tokens if exact else (words <= club_tokens or club_tokens <= words))]
+                if len(pick) == 1:
+                    mapping[club["tm_club_id"]] = pick[0]
+                    progress = True
     if len(set(mapping.values())) != len(mapping):
         raise ValueError(f"two Transfermarkt clubs matched one team: {mapping}")
     return mapping

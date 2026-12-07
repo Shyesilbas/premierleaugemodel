@@ -18,6 +18,10 @@ SHELL=/bin/bash
 # LaLiga maç sayfası (Opta, 2023/24'ten) ve ESPN özeti. İlk kurulumda geçmiş bir kez doldurulur:
 #   python -m src.ingest.sync_laliga_match_data --seasons 2019_20 2020_21 2021_22 2022_23 2023_24 2024_25 2025_26 2026_27
 20,50 * * * * /opt/plm/deploy/job.sh laliga /opt/plm/venv/bin/python -m src.ingest.sync_competition --competition la_liga --season 2026_27
+# Serie A: aynı düzen; Lega Serie A sezon listesi (tek istek; biten sezon bir kez), biten maçların Lega takım istatistiği/kadrosu
+# ve ESPN özeti; ESPN'in hakem vermediği maçlarda Transfermarkt hafta sayfası. İlk kurulumda geçmiş bir kez doldurulur:
+#   python -m src.ingest.sync_seriea_match_data --seasons 2019_20 2020_21 2021_22 2022_23 2023_24 2024_25 2025_26 2026_27
+25,55 * * * * /opt/plm/deploy/job.sh seriea /opt/plm/venv/bin/python -m src.ingest.sync_competition --competition serie_a --season 2026_27
 # UCL ve UEL: fikstür, sonuç, tablo ve biten maçların takım ve oyuncu istatistikleri (UEFA'nın açık verisi; anahtar gerekmez).
 0 5 * * * /opt/plm/deploy/job.sh ucl /opt/plm/venv/bin/python -m src.ingest.sync_competition --competition champions_league --season 2026_27
 30 5 * * * /opt/plm/deploy/job.sh uel /opt/plm/venv/bin/python -m src.ingest.sync_competition --competition europa_league --season 2026_27

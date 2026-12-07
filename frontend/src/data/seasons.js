@@ -9,6 +9,9 @@ export const BUNDESLIGA_SEASONS = ['2026_27', '2025_26', '2024_25', '2023_24', '
 // La Liga: fixtures, referees and ESPN player data from 2019/20; Opta team statistics and lineups from 2023/24.
 export const LALIGA_SEASONS = BUNDESLIGA_SEASONS;
 
+// Serie A: Lega Serie A team statistics and lineups and ESPN player data from 2019/20 (throw-ins from 2023/24, xG from 2024/25).
+export const SERIEA_SEASONS = BUNDESLIGA_SEASONS;
+
 export const NATIONAL_LEAGUE_SEASONS = ['2026_27', '2025_26', '2024_25', '2023_24', '2022_23'];
 
 export const seasonsFor = competitionKey => {
@@ -16,5 +19,6 @@ export const seasonsFor = competitionKey => {
   if (competitionKey === 'champions_league' || competitionKey === 'europa_league') return UEFA_SEASONS;
   if (competitionKey === 'bundesliga') return BUNDESLIGA_SEASONS;
   if (competitionKey === 'la_liga') return LALIGA_SEASONS;
+  if (competitionKey === 'serie_a') return SERIEA_SEASONS;
   return NATIONAL_LEAGUE_SEASONS;
 };

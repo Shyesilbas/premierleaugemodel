@@ -38,6 +38,14 @@ Sezonlar 2019/20–2026/27 (7 Aralık 2026'da 8 sezon tek seferde indirildi: 4 p
 
 Sezonlar 2019/20–2026/27 (7 Aralık 2026'da tek seferde indirildi; LaLiga maç sayfası ilk istekte ~7 sn sürdüğü için 2023/24 sonrası 4, sonra 10 paralel istekle; ham dosyalar 133 MB). Oynanmış 2.810 maçın hepsi ESPN ile eşleşti (2025/26 30. haftası saatsiz yayımlandığı için gün içinde skor ve adla eşlenir) ve hepsinde hakem var (8 sezonda 37 hakem; LaLiga'nın hakem yazmadığı 2025/26'daki 15 maçta ESPN'den). Taç ve Opta takım istatistiği 1.290 maçta (2023/24'ten). Türetilmiş `LALIGA` `player_stats`/`team_stats` ile oyuncu listesi, profil, karşılaştırma (2.295 oyuncu), kulüp kadrosu ve istatistik sekmesi PL ile aynı biçimde çalışır. Transfermarkt'tan 160 kulüp-sezon ve 5.408 oyuncu piyasa değeri (7 Aralık 2026, değer geçmişi çekilmedi; 20 kulübün hepsi her sezon eşleşti, "R. Racing Club" = Racing Santander). xG yok (ücretsiz kaynak bulunamadı).
 
+### Serie A (yalnızca veri, model yok)
+
+| Turnuva | Satır | Oynanmış | Kaynak |
+| :--- | :--- | :--- | :--- |
+| Serie A (`competition_id` 135) | 3.040 | 2.798 | Lega Serie A API'si (fikstür, sonuç, stadyum, logo, takım istatistiği, xG 2024/25'ten, kadro, rol, kaptan, uyruk, teknik direktör 2023/24'ten) + ESPN (oyuncu temel istatistiği, olay akışı, hakemin bir kısmı, DraftKings oranları: 375 maç) + Transfermarkt (hafta sayfalarından hakem, piyasa değeri) |
+
+Sezonlar 2019/20–2026/27 (7 Aralık 2026'da tek seferde indirildi: Lega sezon listesi sezon başına tek istek, maç başına iki Lega ve bir ESPN isteği 10 paralel, toplam ~7 dakika; Transfermarkt hakem sayfaları 2,5 sn aralıkla; ham dosyalar 179 MB). Oynanmış 2.798 maçın hepsinde Lega istatistik/kadro dosyası ve ESPN özeti var, hepsi ESPN ile eşleşti. Hakem 2.798 maçın hepsinde (8 sezonda 75 hakem): ESPN 2022/23'ten bir kısmını verir (2026/27'de 5. haftadan sonra hiç), gerisi Transfermarkt hafta sayfalarından (2019/20-2021/22'de 1.041 maç, 2026/27'de 88 maç); iki kaynağın farklı yazdığı iki hakem ("Alberto Ruben Arena", "Maria Sole Ferrieri Caputi") tek ada indirildi. Taç 1.275 maçta (2023/24'ten), xG 2024/25'ten. Türetilmiş `LEGASERIEA` `player_stats`/`team_stats` ile oyuncu listesi, profil, karşılaştırma (2.506 oyuncu profili), kulüp kadrosu ve istatistik sekmesi PL ile aynı biçimde çalışır; Lega her oyuncunun rolünü verdiği için yedekler de konumlu. Oyuncu fotoğrafı yok (Lega'nın portreleri ~600 KB). Transfermarkt'tan 160 kulüp-sezon ve 6.046 oyuncu piyasa değeri (7 Aralık 2026, değer geçmişi çekilmedi; 2026/27'de en değerli kadro Inter, 738 milyon avro). İlk denemede "Inter Milan" hem Inter'e hem Milan'a uyduğu için eşleşme durdu; alt küme eşleştirmesi artık ilerleme kalmayana kadar tekrarlanıyor ("AC Milan" Milan'ı alınca "Inter Milan" tekil kalır).
+
 ### Avrupa kupaları (notlar)
 
 Sezonlar 2022/23–2026/27. 2022/23-2023/24 sekiz gruplu klasik grup aşaması, 2024/25'ten itibaren tek 36 takımlı lig aşaması (8 hafta) ve eleme turları. Eleme turları 9-13 sabit hafta numaralarını taşır. Oranlar yalnızca 2024/25 ve sonrası için çekildi.
@@ -75,7 +83,7 @@ Artifact tarihleri: Tüm Premier League modelleri **4 Aralık 2026**'da `2.790` 
 - **Tek lig + Avrupa kupaları sadeleştirmesi:** Yalnızca `premier_league` (39) ve UEFA kupaları (`champions_league` 2, `europa_league` 3) aktif bırakıldı; çoklu ulusal lig iskeleti (`provider: thestatsapi`) genel amaçlı biçimde korundu.
 - **Tam PL pipeline ve rapor senkronu:** `run_full_pipeline.py` ve `prospective_1x2_benchmark score` güncel veritabanıyla (`1.608` oynanmış PL maçı, `2026_27: 88`) yeniden çalıştırıldı; taç modeli `poisson_10`'dan `ridge_100`'e geçti, korner/kart/kurtarış dürüst `training_mean` baz çizgisinde kaldı ve el ile bakımı yapılan tüm model dokümanları yeni `.joblib` çıktılarıyla hizalandı.
 - **Dokümantasyon ve doğrulama hattı:** `AGENTS.md`, modül hub `README.md` dosyaları, `.agents/skills/*` ve `scripts/verify.sh` birleşik kontrol zinciri (`check_no_emoji`, `check_docs`, `check_api_endpoints`, backend testleri, frontend `lint:design`, `oxlint`, `vite build`) kuruldu; frontend yerel `<dialog>` ve semantik karanlık/aydınlık mod token'larına geçirildi.
-- **Testler:** 328/331 geçiyor (ek yerel `thestatsapi` lig modeli olmadığından 3 `test_league_serving` testi atlanıyor).
+- **Testler:** 338/341 geçiyor (ek yerel `thestatsapi` lig modeli olmadığından 3 `test_league_serving` testi atlanıyor).
 
 ### Önceki Kilometre Taşları (24–26 Ekim 2026)
 

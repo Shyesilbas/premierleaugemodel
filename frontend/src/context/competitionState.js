@@ -71,6 +71,20 @@ export const COMPETITIONS = {
     hasAudit: false,
     syncKinds: ['matches'],
   },
+  serie_a: {
+    key: 'serie_a',
+    logo: '/competitions/serie_a.svg',
+    id: 135,
+    name: 'Serie A',
+    shortName: 'Serie A',
+    abbr: 'SA',
+    country: 'İtalya',
+    kind: 'league',
+    richData: false,
+    hasModel: false,
+    hasAudit: false,
+    syncKinds: ['matches'],
+  },
 };
 
 export const CompetitionContext = createContext(null);

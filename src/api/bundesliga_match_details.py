@@ -97,6 +97,7 @@ def lineups_from_espn(espn: Dict[str, Any], match: Dict[str, Any], people_by_sid
             continue
         people = people_by_side.get(side) or {}
         photos, roles, captains = people.get("photos") or {}, people.get("roles") or {}, people.get("captains") or set()
+        countries = people.get("countries") or {}
         players = sorted(roster.get("players") or [], key=lambda p: int(p.get("formationPlace") or 99))
 
         def entry(p: Dict[str, Any]) -> Dict[str, Any]:
@@ -104,7 +105,7 @@ def lineups_from_espn(espn: Dict[str, Any], match: Dict[str, Any], people_by_sid
             return {
                 "id": int(p["id"]) if str(p.get("id") or "").isdigit() else None, "name": p.get("name") or "",
                 "shirt": int(jersey) if jersey.isdigit() else None,
-                "position": roles.get(jersey) or bench_position(p.get("position")), "captain": jersey in captains, "country": None,
+                "position": roles.get(jersey) or bench_position(p.get("position")), "captain": jersey in captains, "country": countries.get(jersey),
                 "photo_url": photos.get(jersey), "rating": None, "is_match_rating": False,
             }
 
