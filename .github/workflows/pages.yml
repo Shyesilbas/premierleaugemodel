@@ -293,6 +293,15 @@ jobs:
             --seasons 2019_20 2020_21 2021_22 2022_23 2023_24 2024_25 2025_26 "$season" \
             || echo "[WARN] Bundesliga sync failed; continuing with restored data"
 
+          # Squad market values, ages and nationalities (Transfermarkt), once: when the data lake has none for the
+          # Bundesliga yet (about 150 pages spaced 2.5 s apart; the pages stay in the lake, so a rerun is offline).
+          bl_values=$(sqlite3 data/football.db "SELECT COUNT(*) FROM player_market_values WHERE competition_id = 78;" 2>/dev/null || echo 0)
+          if [ "${bl_values:-0}" = "0" ]; then
+            echo "Fetching Bundesliga market values (first run)..."
+            PYTHONPATH=. python3 -m src.ingest.fetch_transfermarkt_league --competition bundesliga --skip-history \
+              || echo "[WARN] Bundesliga Transfermarkt fetch failed; squads stay without market values"
+          fi
+
           AFTER_SIG=$(db_sig)
           if [ "$BEFORE_SIG" != "$AFTER_SIG" ]; then
             echo "data_changed=true" >> "$GITHUB_OUTPUT"

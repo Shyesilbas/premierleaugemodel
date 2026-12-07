@@ -442,9 +442,9 @@ def get_player_profile(player_id: str, season: Optional[str] = "all", competitio
             profile = build_player_profile(conn, comp.id, season if season and season != "all" else comp.default_season, player_id)
             if profile is not None and comp.is_domestic:
                 # A national league's player also appears in Europe: his UCL / UEL games, matched by name inside his club.
-                from src.api.european_fixtures import COMPETITIONS, player_european_log
+                from src.api.european_fixtures import competition_label, player_european_log
                 for match in profile["matches"]:
-                    match["competition"] = COMPETITIONS[comp.id]
+                    match["competition"] = competition_label(comp.id)
                 club = profile["player"].get("teamName")
                 profile["european"] = player_european_log(conn, profile["player"].get("name") or "", {profile["season"]: {club}} if club else {})
         finally:
@@ -694,7 +694,16 @@ def get_player_market_value_history(player_id: str, name: Optional[str] = None):
             total_growth_diff = round(current_point["market_value_eur"] - first_point["market_value_eur"], 2)
 
         team_meta = state.teams_dict.get(resolved_team_id, {}) if resolved_team_id else {}
-        team_badge = team_meta.get("badge") or (f"/badges/{resolved_team_id}.svg" if resolved_team_id else None)
+        team_badge = team_meta.get("badge")
+        if not team_meta and resolved_team_id:  # a club outside the PL registry: its logo and name from the stored matches
+            club = conn.execute(
+                "SELECT home_name AS name, home_logo AS logo FROM matches WHERE home_id = ? AND home_logo IS NOT NULL ORDER BY match_date DESC LIMIT 1",
+                (resolved_team_id,),
+            ).fetchone()
+            if club:
+                team_meta = {"name": club["name"], "badge": club["logo"]}
+                team_badge = club["logo"]
+        team_badge = team_badge or (f"/badges/{resolved_team_id}.svg" if resolved_team_id else None)
 
         return {
             "player_id": player_id,

@@ -13,6 +13,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 SOURCE_LABEL = "DFL ve ESPN"
+DFL_ROLES = {"GOALKEEPER": "G", "DEFENSE": "D", "MIDFIELD": "M", "ATTACK": "F"}  # the player's squad role (ESPN only says "SUB" on the bench)
 GOAL_TYPES = {"goal", "goal---header", "goal---free-kick", "penalty---scored", "own-goal"}
 
 
@@ -57,6 +58,8 @@ def _dfl_people(lineup: Optional[Dict[str, Any]], side: str) -> Dict[str, Any]:
     persons = ((team.get("startingEleven") or {}).get("persons") or []) + ((team.get("bench") or {}).get("persons") or [])
     return {
         "photos": {str(p.get("shirtNumber")): p.get("imageUrl") for p in persons if p.get("shirtNumber") is not None},
+        "roles": {str(p.get("shirtNumber")): DFL_ROLES[p["role"]] for p in persons
+                  if p.get("shirtNumber") is not None and p.get("role") in DFL_ROLES},
         "formation": (team.get("startingEleven") or {}).get("tacticalFormationName"),
         "coaches": [{"name": c.get("name"), "role": c.get("role"), "photo_url": c.get("imageUrl")}
                     for c in (team.get("coaches") or {}).get("persons") or []],
@@ -91,7 +94,7 @@ def build_lineups(espn: Dict[str, Any], dfl_lineup: Optional[Dict[str, Any]], ma
             return {
                 "id": int(p["id"]) if str(p.get("id") or "").isdigit() else None, "name": p.get("name") or "",
                 "shirt": int(p["jersey"]) if str(p.get("jersey") or "").isdigit() else None,
-                "position": _position(p.get("position")), "captain": False, "country": None,
+                "position": dfl["roles"].get(str(p.get("jersey"))) or _position(p.get("position")), "captain": False, "country": None,
                 "photo_url": dfl["photos"].get(str(p.get("jersey"))), "rating": None, "is_match_rating": False,
             }
 

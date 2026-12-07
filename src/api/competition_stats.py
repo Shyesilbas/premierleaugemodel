@@ -1,7 +1,8 @@
 """League statistics for competitions without PulseLive data, assembled from stored per-match payloads.
 
 UEFA cups read the ``team_stats`` and ``player_stats`` payloads of ``sync_uefa_match_stats`` (provider ``UEFA``, no xG
-and no ratings); a national league reads the TheStatsAPI files stored earlier. The shared builder
+and no ratings), the Bundesliga the same layout derived by ``sync_bundesliga_match_data`` (provider ``BUNDESLIGA``, team
+xG from 2021/22); a national league reads the TheStatsAPI files stored earlier. The shared builder
 (``src.analytics.league_stats.build_league_stats``) expects Premier League style columns and per-player match logs;
 this module translates the stored payloads into that shape. Provider ratings are used as given, never recomputed.
 """
@@ -15,7 +16,7 @@ from typing import Any, Dict, List, Optional
 import pandas as pd
 
 from src.analytics.league_stats import build_league_stats
-from src.api.competition_squads import UEFA_PROVIDER, provider_for
+from src.api.competition_squads import LEGACY_PROVIDER, provider_for
 
 def _pid(provider_id: str) -> int:
     return int(provider_id.rsplit("_", 1)[-1])
@@ -51,16 +52,17 @@ def build_competition_stats(conn: sqlite3.Connection, comp_id: int, season: str,
         return build_league_stats(season=season, scope=scope, gameweek=gameweek, matches=matches, logs={}, registry={}, bookings={},
                                   goal_events=pd.DataFrame(), audit_rows=[], ages={}, teams={})
 
-    uefa = provider_for(comp_id) == UEFA_PROVIDER
+    uefa = provider_for(comp_id) != LEGACY_PROVIDER  # UEFA and the derived Bundesliga payloads share the flat layout
     stats_by_match = _payloads(conn, comp_id, season, "team_stats" if uefa else "stats")
     for side in ("home", "away"):
         for column in (f"statsapi_{side}_xg", f"{side}_total_scoring_att", f"{side}_ontarget_scoring_att", f"{side}_saves", f"{side}_fk_foul_lost"):
             matches[column] = None
     for index, row in matches.iterrows():
-        if uefa:  # flat per-side numbers; the UEFA feeds carry no xG
+        if uefa:  # flat per-side numbers; xG only where the feed measures it (Bundesliga from 2021/22)
             team = stats_by_match.get(int(row["match_id"]))
             for side in ("home", "away") if team else ():
                 values = team.get(side) or {}
+                matches.at[index, f"statsapi_{side}_xg"] = values.get("expected_goals")
                 matches.at[index, f"{side}_total_scoring_att"] = values.get("shots")
                 matches.at[index, f"{side}_ontarget_scoring_att"] = values.get("shots_on_target")
                 matches.at[index, f"{side}_saves"] = values.get("saves")

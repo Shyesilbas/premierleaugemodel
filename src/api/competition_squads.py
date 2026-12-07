@@ -1,8 +1,9 @@
 """Squad, player season totals and managers for clubs of a competition without PulseLive data.
 
-UEFA cups read the per-match payloads stored by ``sync_uefa_match_stats`` (provider ``UEFA``): the squad of a club is
-everyone named in its matchday squads that season, with the shirt, photo and age of the latest one, and the manager is
-the coach of its latest lineup. UEFA team ids are the local team ids. A national league keeps reading the TheStatsAPI
+UEFA cups read the per-match payloads stored by ``sync_uefa_match_stats`` (provider ``UEFA``) and the Bundesliga the
+ones ``sync_bundesliga_match_data`` derives from DFL and ESPN (provider ``BUNDESLIGA``, same layout): the squad of a
+club is everyone named in its matchday squads that season, with the shirt, photo and age of the latest one, and the
+manager is the coach of its latest lineup. In both the payload team ids are the local team ids. A national league keeps reading the TheStatsAPI
 files stored earlier (squads and managers as competition payloads, team ids matched by club name). UEFA publishes no
 market values or player ratings, so those stay empty for the cups.
 """
@@ -17,7 +18,9 @@ from src.db.database import decode_payload
 from src.ingest.club_names import club_similarity
 
 UEFA_PROVIDER = "UEFA"
+BUNDESLIGA_PROVIDER = "BUNDESLIGA"
 LEGACY_PROVIDER = "TheStatsAPI"
+PER_MATCH_PROVIDERS = {"uefa": UEFA_PROVIDER, "bundesliga": BUNDESLIGA_PROVIDER}  # competition provider -> payload provider
 MATCH_THRESHOLD = 0.95
 
 
@@ -26,9 +29,16 @@ def _is_uefa(comp_id: int) -> bool:
     return get_competition(comp_id).provider == "uefa"
 
 
+def _per_match_squads(comp_id: int) -> bool:
+    """Squads, managers and team ids come from the per-match player payloads (UEFA cups, Bundesliga)."""
+    from src.competitions.registry import get_competition
+    return get_competition(comp_id).provider in PER_MATCH_PROVIDERS
+
+
 def provider_for(comp_id: int) -> str:
     """Provider name of the stored per-match payloads of a competition."""
-    return UEFA_PROVIDER if _is_uefa(comp_id) else LEGACY_PROVIDER
+    from src.competitions.registry import get_competition
+    return PER_MATCH_PROVIDERS.get(get_competition(comp_id).provider, LEGACY_PROVIDER)
 
 
 def _uefa_player_payloads(conn: sqlite3.Connection, comp_id: int, season: str) -> List[Tuple[sqlite3.Row, Dict[str, Any]]]:
@@ -36,9 +46,44 @@ def _uefa_player_payloads(conn: sqlite3.Connection, comp_id: int, season: str) -
         "SELECT m.match_id, m.home_id, m.home_name, m.away_id, m.away_name, p.payload FROM external_match_payloads p "
         "JOIN matches m ON m.match_id = p.match_id WHERE m.competition_id = ? AND m.season = ? AND p.provider = ? "
         "AND p.kind = 'player_stats' ORDER BY m.match_date, m.match_id",
-        (comp_id, season, UEFA_PROVIDER),
+        (comp_id, season, provider_for(comp_id)),
     ).fetchall()
     return [(r, decode_payload(r["payload"])) for r in rows]
+
+
+def _club_market_values(conn: sqlite3.Connection, comp_id: int, season: str) -> Dict[str, List[sqlite3.Row]]:
+    """Transfermarkt rows of the season per local team id (``fetch_transfermarkt_league``); empty when never fetched."""
+    try:
+        rows = conn.execute(
+            "SELECT player_id, team_id, name, market_value, age, nationality FROM player_market_values WHERE competition_id = ? AND season = ?",
+            (comp_id, season),
+        ).fetchall()
+    except sqlite3.OperationalError:  # a database without the market value tables
+        return {}
+    out: Dict[str, List[sqlite3.Row]] = {}
+    for row in rows:
+        out.setdefault(str(row["team_id"]), []).append(row)
+    return out
+
+
+def _with_market_values(squads: List[Dict[str, Any]], values: Dict[str, List[sqlite3.Row]]) -> List[Dict[str, Any]]:
+    """Market value, age, nationality and Transfermarkt id from the club's Transfermarkt squad, the player matched by name.
+
+    Once a competition has Transfermarkt rows, every player carries ``tm_id`` (``None`` when unmatched), so the market
+    value history is never looked up with a feed id that happens to be numeric too."""
+    from src.api.european_fixtures import same_person
+    for squad in squads:
+        candidates = values.get(str(squad["team"]["id"])) or []
+        for player in squad["data"] if values else ():
+            player["tm_id"] = None
+            match = next((c for c in candidates if same_person(player.get("name") or "", c["name"] or "")), None)
+            if match is None:
+                continue
+            player["tm_id"] = str(match["player_id"])
+            player["market_value"] = match["market_value"]
+            player["age"] = player.get("age") or match["age"]
+            player["nationality"] = player.get("nationality") or match["nationality"]
+    return squads
 
 
 def _uefa_squads(conn: sqlite3.Connection, comp_id: int, season: str) -> List[Dict[str, Any]]:
@@ -56,7 +101,8 @@ def _uefa_squads(conn: sqlite3.Connection, comp_id: int, season: str) -> List[Di
                 "age": e.get("age"), "nationality": e.get("country"), "market_value": None,
                 "current_team": {"jersey_number": e.get("shirt")}, "photo_url": e.get("photo_url"),
             }
-    return [{"team": {"id": tid, "name": names.get(tid, "")}, "data": list(squad.values())} for tid, squad in players.items()]
+    squads = [{"team": {"id": tid, "name": names.get(tid, "")}, "data": list(squad.values())} for tid, squad in players.items()]
+    return _with_market_values(squads, _club_market_values(conn, comp_id, season))
 
 
 def _uefa_managers(conn: sqlite3.Connection, comp_id: int, season: str) -> Dict[str, Any]:
@@ -70,7 +116,7 @@ def _uefa_managers(conn: sqlite3.Connection, comp_id: int, season: str) -> Dict[
 
 
 def _competition_payloads(conn: sqlite3.Connection, comp_id: int, season: str, kind: str) -> List[Dict[str, Any]]:
-    if _is_uefa(comp_id):
+    if _per_match_squads(comp_id):
         if kind == "squad":
             return _uefa_squads(conn, comp_id, season)
         if kind == "managers":
@@ -179,7 +225,7 @@ def build_squad_profile(conn: sqlite3.Connection, comp_id: int, season: str, tea
         ratings = t.get("ratings") or []
         squad.append({
             "id": p["id"],
-            "tm_id": p["id"],
+            "tm_id": p.get("tm_id", p["id"]),
             "name": p.get("name"),
             "position": p.get("position") or "M",
             "shirt": (p.get("current_team") or {}).get("jersey_number"),
@@ -233,11 +279,11 @@ def build_squad_profile(conn: sqlite3.Connection, comp_id: int, season: str, tea
 
 
 def _local_team_ids(conn: sqlite3.Connection, comp_id: int, season: str) -> Dict[str, Tuple[int, str]]:
-    """Map provider team ids to the local team id and name: identity for UEFA, by club name for TheStatsAPI files."""
+    """Map provider team ids to the local team id and name: identity for per-match payloads, by club name for TheStatsAPI files."""
     local: Dict[int, str] = {}
     for row in conn.execute("SELECT home_id, home_name, away_id, away_name FROM matches WHERE competition_id = ? AND season = ?", (comp_id, season)):
         local[row["home_id"]], local[row["away_id"]] = row["home_name"], row["away_name"]
-    if _is_uefa(comp_id):
+    if _per_match_squads(comp_id):
         return {str(team_id): (team_id, name) for team_id, name in local.items()}
     mapping: Dict[str, Tuple[int, str]] = {}
     for payload in _competition_payloads(conn, comp_id, season, "squad"):
@@ -369,7 +415,9 @@ def build_player_profile(conn: sqlite3.Connection, comp_id: int, season: str, pl
             "contract_until": found.get("contract_until"), "preferred_foot": found.get("preferred_foot"),
             "height_cm": found.get("height_cm"),
             "photo_url": found.get("photo_url"),
-            "market_value": _market_value(found.get("market_value")),
+            "market_value": {**_market_value(found.get("market_value")), "tm_id": found.get("tm_id")}
+            if found.get("market_value") else None,
+            "tm_id": found.get("tm_id"),
         },
         "season": season,
         "season_stats": {
@@ -532,6 +580,7 @@ def build_compare_data(conn: sqlite3.Connection, comp_id: int, comp_key: str, de
                 "photo_url": _newest_photo(existing.get("photo_url"), p.get("photo_url") or _uefa_photo_fallback(comp_id, s, pid)),
                 "market_value_eur": mv["market_value_eur"] if mv else existing.get("market_value_eur"),
                 "market_value_formatted": mv["formatted"] if mv else existing.get("market_value_formatted"),
+                "tm_id": p.get("tm_id") or existing.get("tm_id"),
             }
 
     stats_rows = conn.execute(

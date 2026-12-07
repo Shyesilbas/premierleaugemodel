@@ -26,9 +26,9 @@
 
 | Turnuva | Satır | Oynanmış | Kaynak |
 | :--- | :--- | :--- | :--- |
-| Bundesliga (`competition_id` 78) | 2.448 | 2.250 | DFL açık akışı (fikstür, sonuç, takım istatistiği, xG 2021/22'den, kadro) + ESPN (kart, kurtarış, olay akışı, oyuncu temel istatistiği, stadyum, DraftKings oranları: 287 maç) |
+| Bundesliga (`competition_id` 78) | 2.448 | 2.250 | DFL açık akışı (fikstür, sonuç, hakem, stadyum, takım istatistiği, xG 2021/22'den, kadro) + Transfermarkt (piyasa değeri) + ESPN (kart, kurtarış, olay akışı, oyuncu temel istatistiği, stadyum, DraftKings oranları: 287 maç) |
 
-Sezonlar 2019/20–2026/27 (7 Aralık 2026'da 8 sezon tek seferde indirildi: 4 paralel istekle birkaç dakika, ham dosyalar 138 MB). Her oynanmış maçta DFL `stats`/`lineup` ve ESPN `summary` var. Taç ve hakem verisi yok. Union Berlin - Bochum (2024/25, 14 Aralık 2024) DFL akışında sahada biten 1-1 ile durur; masa başında 0-2 tescil edildiği için resmi tablo ile 2024/25 puan durumunda bu iki takımda fark vardır.
+Sezonlar 2019/20–2026/27 (7 Aralık 2026'da 8 sezon tek seferde indirildi: 4 paralel istekle birkaç dakika, ham dosyalar 138 MB). Her oynanmış maçta DFL `stats`/`lineup` ve ESPN `summary` var; bunlardan türetilen `BUNDESLIGA` `player_stats`/`team_stats` kayıtlarıyla oyuncu listesi, oyuncu profili (sezon kayıtları ve PL formülüyle puan), karşılaştırma (1.852 oyuncu), kulüp kadrosu, teknik direktör ve istatistik sekmesi PL ile aynı biçimde çalışır. Hakem ve stadyum DFL maç günü akışından: 2.250 oynanmış maçın hepsinde hakem var (8 sezonda 37 hakem). Transfermarkt'tan 144 kulüp-sezon ve 4.731 oyuncu piyasa değeri (yaş, uyruk dahil; 7 Aralık 2026, değer geçmişi çekilmedi). Taç verisi ve oyuncu başına Opta istatistiği (pas, xG, tackle, mesafe) yok. Union Berlin - Bochum (2024/25, 14 Aralık 2024) DFL akışında sahada biten 1-1 ile durur; masa başında 0-2 tescil edildiği için resmi tablo ile 2024/25 puan durumunda bu iki takımda fark vardır.
 
 ### Avrupa kupaları (notlar)
 
@@ -67,7 +67,7 @@ Artifact tarihleri: Tüm Premier League modelleri **4 Aralık 2026**'da `2.790` 
 - **Tek lig + Avrupa kupaları sadeleştirmesi:** Yalnızca `premier_league` (39) ve UEFA kupaları (`champions_league` 2, `europa_league` 3) aktif bırakıldı; çoklu ulusal lig iskeleti (`provider: thestatsapi`) genel amaçlı biçimde korundu.
 - **Tam PL pipeline ve rapor senkronu:** `run_full_pipeline.py` ve `prospective_1x2_benchmark score` güncel veritabanıyla (`1.608` oynanmış PL maçı, `2026_27: 88`) yeniden çalıştırıldı; taç modeli `poisson_10`'dan `ridge_100`'e geçti, korner/kart/kurtarış dürüst `training_mean` baz çizgisinde kaldı ve el ile bakımı yapılan tüm model dokümanları yeni `.joblib` çıktılarıyla hizalandı.
 - **Dokümantasyon ve doğrulama hattı:** `AGENTS.md`, modül hub `README.md` dosyaları, `.agents/skills/*` ve `scripts/verify.sh` birleşik kontrol zinciri (`check_no_emoji`, `check_docs`, `check_api_endpoints`, backend testleri, frontend `lint:design`, `oxlint`, `vite build`) kuruldu; frontend yerel `<dialog>` ve semantik karanlık/aydınlık mod token'larına geçirildi.
-- **Testler:** 312/315 geçiyor (ek yerel `thestatsapi` lig modeli olmadığından 3 `test_league_serving` testi atlanıyor).
+- **Testler:** 317/320 geçiyor (ek yerel `thestatsapi` lig modeli olmadığından 3 `test_league_serving` testi atlanıyor).
 
 ### Önceki Kilometre Taşları (24–26 Ekim 2026)
 

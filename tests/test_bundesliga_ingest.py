@@ -91,3 +91,63 @@ def test_match_page_credits_own_goal_to_reach_final_score():
     page = build_bundesliga_match_details(match, {}, {"summary": summary}, [])
     goal = page["timeline"][0]
     assert goal["is_own_goal"] and goal["team_id"] == 20 and goal["score"] == "0 - 1"
+
+
+def test_referee_name_drops_academic_title():
+    from src.ingest.providers.bundesliga import referee_name
+    assert referee_name({"referee": {"firstName": "Dr. Felix", "lastName": "Brych", "displayName": "F. Brych"}}) == "Felix Brych"
+    assert referee_name({"referee": {"displayName": "D. Aytekin"}}) == "D. Aytekin"
+    assert referee_name({}) is None
+
+
+def test_derived_player_stats_in_uefa_layout():
+    from src.ingest.bundesliga_payloads import build_player_stats_payload
+    match = {"home_id": 30_000_016, "away_id": 30_000_023}
+    espn = {
+        "rosters": [{"homeAway": "home", "players": [
+            {"id": "1", "name": "Keeper", "jersey": "1", "position": "G", "starter": True, "stats": {"saves": 3.0}},
+            {"id": "2", "name": "Striker", "jersey": "9", "position": "F", "starter": True, "subbedOut": True,
+             "stats": {"totalGoals": 2.0, "goalAssists": 0.0, "totalShots": 4.0, "shotsOnTarget": 3.0, "yellowCards": 1.0}},
+            {"id": "3", "name": "Sub", "jersey": "20", "position": "M", "starter": False, "subbedIn": True, "stats": {}},
+            {"id": "4", "name": "Bench", "jersey": "30", "position": "SUB", "starter": False, "stats": {}},
+        ]}],
+        "events": [{"type": "substitution", "clock": "70'", "participants": [{"id": "3"}, {"id": "2"}]}],
+    }
+    lineup = {"home": {"startingEleven": {"persons": [{"shirtNumber": 9, "imageUrl": "striker.png"}]},
+                       "bench": {"persons": [{"shirtNumber": 30, "role": "DEFENSE"}]},
+                       "coaches": {"persons": [{"name": "Coach", "role": "HEADCOACH"}]}}}
+    payload = build_player_stats_payload(match, espn, lineup)
+    by_id = {e["player_id"]: e for e in payload["data"]}
+    assert payload["coaches"] == {"30000016": "Coach"}
+    assert by_id["1"]["minutes_played"] == 90 and by_id["1"]["goalkeeping"]["saves"] == 3 and by_id["1"]["position"] == "G"
+    assert by_id["2"]["minutes_played"] == 70 and by_id["2"]["shooting"]["goals"] == 2 and by_id["2"]["photo_url"] == "striker.png"
+    assert by_id["3"]["minutes_played"] == 20 and by_id["3"]["played"] and not by_id["3"]["started"]
+    assert not by_id["4"]["played"] and by_id["4"]["minutes_played"] == 0
+    assert by_id["4"]["position"] == "D"  # DFL squad role, not ESPN's "SUB"
+    assert all(e["team_id"] == "30000016" for e in payload["data"])
+
+
+def test_derived_team_stats_skip_zero_xg():
+    from src.ingest.bundesliga_payloads import build_team_stats_payload
+    dfl = {"xGoals": {"homeValue": 0, "awayValue": 0}, "cornerKicks": {"homeValue": 5, "awayValue": 2},
+           "ballPossessionRatio": {"homeValue": 61, "awayValue": 39}}
+    espn = {"teams": [{"homeAway": "home", "statistics": {"totalShots": "14", "saves": "2", "foulsCommitted": "9"}},
+                      {"homeAway": "away", "statistics": {"totalShots": "6", "saves": "4", "foulsCommitted": "12"}}]}
+    stats = build_team_stats_payload(dfl, espn)
+    assert stats["home"]["expected_goals"] is None and stats["home"]["corners"] == 5 and stats["away"]["possession"] == 39
+    assert stats["home"]["shots"] == 14 and stats["away"]["fouls"] == 12
+    assert build_team_stats_payload({"xGoals": {"homeValue": 1.234, "awayValue": 0}}, {})["home"]["expected_goals"] == 1.23
+
+
+def test_transfermarkt_names_match_german_club_forms():
+    from src.ingest.fetch_transfermarkt_league import name_tokens
+    assert name_tokens("1. FC Köln") == name_tokens("1.FC Köln")
+    assert name_tokens("FC Bayern München") == name_tokens("FC Bayern Munich")
+    assert name_tokens("Sport-Club Freiburg") == name_tokens("SC Freiburg")
+    assert name_tokens("1. FSV Mainz 05") == name_tokens("1.FSV Mainz 05")
+
+
+def test_competition_label_for_any_league():
+    from src.api.european_fixtures import competition_label
+    assert competition_label(78) == {"key": "bundesliga", "name": "Bundesliga", "abbr": "BL"}
+    assert competition_label(39)["abbr"] == "PL"

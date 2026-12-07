@@ -2,7 +2,8 @@
 
 Two public, keyless JSON feeds are combined, each for what it does best:
 
-* DFL (``wapp.bapi.bundesliga.com``): the season's fixture list and results (from 2017/18), per-match team statistics
+* DFL (``wapp.bapi.bundesliga.com``): the season's fixture list and results (from 2017/18), the referee and stadium of
+  every match (matchday feed), per-match team statistics
   (xG from 2021/22, corners, offsides, fouls, shots on/off target, passes, possession, distance, sprints, tackles won,
   DFL's pre-match win probability from 2022/23) and the lineup with formation and head coach.
 * ESPN (``site.api.espn.com``, league ``ger.1``): cards, saves, total shots, the event list (goals, cards,
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -114,6 +116,19 @@ def dfl_match_url(fixture: Dict[str, Any], kind: str) -> str:
     """kind: 'stats' or 'lineup'."""
     return (f"{DFL_BASE}/all/{DFL_COMPETITION_ID}/seasons/{fixture['dflDatalibrarySeasonId']}/matchdays/"
             f"{fixture['dflDatalibraryMatchdayId']}/{fixture['matchId']}/{kind}.json")
+
+
+def dfl_matchday_url(season_id: str, matchday_id: str) -> str:
+    """One matchday of the English feed: per match the referee (``referee.firstName``/``lastName``) and ``stadiumName``."""
+    return f"{DFL_BASE}/en/{DFL_COMPETITION_ID}/seasons/{season_id}/matchdays/{matchday_id}.json"
+
+
+def referee_name(entry: Dict[str, Any]) -> Optional[str]:
+    """Full name without academic titles ('Dr. Felix Brych' -> 'Felix Brych'), as UEFA and the other feeds spell it."""
+    ref = entry.get("referee") or {}
+    first = re.sub(r"^(?:(?:Dr|Prof)\.\s*)+", "", (ref.get("firstName") or "").strip())
+    full = " ".join(part for part in (first, ref.get("lastName")) if part).strip()
+    return full or (ref.get("displayName") or "").strip() or None
 
 
 def espn_scoreboard_url(day: str) -> str:

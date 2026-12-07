@@ -9,7 +9,7 @@ path, so the two must stay in step (``tests/test_static_site.py`` pins the mappi
 Scope: the season-wide documents (teams, standings, fixtures, referees, stats, model audit) are
 exported for every stored season of every competition; the per-entity documents (match details and
 predictions, team profiles, referee details) for the newest ``--entity-seasons`` seasons, and the
-player profiles for the Premier League only, per season the player has a match in.
+player profiles of every national league (Premier League, Bundesliga), per season the player has a match in.
 
 Incremental mode (``--keep-existing``, used by .github/workflows/pages.yml): the output directory
 already holds the previous export. Only the ``--season`` seasons are exported again, and the details
@@ -53,6 +53,13 @@ REFRESH_HOURS = 24
 # Bump to run the closed-season backfill again; it only fills files that are still missing.
 # In incremental mode each closed season is backfilled once and then recorded in the export state.
 BACKFILL_VERSION = 3  # v2: head-to-head files and fixture lists with per-team red cards; v3: manager modal files
+# A competition whose closed seasons must be written again once: an upgrade rewrites its season-wide documents and
+# match pages instead of keeping them. Bundesliga v4: referees, stadiums and player statistics added after its first export.
+BACKFILL_VERSION_BY_COMPETITION = {"bundesliga": 4}
+
+
+def backfill_version(competition: str) -> int:
+    return BACKFILL_VERSION_BY_COMPETITION.get(competition, BACKFILL_VERSION)
 # Bump when the match detail payload or the match rating formula changes: every finished match of the
 # exported seasons is written again once (v2: assists, penalty goals, key passes, Opta player stats; v3: own goals credited to the right side; v4: gameweek in the metadata).
 MATCH_PAGE_VERSION = 4
@@ -352,33 +359,48 @@ def export_manager_performance(ex: Exporter, staff: dict | None, once: bool) -> 
             )
 
 
-def backfill_match_pages(ex: Exporter, competition: str, season: str) -> None:
+def backfill_match_pages(ex: Exporter, competition: str, season: str, rewrite: bool = False) -> None:
     """Match details, pre-match form and head-to-head of a closed season's finished matches, each written only if missing.
 
     The season's fixture list is written again too, so it carries fields added since (per-team red cards). The
     season-wide documents (teams, standings, referees, season and week stats) are written only if missing: a
     competition added after the first full export (the Bundesliga) gets its closed-season tables once, and the files
-    an earlier export already holds are kept.
+    an earlier export already holds are kept. ``rewrite`` (a ``BACKFILL_VERSION_BY_COMPETITION`` upgrade) writes all
+    of them again.
     """
     from src.competitions.registry import get_competition
     from src.db.database import get_db
 
     comp = _comp(competition)
-    ex.get("/api/teams?" + _q(season=season, **comp), optional=True, once=True)
-    ex.get("/api/standings?" + _q(season=season, **comp), optional=True, once=True)
-    ex.get("/api/referees?" + _q(season=season, **comp), optional=True, once=True)
-    season_stats = ex.get("/api/stats?" + _q(season=season, scope="season", **comp), optional=True, once=True)
-    ex.get("/api/stats?" + _q(season=season, scope="week", **comp), optional=True, once=True)
+    once = not rewrite
+    teams = ex.get("/api/teams?" + _q(season=season, **comp), optional=True, once=once)
+    ex.get("/api/standings?" + _q(season=season, **comp), optional=True, once=once)
+    referees = ex.get("/api/referees?" + _q(season=season, **comp), optional=True, once=once)
+    if competition in BACKFILL_VERSION_BY_COMPETITION:
+        # a competition added later never had per-entity files for its closed seasons: team profiles, staff and
+        # referee pages too (the Premier League got them from its first full export)
+        if teams is None:
+            teams = ex.get("/api/teams?" + _q(season=season, **comp), optional=True)
+        for team in (teams or {}).get("teams", []):
+            ex.get("/api/teams/staff?" + _q(season=season, team_id=team["id"], **comp), optional=True, once=once)
+            ex.get("/api/teams/profile?" + _q(team_id=team["id"], season=season, **comp), optional=True, once=once)
+        if referees is None:
+            referees = ex.get("/api/referees?" + _q(season=season, **comp), optional=True)
+        for referee in (referees or {}).get("referees", []):
+            if referee.get("referee_name"):
+                ex.get(f"/api/referees/{quote(referee['referee_name'], safe='')}?" + _q(season=season, **comp), optional=True, once=once)
+    season_stats = ex.get("/api/stats?" + _q(season=season, scope="season", **comp), optional=True, once=once)
+    ex.get("/api/stats?" + _q(season=season, scope="week", **comp), optional=True, once=once)
     for week in (season_stats or {}).get("gameweeks", []):
         week = week if isinstance(week, int) else week.get("gameweek")
         if week is not None:
-            ex.get("/api/stats?" + _q(season=season, scope="week", gameweek=week, **comp), optional=True, once=True)
+            ex.get("/api/stats?" + _q(season=season, scope="week", gameweek=week, **comp), optional=True, once=once)
     ex.get("/api/fixtures/grouped?" + _q(season=season, **comp), optional=True)
     if competition == DEFAULT_COMPETITION:  # manager records cover league matches only
-        staff = ex.get("/api/teams/staff?" + _q(season=season, **_comp(competition)), optional=True, once=True)
+        staff = ex.get("/api/teams/staff?" + _q(season=season, **_comp(competition)), optional=True, once=once)
         if staff is None:  # kept from an earlier export: read it back (the second call hits ``seen``)
             staff = ex.get("/api/teams/staff?" + _q(season=season, **_comp(competition)), optional=True)
-        export_manager_performance(ex, staff, once=True)
+        export_manager_performance(ex, staff, once=once)
 
     conn = get_db()
     try:
@@ -390,9 +412,9 @@ def backfill_match_pages(ex: Exporter, competition: str, season: str) -> None:
     finally:
         conn.close()
     for (mid,) in rows:
-        ex.get(f"/api/match/{mid}/details", optional=True, once=True)
-        ex.get(f"/api/match/{mid}/recent-form", optional=True, once=True)
-        ex.get(f"/api/match/{mid}/head-to-head", optional=True, once=True)
+        ex.get(f"/api/match/{mid}/details", optional=True, once=once)
+        ex.get(f"/api/match/{mid}/recent-form", optional=True, once=once)
+        ex.get(f"/api/match/{mid}/head-to-head", optional=True, once=once)
         ex.exported_finished.add(int(mid))
 
 
@@ -435,15 +457,48 @@ def player_log_seasons() -> dict[str, set[str]]:
     return {str(pid): {str(row.get("season")) for row in rows or []} for pid, rows in logs.items()}
 
 
+def _is_national_league(competition: str) -> bool:
+    from src.competitions.registry import get_competition
+    return get_competition(competition).is_domestic
+
+
+def league_player_inputs_signature(competition: str) -> str:
+    """A national league without PulseLive data: its finished matches plus the Transfermarkt rows its squads read."""
+    from src.competitions.registry import get_competition
+    from src.db.database import get_db
+
+    comp_id = get_competition(competition).id
+    conn = get_db()
+    try:
+        finished = conn.execute(
+            "SELECT COUNT(*), MAX(match_date) FROM matches WHERE competition_id = ? AND home_score IS NOT NULL AND away_score IS NOT NULL",
+            (comp_id,),
+        ).fetchone()
+        values = conn.execute("SELECT COUNT(*), MAX(updated_at) FROM player_market_values WHERE competition_id = ?", (comp_id,)).fetchone()
+    finally:
+        conn.close()
+    return f"{finished[0]}|{finished[1]}|{values[0]}|{values[1]}"
+
+
 def export_players(ex: Exporter, competition: str, seasons: list[str], current: str) -> None:
-    """Player profiles; in incremental mode only current-season players are written again, and only when inputs changed."""
+    """Player profiles; in incremental mode only current-season players are written again, and only when inputs changed.
+
+    The Premier League reads its player registry and match logs; another national league (Bundesliga) reads the
+    seasons each player appears in from its compare data, and its market value history files are keyed by the
+    Transfermarkt id the profile carries (``tm_id``)."""
     comp = _comp(competition)
-    signature = player_inputs_signature()
-    refresh = ex.needs_refresh(f"players:{competition}", signature)
-    active = current_season_player_ids(current)
-    played = player_log_seasons()
     compare = ex.get("/api/players/compare-data?" + _q(**comp), optional=True) or {}
     profiles = compare.get("profiles", [])
+    is_pl = competition == DEFAULT_COMPETITION
+    if is_pl:
+        signature = player_inputs_signature()
+        active = current_season_player_ids(current)
+        played = player_log_seasons()
+    else:
+        signature = league_player_inputs_signature(competition)
+        played = {str(pid): {s for s in seasons_of if s != "all"} for pid, seasons_of in (compare.get("averages") or {}).items()}
+        active = {pid for pid, seasons_of in played.items() if current in seasons_of}
+    refresh = ex.needs_refresh(f"players:{competition}", signature)
     print(
         f"  player profiles: {len(profiles)} players, {len(active)} played in {current}; "
         f"{'refreshing those' if refresh else 'inputs unchanged, keeping existing files'}",
@@ -465,7 +520,11 @@ def export_players(ex: Exporter, competition: str, seasons: list[str], current: 
                 optional=True,
                 once=once or season not in (current, "all"),
             )
-        ex.get(f"/api/players/{pid}/market-value-history?" + _q(name=player.get("name")), optional=True, once=once)
+        if is_pl:
+            ex.get(f"/api/players/{pid}/market-value-history?" + _q(name=player.get("name")), optional=True, once=once)
+        elif player.get("tm_id") and player.get("market_value_eur"):
+            # the modal asks by Transfermarkt id (the feed id is numeric too) with the feed's spelling of the name
+            ex.get(f"/api/players/{player['tm_id']}/market-value-history?" + _q(name=player.get("name")), optional=True, once=once)
 
 
 def main() -> int:
@@ -498,11 +557,14 @@ def main() -> int:
                 # Incremental runs export only --season; a closed season that never got its match pages
                 # and player profiles is backfilled once (no predictions, team or referee files), then remembered.
                 backfill_key = f"backfill:{competition}:{season}"
-                if not ex.keep_existing or ex.prev_state.get(backfill_key, {}).get("signature") == f"v{BACKFILL_VERSION}":
+                version = f"v{backfill_version(competition)}"
+                previous = ex.prev_state.get(backfill_key, {}).get("signature")
+                if not ex.keep_existing or previous == version:
                     continue
-                backfill_match_pages(ex, competition, season)
+                # an earlier backfill of this season under an older competition version: rewrite instead of keep
+                backfill_match_pages(ex, competition, season, rewrite=previous is not None and competition in BACKFILL_VERSION_BY_COMPETITION)
                 ex.new_state[backfill_key] = {
-                    "signature": f"v{BACKFILL_VERSION}",
+                    "signature": version,
                     "exported_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                 }
                 print(f"  {competition} {season}: backfilled, {ex.written} files so far ({time.time() - started:.0f}s)", flush=True)
@@ -512,7 +574,7 @@ def main() -> int:
             print(f"  {competition} {season}: {ex.written} files so far ({time.time() - started:.0f}s)", flush=True)
             if season in newest:
                 player_seasons.append(season)
-        if competition == DEFAULT_COMPETITION:
+        if competition == DEFAULT_COMPETITION or _is_national_league(competition):
             export_players(ex, competition, player_seasons, DEFAULT_SEASON)
             print(f"  {competition} players: {ex.written} files so far ({time.time() - started:.0f}s)", flush=True)
 

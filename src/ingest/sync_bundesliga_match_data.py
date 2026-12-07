@@ -1,6 +1,6 @@
 """Bring Bundesliga seasons up to date: fixtures from DFL, then per-match statistics from DFL and ESPN.
 
-Usage: python3 -m src.ingest.sync_bundesliga_match_data --seasons 2019_20 2020_21 ... [--workers 4]
+Usage: python3 -m src.ingest.sync_bundesliga_match_data --seasons 2019_20 2020_21 ... [--workers 4] [--rederive]
 
 What it does, per season:
 1. refreshes the fixture list and results from the DFL feed (``sync_competition_data``);
@@ -8,7 +8,10 @@ What it does, per season:
    DFL ``stats`` and ``lineup`` and the ESPN match ``summary`` (trimmed to the fields the app reads). ESPN events are
    paired with DFL matches by kick-off time and final score, club names only break ties; the pairing is cached in
    ``raw/espn/event_map.json``;
-3. stores the payloads in ``external_match_payloads`` (providers ``DFL`` and ``ESPN``), fills the ``matches`` totals
+3. reads the DFL matchday feed for the referee and stadium of every match (finished matchdays once, cached under
+   ``raw/dfl/matchdays/``; open ones while their next kick-off is at most 10 days away);
+4. stores the payloads in ``external_match_payloads`` (providers ``DFL`` and ``ESPN``) plus the derived ``BUNDESLIGA``
+   ``player_stats`` and ``team_stats`` (``src/ingest/bundesliga_payloads.py``), fills the ``matches`` totals
    (corners, shots, shots on target, saves, fouls, cards, xG from 2021/22, venue) and the ESPN DraftKings 1X2 / O/U 2.5
    opening and closing odds in ``external_match_odds``.
 
@@ -38,13 +41,16 @@ from src.ingest.providers.bundesliga import (
     DFL_PROVIDER,
     ESPN_PROVIDER,
     dfl_match_url,
+    dfl_matchday_url,
     espn_scoreboard_url,
     espn_summary_url,
     get_json,
     is_finished,
     kickoff_utc,
     local_match_id,
+    referee_name,
 )
+from src.ingest.bundesliga_payloads import DERIVED_PROVIDER, build_player_stats_payload, build_team_stats_payload
 from src.ingest.raw_store import CompetitionSyncRunning, competition_lock, match_payload_path, provider_dir, season_file_path, write_json
 
 logger = logging.getLogger("sync_bundesliga_match_data")
@@ -54,6 +60,9 @@ DEFAULT_WORKERS = 4
 PAIRING_WINDOW = timedelta(hours=3)
 NAME_ONLY_MIN_SIMILARITY = 0.9  # both clubs, for pairing a match whose score differs between the feeds
 DFL_KINDS = ("stats", "lineup")
+COMPLETE_KINDS = {f"{DFL_PROVIDER}:stats", f"{DFL_PROVIDER}:lineup", f"{ESPN_PROVIDER}:summary",
+                  f"{DERIVED_PROVIDER}:player_stats", f"{DERIVED_PROVIDER}:team_stats"}
+MATCHDAY_LOOKAHEAD = timedelta(days=10)  # referees are named a few days before a matchday
 _local = threading.local()
 
 
@@ -399,8 +408,13 @@ def store_match(conn, match_id: int, season: str, event_id: Optional[str]) -> bo
     espn = _read(match_payload_path(COMPETITION_KEY, ESPN_PROVIDER, match_id, "summary"))
     now = _now()
     stored = False
+    match = conn.execute("SELECT home_id, away_id FROM matches WHERE match_id = ?", (match_id,)).fetchone()
+    derived = (
+        (DERIVED_PROVIDER, "player_stats", build_player_stats_payload({"home_id": match[0], "away_id": match[1]}, espn, lineup), str(match_id)),
+        (DERIVED_PROVIDER, "team_stats", build_team_stats_payload(stats, espn), str(match_id)),
+    ) if match else ()
     for provider, kind, payload, ref in ((DFL_PROVIDER, "stats", stats, str(match_id)), (DFL_PROVIDER, "lineup", lineup, str(match_id)),
-                                         (ESPN_PROVIDER, "summary", espn, event_id or "")):
+                                         (ESPN_PROVIDER, "summary", espn, event_id or ""), *derived):
         if payload is None:
             continue
         conn.execute(
@@ -409,6 +423,9 @@ def store_match(conn, match_id: int, season: str, event_id: Optional[str]) -> bo
         )
         stored = True
     totals = match_totals(stats, espn)
+    venue = totals.pop("ground_name", None)
+    if venue:  # ESPN's venue only fills a blank: the DFL matchday feed names the stadium as it was called that season
+        conn.execute("UPDATE matches SET ground_name = ? WHERE match_id = ? AND COALESCE(ground_name, '') = ''", (venue, match_id))
     if totals:
         conn.execute(f"UPDATE matches SET {', '.join(f'{c} = ?' for c in totals)} WHERE match_id = ?", (*totals.values(), match_id))
     row = odds_row(espn) if espn else None
@@ -421,11 +438,72 @@ def store_match(conn, match_id: int, season: str, event_id: Optional[str]) -> bo
     return stored
 
 
+def _matchday_path(matchday_id: str):
+    return provider_dir(COMPETITION_KEY, DFL_PROVIDER) / "matchdays" / f"{matchday_id}.json"
+
+
+def _fetch_matchday(season_id: str, matchday_id: str, final: bool) -> Tuple[str, Optional[Dict[str, Any]]]:
+    payload = get_json(dfl_matchday_url(season_id, matchday_id), _session())
+    if payload and final:  # a finished matchday never changes again
+        write_json(_matchday_path(matchday_id), payload)
+    return matchday_id, payload
+
+
+def sync_officials(fixtures: List[Dict[str, Any]], conn, workers: int) -> Dict[str, int]:
+    """Referee and stadium of every match from the DFL matchday feed.
+
+    A matchday whose matches are all finished is downloaded once and kept on disk; an open one is read again on every
+    run while its next kick-off is within ``MATCHDAY_LOOKAHEAD`` (when the referees are announced)."""
+    now = datetime.now(timezone.utc)
+    by_day: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
+    for f in fixtures:
+        if f.get("dflDatalibraryMatchdayId") and f.get("dflDatalibrarySeasonId"):
+            by_day.setdefault((f["dflDatalibrarySeasonId"], f["dflDatalibraryMatchdayId"]), []).append(f)
+    entries: Dict[str, Dict[str, Any]] = {}
+    tasks = []
+    for (season_id, matchday_id), day in by_day.items():
+        final = all(is_finished(f) for f in day)
+        cached = _read(_matchday_path(matchday_id)) if final else None
+        if cached is not None:
+            entries.update(cached)
+            continue
+        kickoffs = [k for k in (kickoff_utc(f) for f in day if not is_finished(f)) if k is not None]
+        if not final and (not kickoffs or min(kickoffs) - now > MATCHDAY_LOOKAHEAD):
+            continue
+        tasks.append((season_id, matchday_id, final))
+    fetched = 0
+    if tasks:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            for future in as_completed([pool.submit(_fetch_matchday, *t) for t in tasks]):
+                try:
+                    _, payload = future.result()
+                except requests.RequestException as exc:
+                    logger.warning("DFL matchday feed failed: %s", exc)
+                    continue
+                if payload:
+                    entries.update(payload)
+                    fetched += 1
+    updated = 0
+    for dfl_id, entry in entries.items():
+        if not isinstance(entry, dict):
+            continue
+        ref, stadium = referee_name(entry), (entry.get("stadiumName") or "").strip()
+        if not ref and not stadium:
+            continue
+        cur = conn.execute(
+            "UPDATE matches SET referee_name = COALESCE(?, referee_name), ground_name = COALESCE(NULLIF(?, ''), ground_name) "
+            "WHERE match_id = ? AND (COALESCE(referee_name, '') != COALESCE(?, referee_name, '') OR COALESCE(ground_name, '') != COALESCE(NULLIF(?, ''), ground_name, ''))",
+            (ref, stadium, local_match_id(dfl_id), ref, stadium),
+        )
+        updated += cur.rowcount
+    return {"matchdays_downloaded": fetched, "officials_updated": updated}
+
+
 def _stored_kinds(conn, competition_id: int, season: str) -> Dict[int, set]:
     rows = conn.execute(
         "SELECT p.match_id, p.provider || ':' || p.kind FROM external_match_payloads p JOIN matches m ON m.match_id = p.match_id "
-        "WHERE m.competition_id = ? AND m.season = ? AND p.provider IN (?, ?)",
-        (competition_id, season, DFL_PROVIDER, ESPN_PROVIDER),
+        "WHERE m.competition_id = ? AND m.season = ? AND p.provider IN (?, ?, ?)",
+        (competition_id, season, DFL_PROVIDER, ESPN_PROVIDER, DERIVED_PROVIDER),
     ).fetchall()
     out: Dict[int, set] = {}
     for match_id, kind in rows:
@@ -436,7 +514,7 @@ def _stored_kinds(conn, competition_id: int, season: str) -> Dict[int, set]:
 # ---------------------------------------------------------------- orchestration
 
 
-def sync_season(season: str, workers: int = DEFAULT_WORKERS, conn=None) -> Dict[str, Any]:
+def sync_season(season: str, workers: int = DEFAULT_WORKERS, conn=None, rederive: bool = False) -> Dict[str, Any]:
     from src.db.database import ensure_external_payload_tables, get_db, init_db
     from src.ingest.sync_competition_data import sync_competition_season
 
@@ -470,10 +548,11 @@ def sync_season(season: str, workers: int = DEFAULT_WORKERS, conn=None) -> Dict[
         stored = 0
         for fixture in finished:
             match_id = local_match_id(fixture["matchId"])
-            complete = {f"{DFL_PROVIDER}:stats", f"{DFL_PROVIDER}:lineup", f"{ESPN_PROVIDER}:summary"} <= have.get(match_id, set())
-            if complete and fixture["matchId"] not in fresh and match_id not in fresh:
+            complete = COMPLETE_KINDS <= have.get(match_id, set())
+            if complete and not rederive and fixture["matchId"] not in fresh and match_id not in fresh:
                 continue
             stored += int(store_match(conn, match_id, season, event_map.get(str(match_id))))
+        officials = sync_officials(fixtures, conn, workers)
         conn.commit()
     finally:
         if own:
@@ -481,13 +560,14 @@ def sync_season(season: str, workers: int = DEFAULT_WORKERS, conn=None) -> Dict[
     summary = {
         "season": season, "fixtures": rows, "finished": len(finished), "dfl_downloaded": dfl_done, "dfl_missing": dfl_failed,
         "espn_downloaded": espn_done, "espn_missing": espn_failed, "espn_unpaired": unpaired, "matches_stored": stored,
+        **officials,
     }
     logger.info("bundesliga %s: %s", season, summary)
     return summary
 
 
-def sync_seasons(seasons: Iterable[str], workers: int = DEFAULT_WORKERS) -> List[Dict[str, Any]]:
-    return [sync_season(season, workers) for season in seasons]
+def sync_seasons(seasons: Iterable[str], workers: int = DEFAULT_WORKERS, rederive: bool = False) -> List[Dict[str, Any]]:
+    return [sync_season(season, workers, rederive=rederive) for season in seasons]
 
 
 def main() -> None:
@@ -495,10 +575,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--seasons", nargs="+", default=["2026_27"], help="season labels such as 2019_20 (default 2026_27)")
     parser.add_argument("--workers", type=int, default=DEFAULT_WORKERS, help="parallel requests (default 4)")
+    parser.add_argument("--rederive", action="store_true",
+                        help="rebuild the derived BUNDESLIGA player_stats/team_stats payloads of every finished match from the files on disk")
     args = parser.parse_args()
     try:
         with competition_lock(COMPETITION_KEY):
-            results = sync_seasons(args.seasons, max(1, args.workers))
+            results = sync_seasons(args.seasons, max(1, args.workers), args.rederive)
     except CompetitionSyncRunning:
         raise SystemExit(LOCK_EXIT_CODE)
     print("BUNDESLIGA_SYNC " + json.dumps(results, ensure_ascii=False))

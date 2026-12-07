@@ -54,7 +54,9 @@ BASE = "https://www.transfermarkt.com"
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 REQUEST_INTERVAL = 2.5
 # Words that only mark the club form ("FC", "CF", "de"), dropped before two names are compared.
-NAME_NOISE = {"fc", "cf", "ud", "cd", "rcd", "ca", "sd", "rc", "sad", "club", "de", "del", "la", "balompie"}
+NAME_NOISE = {"fc", "cf", "ud", "cd", "rcd", "ca", "sd", "rc", "sad", "club", "de", "del", "la", "balompie",
+              "1", "sc", "sport", "sv", "fsv"}  # German club forms: "1. FC Köln", "Sport-Club Freiburg", "1. FSV Mainz 05"
+TOKEN_ALIASES = {"munich": "munchen", "cologne": "koln"}  # English page names of German clubs
 
 CLUB_ROW = re.compile(
     r'/kader/verein/(\d+)/saison_id/(\d{4})"[^>]*>(\d+)</a>.*?<td class="rechts">([^<]*)</td>'
@@ -64,11 +66,12 @@ CLUB_ROW = re.compile(
 
 
 def fold(text: str) -> str:
-    return re.sub(r"[^a-z0-9 ]", "", "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c)).lower()).strip()
+    plain = "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c)).lower()
+    return re.sub(r"[^a-z0-9 ]", "", re.sub(r"[.\-]", " ", plain)).strip()  # "1.FC" and "Sport-Club" split into words
 
 
 def name_tokens(name: str) -> frozenset:
-    return frozenset(token for token in fold(name).split() if token not in NAME_NOISE)
+    return frozenset(TOKEN_ALIASES.get(token, token) for token in fold(name).split() if token not in NAME_NOISE)
 
 
 def parse_money(text: str) -> Optional[int]:

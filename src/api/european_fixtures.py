@@ -1,4 +1,4 @@
-"""Champions League and Europa League matches of a Premier League club, for its team profile.
+"""Champions League and Europa League matches of a national-league club (Premier League, Bundesliga), for its team profile.
 
 The competitions are stored per UEFA club id while Premier League clubs have their own ids, so the two are
 paired by club name. Nothing is fetched: the matches already sit in the ``matches`` table.
@@ -20,7 +20,17 @@ COMPETITIONS = {
     39: {"key": "premier_league", "name": "Premier League", "abbr": "PL"},
     2: {"key": "champions_league", "name": "UEFA Şampiyonlar Ligi", "abbr": "ŞL"},
     3: {"key": "europa_league", "name": "UEFA Avrupa Ligi", "abbr": "AL"},
+    78: {"key": "bundesliga", "name": "Bundesliga", "abbr": "BL"},
 }
+
+
+def competition_label(comp_id: int) -> Dict[str, str]:
+    """Key, name and abbreviation shown on a team or player match list; any registry competition works."""
+    if comp_id in COMPETITIONS:
+        return COMPETITIONS[comp_id]
+    from src.competitions.registry import get_competition
+    comp = get_competition(comp_id)
+    return {"key": comp.key, "name": comp.name, "abbr": "".join(w[0] for w in comp.name.split()).upper()[:3]}
 STAGE_LABELS = {"playoff": "Play-off", "r16": "Son 16", "qf": "Çeyrek final", "sf": "Yarı final", "final": "Final"}
 
 

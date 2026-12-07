@@ -773,9 +773,9 @@ def _with_european_matches(
 
     The record stays Premier League only; the merged list is ordered by kick-off and every match carries its
     competition so the page can sort and label by it."""
-    from src.api.european_fixtures import COMPETITIONS, european_matches
+    from src.api.european_fixtures import competition_label, european_matches
     for match in matches_list:
-        match["competition"] = COMPETITIONS[domestic_id]
+        match["competition"] = competition_label(domestic_id)
     conn = get_db()
     try:
         european = european_matches(conn, club_name, season)
