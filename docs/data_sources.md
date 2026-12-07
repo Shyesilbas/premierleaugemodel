@@ -1,29 +1,29 @@
 # Veri Kaynakları Haritası
 
-**Güncelleme:** 3 Aralık 2026 (TheStatsAPI kullanımı bırakıldı; UCL/UEL ayrıntısı UEFA'nın ücretsiz açık verisinden gelir). Hangi turnuva için hangi veri nereden geliyor, hangi script çekiyor, ham dosya ve veritabanında nerede duruyor. Yeni bir kaynak ya da turnuva eklendiğinde bu dosya güncellenir.
+**Güncelleme:** 7 Aralık 2026 (Bundesliga eklendi: DFL ve ESPN açık verisi; 3 Aralık 2026'da TheStatsAPI kullanımı bırakıldı, UCL/UEL ayrıntısı UEFA'nın ücretsiz açık verisinden gelir). Hangi turnuva için hangi veri nereden geliyor, hangi script çekiyor, ham dosya ve veritabanında nerede duruyor. Yeni bir kaynak ya da turnuva eklendiğinde bu dosya güncellenir.
 
 Dizin düzeni ve ortam değişkenleri: [scripts_reference.md §0](scripts_reference.md). Script ayrıntıları: [scripts_reference.md](scripts_reference.md). Bu sayfanın sonunda turnuva veri script'lerinin kataloğu var.
 
 ## 1. Özet: veri türü x turnuva
 
-| Veri | Premier League (39) | Şampiyonlar Ligi (2) | Avrupa Ligi (3) |
-|---|---|---|---|
-| Fikstür ve sonuç | PulseLive | UEFA maç API'si | UEFA maç API'si |
-| Resmi puan durumu | Maçlardan hesaplanır | UEFA puan durumu API'si (eşitlik bozma kuralları dahil) | UEFA puan durumu API'si |
-| Takım maç istatistiği | PulseLive | UEFA matchstats (sahip olma, pas, şut, tackle, mesafe...) | Aynı |
-| xG | Yeni çekilmez; 3 Aralık 2026'ya kadar TheStatsAPI'den alınanlar saklı | UEFA xG yayımlamaz; eski TheStatsAPI değerleri saklı | Aynı |
-| Kadro ve oyuncu maç verisi | PulseLive | UEFA kadro (anlık) + UEFA matchstats oyuncu istatistiği (dakika, gol, asist, şut, pas, tackle, mesafe, en yüksek hız; rating yok) | Aynı |
-| Oyuncu maç istatistiği (Opta) | PulseLive `stats/player/<id>?fixtures=<maç>`: pas, ilerletme, büyük şans, top kapma, pas arası, ikili mücadele, top kaybı, hata, kalecilik, sahadayken yenen gol (xG yok). Yalnızca 5 Aralık 2026 ve sonrası başlayan maçlar | UEFA matchstats oyuncu istatistiği (yukarıda) | Aynı |
-| Olay akışı / zaman akışı | PulseLive | UEFA (anlık, saklanmaz) | Aynı |
-| Şut haritası | PulseLive (şut olayları) | Yok | Yok |
-| Bahis oranları | Yeni çekilmez; 3 Aralık 2026'ya kadar alınan TheStatsAPI oranları saklı | Aynı (2024/25 ve sonrası saklı) | Aynı |
-| Takım kadrosu, piyasa değeri | Transfermarkt (kamu API sarmalayıcı) | Kadro: sezondaki maç kadrolarında adı geçen herkes (UEFA); piyasa değeri yok | Aynı |
-| Teknik direktör | PulseLive (resmi kadro) + elle doğrulanmış değişiklik dosyası | UEFA (son maç kadrosundaki teknik direktör) | Aynı |
-| Hakem | PulseLive | UEFA | UEFA |
-| Stadyum | PulseLive | UEFA | UEFA |
-| Kulüp rozeti | Depodaki yerel dosyalar | UEFA CDN (bağlantı) | UEFA CDN (bağlantı) |
-| Turnuva logosu | Resmi amblem, kırpılmış (`frontend/public/competitions`) | Aynı | Aynı |
-| Tahmin modeli | Var (`models/production/premier_league/`) | Yok | Yok |
+| Veri | Premier League (39) | Şampiyonlar Ligi (2) | Avrupa Ligi (3) | Bundesliga (78) |
+|---|---|---|---|---|
+| Fikstür ve sonuç | PulseLive | UEFA maç API'si | UEFA maç API'si | DFL (`wapp.bapi.bundesliga.com`), 2017/18'den |
+| Resmi puan durumu | Maçlardan hesaplanır | UEFA puan durumu API'si (eşitlik bozma kuralları dahil) | UEFA puan durumu API'si | Maçlardan hesaplanır |
+| Takım maç istatistiği | PulseLive | UEFA matchstats (sahip olma, pas, şut, tackle, mesafe...) | Aynı | DFL (korner, ofsayt, faul, isabetli/isabetsiz şut, pas, sahip olma, ikili mücadele, mesafe, sprint) + ESPN (toplam şut, kart, kurtarış, orta, uzun top, tackle, pas arası, uzaklaştırma); 2019/20'den |
+| xG | Yeni çekilmez; 3 Aralık 2026'ya kadar TheStatsAPI'den alınanlar saklı | UEFA xG yayımlamaz; eski TheStatsAPI değerleri saklı | Aynı | DFL (resmi, 2021/22'den; öncesi 0 gelir, saklanmaz) |
+| Kadro ve oyuncu maç verisi | PulseLive | UEFA kadro (anlık) + UEFA matchstats oyuncu istatistiği (dakika, gol, asist, şut, pas, tackle, mesafe, en yüksek hız; rating yok) | Aynı | DFL kadro (diziliş, teknik direktör, fotoğraf) + ESPN oyuncu temel istatistiği (gol, asist, şut, faul, kart, kurtarış); dakika değişikliklerden türetilir |
+| Oyuncu maç istatistiği (Opta) | PulseLive `stats/player/<id>?fixtures=<maç>`: pas, ilerletme, büyük şans, top kapma, pas arası, ikili mücadele, top kaybı, hata, kalecilik, sahadayken yenen gol (xG yok). Yalnızca 5 Aralık 2026 ve sonrası başlayan maçlar | UEFA matchstats oyuncu istatistiği (yukarıda) | Aynı | Yok |
+| Olay akışı / zaman akışı | PulseLive | UEFA (anlık, saklanmaz) | Aynı | ESPN (gol, asist, kart, değişiklik; saklanır) |
+| Şut haritası | PulseLive (şut olayları) | Yok | Yok | Yok |
+| Bahis oranları | Yeni çekilmez; 3 Aralık 2026'ya kadar alınan TheStatsAPI oranları saklı | Aynı (2024/25 ve sonrası saklı) | Aynı | ESPN (DraftKings 1X2 ve Ü/A 2.5 açılış/kapanış; yalnızca yakın sezonlar) |
+| Takım kadrosu, piyasa değeri | Transfermarkt (kamu API sarmalayıcı) | Kadro: sezondaki maç kadrolarında adı geçen herkes (UEFA); piyasa değeri yok | Aynı | Henüz yok (`transfermarkt_code: L1` tanımlı; `fetch_transfermarkt_league` ile çekilebilir) |
+| Teknik direktör | PulseLive (resmi kadro) + elle doğrulanmış değişiklik dosyası | UEFA (son maç kadrosundaki teknik direktör) | Aynı | DFL maç kadrosu |
+| Hakem | PulseLive | UEFA | UEFA | Yok (iki kaynak da yapılandırılmış hakem vermiyor) |
+| Stadyum | PulseLive | UEFA | UEFA | ESPN (ve seyirci sayısı) |
+| Kulüp rozeti | Depodaki yerel dosyalar | UEFA CDN (bağlantı) | UEFA CDN (bağlantı) | DFL CDN (`assets.bundesliga.com`, bağlantı) |
+| Turnuva logosu | Resmi amblem, kırpılmış (`frontend/public/competitions`) | Aynı | Aynı | Henüz yok; seçicide `BL` kısaltması görünür |
+| Tahmin modeli | Var (`models/production/premier_league/`) | Yok | Yok | Yok (veri hazır; taç ve hakem özelliği olmadan eğitilebilir) |
 
 ## 2. Turnuva turnuva
 
@@ -44,6 +44,17 @@ Dizin düzeni ve ortam değişkenleri: [scripts_reference.md §0](scripts_refere
 - **Veritabanı:** `matches` (`competition_id` 2/3, `stage`, `group_name`, `leg`, `advancing_team_id`, korner/şut/kart/faul toplamları...), `external_match_payloads` (sağlayıcı `UEFA`, türler `team_stats`, `player_stats`), `external_competition_payloads` (UEFA resmi tablo). Eski `TheStatsAPI` satırları silinmedi ama UCL/UEL okuyucuları artık yalnızca `UEFA` satırlarını kullanır.
 - **Not:** Önceki sahte (rastgele üretilmiş) veri silindi; yalnızca bu kaynaklar kullanılır.
 
+### Bundesliga (`competition_id` 78)
+- **Sağlayıcılar:** iki herkese açık, anahtarsız JSON akışı; her biri güçlü olduğu alan için kullanılır.
+  - **DFL** (`wapp.bapi.bundesliga.com`, bundesliga.com'un arkasındaki resmi akış): sezon fikstürü ve sonuçlar (`.../seasons/<DFL-SEA-...>/matches.json`, 2017/18'den), maç başına `stats.json` (xG 2021/22'den, korner, ofsayt, faul, isabetli/isabetsiz şut, pas, pas isabeti, sahip olma, ikili mücadele, mesafe ve sprint 2020/21'den, DFL kazanma olasılığı 2022/23'ten) ve `lineup.json` (ilk 11 ve yedekler, diziliş, teknik direktör, fotoğraf).
+  - **ESPN** (`site.api.espn.com`, lig `ger.1`): günlük `scoreboard` ile maç eşleme, maç başına `summary` (28 takım istatistiği, kart, kurtarış, oyuncu temel istatistiği, olay akışı, stadyum, seyirci; yakın maçlarda DraftKings açılış/kapanış 1X2 ve Ü/A 2.5).
+- **Kimlikler:** DFL kimlikleri (`DFL-MAT-J043GB`, `DFL-CLU-00000G`) son ekleri 36 tabanında sayıdır; yerel kimlik `match_id = 3_000_000_000 + sayı`, `team_id = 30_000_000 + sayı` (PL, UEFA ve ulusal lig aralıklarıyla çakışmaz).
+- **Eşleme:** ESPN maçı DFL maçıyla başlama saati (3 saat pencere) ve skorla eşlenir; kalan eşitlikte kulüp adı benzerliği karar verir. Skor tutmayan maçlar için ikinci aşamada iki kulüp adı da güçlü eşleşiyorsa (benzerlik en az 0,9) skor aranmaz: masa başında değişen sonuçlar (Union Berlin - Bochum 2024/25: sahada 1-1, tescil 0-2) DFL'de oynanan, ESPN'de tescil edilen skorla durur. Eşleme `raw/espn/event_map.json` içinde saklanır. 7 Aralık 2026 tam çekiminde 2.250/2.250 maç eşleşti.
+- **Script:** `python3 -m src.ingest.sync_bundesliga_match_data --seasons <sezon...> [--workers 4]` (fikstür + istatistik; diskteki dosyaları tekrar çekmez), "Veri güncelle" düğmesi `sync_competition` üzerinden aynı işi tek sezon için yapar.
+- **Ham dosya:** `data/competitions/bundesliga/raw/dfl/fixtures_<sezon>.json`, `raw/dfl/matches/<maç>_{stats,lineup}.json`, `raw/espn/matches/<maç>_summary.json` (kırpılmış, ~26 KB), `raw/espn/scoreboard/<gün>.json`, `raw/espn/event_map.json`.
+- **Veritabanı:** `matches` (`competition_id = 78`; korner, şut, isabetli şut, kurtarış, faul, kart, xG, stadyum), `external_match_payloads` (sağlayıcı `DFL` türler `stats`, `lineup`; sağlayıcı `ESPN` tür `summary`), `external_match_odds` (sağlayıcı `ESPN`, bahisçi DraftKings).
+- **Eksikler:** taç atışı (taç modeli taşınamaz), yapılandırılmış hakem, Opta düzeyinde oyuncu istatistiği, şut haritası, eski sezon oranları. football-data.co.uk Türkiye'de erişime kapalı (Spor Toto kararı), Understat erişilemiyor, Sofascore/FotMob otomatik istemciye kapalı; bu yüzden kullanılmadı.
+
 ## 3. Dış servisler ve kurallar
 
 | Servis | Ne için | Anahtar | Sınır ve notlar |
@@ -52,6 +63,8 @@ Dizin düzeni ve ortam değişkenleri: [scripts_reference.md §0](scripts_refere
 | UEFA matchstats (`matchstats.uefa.com/v2`) | UCL/UEL maç başına takım ve oyuncu istatistikleri | Yok | Ücretsiz; script 4 maçı aynı anda çeker, 429/5xx'te geri çekilip tekrar dener. Eski sezonlarda (ör. UEL 2022/23) mesafe ve hız alanları boş gelebilir |
 | TheStatsAPI | Artık kullanılmıyor (3 Aralık 2026) | Anahtar kodda okunmaz | Daha önce indirilmiş dosyalar ve veritabanı satırları arşiv; ulusal lig yükleyicisi (`load_thestatsapi_league`) yalnızca bu saklı dosyaları okur |
 | PulseLive | Premier League resmi verisi | Yok | |
+| DFL (`wapp.bapi.bundesliga.com`) | Bundesliga fikstür, sonuç, takım istatistiği, xG, kadro | Yok | Tarayıcı kullanıcı aracısı; istek ~0,15 sn; script 4 paralel istek kullanır, 429/5xx'te geri çekilir |
+| ESPN (`site.api.espn.com`, `ger.1`) | Bundesliga maç eşleme, kart, kurtarış, olay akışı, oyuncu temel istatistiği, stadyum, oran | Yok | Belgelenmemiş açık uç nokta; tarih aralığı sorgusu desteklenmez, gün gün sorgulanır |
 | openfootball (`raw.githubusercontent.com/openfootball/football.json`) | Ulusal lig takvimi (isteğe bağlı) | Yok | Kamu malı (CC0) |
 | TheSportsDB | Kulüp rozeti, lig logosu (isteğe bağlı) | Genel test anahtarı | Dakikada ~30 istek; sınırlandığında script bekler |
 | Transfermarkt (kamu API sarmalayıcı) | PL piyasa değerleri | Yok | Hız sınırlı; 26 Ekim 2026'da `transfermarkt-api.fly.dev` 504 (upstream timeout) döndü |
@@ -82,8 +95,9 @@ Hepsi `--help` ile kullanım, girdi, çıktı ve gereksinimi yazar. Hepsinin diz
 
 | Komut | Ne işe yarar | Anahtar | Yazdığı yer |
 |---|---|---|---|
-| `python3 -m src.ingest.sync_competition --competition <anahtar> --season <sezon>` | "Veri güncelle" düğmesinin UCL/UEL için çalıştırdığı boru hattı: UEFA fikstür, sonuç ve tablo, ardından istatistiği eksik bitmiş maçların takım ve oyuncu istatistikleri; UEFA'nın henüz yayımlamadığı maçları `warnings` ile bildirir | Gerekmez | Ham dosyalar ve `football.db` |
+| `python3 -m src.ingest.sync_competition --competition <anahtar> --season <sezon>` | "Veri güncelle" düğmesinin PL dışı turnuvalar için çalıştırdığı boru hattı: UCL/UEL'de UEFA fikstür, sonuç ve tablo, ardından istatistiği eksik bitmiş maçların takım ve oyuncu istatistikleri; Bundesliga'da `sync_bundesliga_match_data` (tek sezon); henüz yayımlanmamış maçları `warnings` ile bildirir | Gerekmez | Ham dosyalar ve `football.db` |
 | `python3 -m src.ingest.sync_uefa_match_stats --competition <anahtar> --season <sezon\|all> [--refresh] [--workers 4]` | Bitmiş UCL/UEL maçlarının takım ve oyuncu istatistiklerini UEFA'nın açık verisinden çeker; kayıtlı maçları atlar | Gerekmez | `football.db`, `raw/uefa/matches/` |
+| `python3 -m src.ingest.sync_bundesliga_match_data --seasons <sezon...> [--workers 4]` | Bundesliga fikstür ve sonuçları (DFL), bitmiş maçların DFL istatistik/kadro ve ESPN özet dosyaları, toplamlar ve DraftKings oranları; diskteki dosyaları tekrar çekmez | Gerekmez | `raw/dfl/`, `raw/espn/`, `football.db` |
 | `python3 -m src.ingest.load_thestatsapi_league --competition <anahtar> [--seasons ...]` | Önceden indirilmiş TheStatsAPI dosyalarını ağ kullanmadan veritabanına yükler | Gerekmez | `football.db` |
 | `python3 -m src.ingest.fetch_openfootball_schedule --competition <anahtar>` | Tam sezon takvimini indirir (yayınlanmamış haftalar için) | Gerekmez | `raw/openfootball/` |
 | `python3 -m src.ingest.fetch_team_badges --competition <anahtar> [--league-id <id>]` | Kulüp rozetlerini ve lig logosunu indirir | Gerekmez (test anahtarı) | `frontend/public/badges/`, `frontend/public/competitions/` |
@@ -94,4 +108,4 @@ Hepsi `--help` ile kullanım, girdi, çıktı ve gereksinimi yazar. Hepsinin diz
 | `python3 -m src.models.train_league_model --competition <anahtar>` | Ulusal lig 1X2 ve gol modelini walk-forward eğitir, kıyaslar, rapor ve üretim dosyası yazar | Gerekmez | `reports/models/`, `models/production/<anahtar>/` |
 | `python3 research/box_features_ablation.py` | PL 1X2 modelinde ceza sahası giriş ve dokunuş özelliklerinin dış sezon ablasyonu | Gerekmez | `reports/experiments/` |
 
-Yardımcı modüller (komut satırı yok): `src/ingest/raw_store.py` (ham dosya yolları, atomik yazma, turnuva kilidi), `src/ingest/club_names.py` (kulüp adı eşleme), `src/ingest/statsapi_store.py` (saklı TheStatsAPI dosyalarının toplam ve oran yazıcıları), `src/ingest/providers/uefa.py`, `src/ingest/providers/thestatsapi_league.py` (sağlayıcılar), `src/api/uefa_match_details.py`, `src/api/statsapi_match_details.py` (maç sayfası), `src/api/competition_squads.py`, `src/api/competition_stats.py`, `src/api/european_fixtures.py`, `src/api/knockout.py`.
+Yardımcı modüller (komut satırı yok): `src/ingest/raw_store.py` (ham dosya yolları, atomik yazma, turnuva kilidi), `src/ingest/club_names.py` (kulüp adı eşleme), `src/ingest/statsapi_store.py` (saklı TheStatsAPI dosyalarının toplam ve oran yazıcıları), `src/ingest/providers/uefa.py`, `src/ingest/providers/bundesliga.py`, `src/ingest/providers/thestatsapi_league.py` (sağlayıcılar), `src/api/uefa_match_details.py`, `src/api/bundesliga_match_details.py`, `src/api/statsapi_match_details.py` (maç sayfası), `src/api/competition_squads.py`, `src/api/competition_stats.py`, `src/api/european_fixtures.py`, `src/api/knockout.py`.

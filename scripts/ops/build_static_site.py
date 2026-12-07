@@ -14,7 +14,8 @@ player profiles for the Premier League only, per season the player has a match i
 Incremental mode (``--keep-existing``, used by .github/workflows/pages.yml): the output directory
 already holds the previous export. Only the ``--season`` seasons are exported again, and the details
 and predictions of finished matches already written are kept. A closed season whose per-entity files were
-never written gets its finished match pages (details and form, no predictions) and its player profiles
+never written gets its finished match pages (details and form, no predictions), its missing season-wide
+documents (teams, standings, referees, stats) and its player profiles
 once (``backfill:<competition>:<season>`` in the state, ``BACKFILL_VERSION``). Files that only change when a match
 finishes are refreshed per competition only when its inputs changed (``competition_signature``:
 fixtures, results, referee appointments, production models) or the last refresh is older than
@@ -354,12 +355,25 @@ def export_manager_performance(ex: Exporter, staff: dict | None, once: bool) -> 
 def backfill_match_pages(ex: Exporter, competition: str, season: str) -> None:
     """Match details, pre-match form and head-to-head of a closed season's finished matches, each written only if missing.
 
-    The season's fixture list is written again too, so it carries fields added since (per-team red cards).
+    The season's fixture list is written again too, so it carries fields added since (per-team red cards). The
+    season-wide documents (teams, standings, referees, season and week stats) are written only if missing: a
+    competition added after the first full export (the Bundesliga) gets its closed-season tables once, and the files
+    an earlier export already holds are kept.
     """
     from src.competitions.registry import get_competition
     from src.db.database import get_db
 
-    ex.get("/api/fixtures/grouped?" + _q(season=season, **_comp(competition)), optional=True)
+    comp = _comp(competition)
+    ex.get("/api/teams?" + _q(season=season, **comp), optional=True, once=True)
+    ex.get("/api/standings?" + _q(season=season, **comp), optional=True, once=True)
+    ex.get("/api/referees?" + _q(season=season, **comp), optional=True, once=True)
+    season_stats = ex.get("/api/stats?" + _q(season=season, scope="season", **comp), optional=True, once=True)
+    ex.get("/api/stats?" + _q(season=season, scope="week", **comp), optional=True, once=True)
+    for week in (season_stats or {}).get("gameweeks", []):
+        week = week if isinstance(week, int) else week.get("gameweek")
+        if week is not None:
+            ex.get("/api/stats?" + _q(season=season, scope="week", gameweek=week, **comp), optional=True, once=True)
+    ex.get("/api/fixtures/grouped?" + _q(season=season, **comp), optional=True)
     if competition == DEFAULT_COMPETITION:  # manager records cover league matches only
         staff = ex.get("/api/teams/staff?" + _q(season=season, **_comp(competition)), optional=True, once=True)
         if staff is None:  # kept from an earlier export: read it back (the second call hits ``seen``)

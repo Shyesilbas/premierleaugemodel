@@ -22,6 +22,16 @@
 | Şampiyonlar Ligi (`competition_id` 2) | 772 | 700 | UEFA herkese açık API (fikstür, sonuç, kadro, olay, puan durumu) + TheStatsAPI (istatistik, xG, oyuncu, şut haritası, kadro/piyasa değeri) |
 | Avrupa Ligi (`competition_id` 3) | 804 | 732 | Aynı |
 
+### Bundesliga (yalnızca veri, model yok)
+
+| Turnuva | Satır | Oynanmış | Kaynak |
+| :--- | :--- | :--- | :--- |
+| Bundesliga (`competition_id` 78) | 2.448 | 2.250 | DFL açık akışı (fikstür, sonuç, takım istatistiği, xG 2021/22'den, kadro) + ESPN (kart, kurtarış, olay akışı, oyuncu temel istatistiği, stadyum, DraftKings oranları: 287 maç) |
+
+Sezonlar 2019/20–2026/27 (7 Aralık 2026'da 8 sezon tek seferde indirildi: 4 paralel istekle birkaç dakika, ham dosyalar 138 MB). Her oynanmış maçta DFL `stats`/`lineup` ve ESPN `summary` var. Taç ve hakem verisi yok. Union Berlin - Bochum (2024/25, 14 Aralık 2024) DFL akışında sahada biten 1-1 ile durur; masa başında 0-2 tescil edildiği için resmi tablo ile 2024/25 puan durumunda bu iki takımda fark vardır.
+
+### Avrupa kupaları (notlar)
+
 Sezonlar 2022/23–2026/27. 2022/23-2023/24 sekiz gruplu klasik grup aşaması, 2024/25'ten itibaren tek 36 takımlı lig aşaması (8 hafta) ve eleme turları. Eleme turları 9-13 sabit hafta numaralarını taşır. Oranlar yalnızca 2024/25 ve sonrası için çekildi.
 
 - Eksik `won_corners` değerleri olay akışından kurtarılır (`69` takım değeri; kurtarış hedefi olay akışıyla `1.608` maçın tamamında dolu). Ham değerler ve kurtarma bayrakları ayrı tutulur.
@@ -57,7 +67,7 @@ Artifact tarihleri: Tüm Premier League modelleri **4 Aralık 2026**'da `2.790` 
 - **Tek lig + Avrupa kupaları sadeleştirmesi:** Yalnızca `premier_league` (39) ve UEFA kupaları (`champions_league` 2, `europa_league` 3) aktif bırakıldı; çoklu ulusal lig iskeleti (`provider: thestatsapi`) genel amaçlı biçimde korundu.
 - **Tam PL pipeline ve rapor senkronu:** `run_full_pipeline.py` ve `prospective_1x2_benchmark score` güncel veritabanıyla (`1.608` oynanmış PL maçı, `2026_27: 88`) yeniden çalıştırıldı; taç modeli `poisson_10`'dan `ridge_100`'e geçti, korner/kart/kurtarış dürüst `training_mean` baz çizgisinde kaldı ve el ile bakımı yapılan tüm model dokümanları yeni `.joblib` çıktılarıyla hizalandı.
 - **Dokümantasyon ve doğrulama hattı:** `AGENTS.md`, modül hub `README.md` dosyaları, `.agents/skills/*` ve `scripts/verify.sh` birleşik kontrol zinciri (`check_no_emoji`, `check_docs`, `check_api_endpoints`, backend testleri, frontend `lint:design`, `oxlint`, `vite build`) kuruldu; frontend yerel `<dialog>` ve semantik karanlık/aydınlık mod token'larına geçirildi.
-- **Testler:** 305/308 geçiyor (ek yerel `thestatsapi` lig modeli olmadığından 3 `test_league_serving` testi atlanıyor).
+- **Testler:** 312/315 geçiyor (ek yerel `thestatsapi` lig modeli olmadığından 3 `test_league_serving` testi atlanıyor).
 
 ### Önceki Kilometre Taşları (24–26 Ekim 2026)
 

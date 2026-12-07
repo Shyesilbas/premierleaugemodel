@@ -4,10 +4,10 @@ Usage: python3 -m src.ingest.sync_competition_data --competition champions_leagu
 
 What it does: asks the competition's provider for the season's matches, converts them to ``matches`` rows (stage, group, leg,
 penalties, who advanced) and upserts them, so statistics already stored by other providers survive. Matches that disappeared
-from the feed are removed. The raw feed is saved under ``data/competitions/<key>/raw/uefa/``.
+from the feed are removed. The raw feed is saved under ``data/competitions/<key>/raw/<provider>/`` (``uefa`` or ``dfl``).
 
-Reads:  UEFA match and standings APIs (champions_league, europa_league; public, no key) or, for a TheStatsAPI domestic league,
-        the TheStatsAPI fixture files saved earlier.
+Reads:  UEFA match and standings APIs (champions_league, europa_league; public, no key), the DFL fixture feed
+        (bundesliga; public, no key) or, for a TheStatsAPI domestic league, the TheStatsAPI fixture files saved earlier.
 Writes: ``data/football.db`` (``matches``, ``external_competition_payloads`` for UEFA's official table) and the raw files.
 Needs:  nothing for the UEFA cups; a league needs its saved TheStatsAPI files. Prefer ``sync_competition`` or
         ``load_thestatsapi_league``, which call this and also handle the statistics.
@@ -67,6 +67,7 @@ def sync_competition_season(competition_key: str, season: str, conn: sqlite3.Con
         raise ValueError("Premier League is synced by sync_season_data.py")
 
     provider = get_provider(comp.key)
+    raw_folder = getattr(provider, "raw_folder", "uefa")
     rows: List[Dict[str, Any]] = []
     raw_fixtures = provider.fetch_fixtures(season)
     for raw in raw_fixtures:
@@ -83,9 +84,14 @@ def sync_competition_season(competition_key: str, season: str, conn: sqlite3.Con
         season = rows[0]["season"]
         assert_ids_free(conn, comp.id, [r["match_id"] for r in rows])
         if getattr(provider, "stores_raw_fixtures", True):
-            write_json(season_file_path(comp.key, "uefa", "fixtures", season), raw_fixtures)
-        # Upsert so statistics columns filled by other providers (corners, xG, ...) survive a fixture refresh.
-        updates = ", ".join(f"{c} = excluded.{c}" for c in COLUMNS if c != "match_id")
+            write_json(season_file_path(comp.key, raw_folder, "fixtures", season), raw_fixtures)
+        # Upsert so statistics columns filled by other providers (corners, xG, ...) survive a fixture refresh; a feed
+        # without venue or referee (the DFL fixture list) keeps what a match-level feed stored there.
+        keep_if_blank = {"ground_name": "NULLIF(excluded.ground_name, '')", "referee_name": "excluded.referee_name"}
+        updates = ", ".join(
+            f"{c} = COALESCE({keep_if_blank[c]}, matches.{c})" if c in keep_if_blank else f"{c} = excluded.{c}"
+            for c in COLUMNS if c != "match_id"
+        )
         conn.executemany(
             f"INSERT INTO matches ({', '.join(COLUMNS)}) VALUES ({', '.join('?' * len(COLUMNS))}) "
             f"ON CONFLICT(match_id) DO UPDATE SET {updates}",
@@ -103,7 +109,7 @@ def sync_competition_season(competition_key: str, season: str, conn: sqlite3.Con
             logger.warning("Official standings unavailable for %s %s: %s", comp.key, season, exc)
             tables = []
         if tables:
-            write_json(season_file_path(comp.key, "uefa", "standings", season), tables)
+            write_json(season_file_path(comp.key, raw_folder, "standings", season), tables)
             conn.execute(
                 "INSERT OR REPLACE INTO external_competition_payloads (competition_id, season, provider, kind, ref, payload, fetched_at_utc) VALUES (?,?,?,?,?,?,?)",
                 (comp.id, season, "UEFA", "standings", "", json.dumps(official_ranks(tables)), datetime.now(timezone.utc).isoformat(timespec="seconds")),

@@ -43,6 +43,20 @@ export const COMPETITIONS = {
     hasAudit: false,
     syncKinds: ['matches'],
   },
+  bundesliga: {
+    key: 'bundesliga',
+    logo: null, // no emblem file under public/competitions yet; the selector shows the abbreviation
+    id: 78,
+    name: 'Bundesliga',
+    shortName: 'Bundesliga',
+    abbr: 'BL',
+    country: 'Almanya',
+    kind: 'league',
+    richData: false,
+    hasModel: false,
+    hasAudit: false,
+    syncKinds: ['matches'],
+  },
 };
 
 export const CompetitionContext = createContext(null);

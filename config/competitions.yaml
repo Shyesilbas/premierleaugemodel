@@ -39,4 +39,23 @@ competitions:
     provider: "uefa"
     cross_league_normalization: true
 
+  bundesliga:
+    id: 78
+    name: "Bundesliga"
+    type: "domestic_league"
+    country: "Germany"
+    uefa_coefficient: 0.900
+    format: "round_robin"
+    default_season: "2026_27"
+    has_npxg: false
+    provider: "bundesliga"
+    has_model: false
+    transfermarkt_code: "L1"
+    zones:
+      - { from: 1, to: 4, key: champions_league, label: "UEFA Şampiyonlar Ligi" }
+      - { from: 5, to: 5, key: europa_league, label: "UEFA Avrupa Ligi" }
+      - { from: 6, to: 6, key: conference_league, label: "UEFA Konferans Ligi elemesi" }
+      - { from: 16, to: 16, key: relegation_playoff, label: "Küme düşme play-off" }
+      - { from: 17, to: 18, key: relegation, label: "Küme Düşme" }
+
 default_competition: "premier_league"

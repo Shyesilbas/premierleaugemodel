@@ -31,7 +31,11 @@ export default function CompetitionSelector({ compact = false }) {
                 : 'opacity-60 hover:opacity-100'
             }`}
           >
-            <img src={comp.logo} alt="" className="h-5 w-auto object-contain" />
+            {comp.logo ? (
+              <img src={comp.logo} alt="" className="h-5 w-auto object-contain" />
+            ) : (
+              <span className="text-xs font-semibold text-text-primary">{comp.abbr}</span>
+            )}
           </button>
         );
       })}

@@ -5,15 +5,19 @@ name: pages demo
 #
 # State lives in the `demo-data` release:
 #   data-lake.tar.gz      football.db and the competition data the API reads (synced here automatically
-#                         for PL, UCL and UEL; scripts/ops/publish_pages_data.sh can also seed it)
+#                         for PL, UCL, UEL and the Bundesliga; scripts/ops/publish_pages_data.sh can also seed it)
 #   static-api.tar.gz     the previous export; closed seasons and already-finished matches are kept from it
-# Each run restores both, syncs current-season PL/UCL/UEL results & lineups, re-exports the current
+# Each run restores both, syncs current-season PL/UCL/UEL/Bundesliga results & lineups, re-exports the current
 # season, persists the updated data lake and export back to the release, and deploys to GitHub Pages.
 on:
   workflow_dispatch:
     inputs:
       skip_sync:
-        description: "Skip live PL/UCL/UEL data sync and rebuild from existing demo-data release"
+        description: "Skip live PL/UCL/UEL/Bundesliga data sync and rebuild from existing demo-data release"
+        type: boolean
+        default: false
+      gated:
+        description: "Apply the same fast check as the schedule (for the external cron-job.org trigger): run only if a match finished, a PL kickoff is near or 12h passed"
         type: boolean
         default: false
   push:
@@ -27,7 +31,7 @@ on:
       - ".github/workflows/pages.yml"
   schedule:
     # Check every 30 minutes with a 5-second zero-dependency fast-exit:
-    # skips install/build/deploy unless a PL/UCL/UEL match finished, a PL kickoff is within 90m, or 12h elapsed.
+    # skips install/build/deploy unless a PL/UCL/UEL/Bundesliga match finished, a PL kickoff is within 90m, or 12h elapsed.
     - cron: "*/30 * * * *"
 
 permissions:
@@ -50,6 +54,8 @@ jobs:
       GH_REPO: ${{ github.repository }}
       PL_COMP_SEASON_ID: "841"
       UEFA_SEASON_YEAR: "2027"
+      DFL_SEASON_ID: "DFL-SEA-0001KA"
+      GATED_DISPATCH: ${{ github.event_name == 'workflow_dispatch' && inputs.gated == true }}
       ARROW_IO_THREADS: "1"
       OMP_NUM_THREADS: "1"
       OPENBLAS_NUM_THREADS: "1"
@@ -84,6 +90,7 @@ jobs:
           pl_lineup_window = False
           ucl_completed = None
           uel_completed = None
+          bl_completed = None
 
           try:
               pl_data = fetch_json(
@@ -133,14 +140,26 @@ jobs:
               except Exception as exc:
                   print(f"[WARN] UEFA {label} fast check failed: {exc}")
 
+          try:
+              dfl_season = os.environ.get("DFL_SEASON_ID", "DFL-SEA-0001KA")
+              bl_data = fetch_json(
+                  f"https://wapp.bapi.bundesliga.com/all/DFL-COM-000001/seasons/{dfl_season}/matches.json",
+                  {"Accept": "application/json", "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"},
+              )
+              bl_completed = sum(1 for m in (bl_data or {}).values() if m.get("matchStatus") == "FINAL_WHISTLE")
+          except Exception as exc:
+              print(f"[WARN] Bundesliga fast check failed: {exc}")
+
           live_state = {
               "pl_completed": pl_completed,
               "ucl_completed": ucl_completed,
               "uel_completed": uel_completed,
+              "bl_completed": bl_completed,
               "last_full_sync_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
           }
 
-          if event_name != "schedule":
+          gated_dispatch = os.environ.get("GATED_DISPATCH", "false") == "true"
+          if event_name != "schedule" and not gated_dispatch:
               emit(True, f"triggered by {event_name}", live_state)
               raise SystemExit(0)
 
@@ -162,7 +181,7 @@ jobs:
               emit(True, "no previous sync-state.json", live_state)
               raise SystemExit(0)
 
-          for key in ("pl_completed", "ucl_completed", "uel_completed"):
+          for key in ("pl_completed", "ucl_completed", "uel_completed", "bl_completed"):
               if live_state[key] is not None and live_state[key] != prev_state.get(key):
                   emit(True, f"{key} changed ({prev_state.get(key)} -> {live_state[key]})", live_state)
                   raise SystemExit(0)
@@ -266,6 +285,13 @@ jobs:
           echo "Syncing Europa League ($season)..."
           PYTHONPATH=. python3 -m src.ingest.sync_competition --competition europa_league --season "$season" \
             || echo "[WARN] UEL sync failed; continuing with restored data"
+
+          # Every Bundesliga season from 2019/20: the first run fills the history (about 7,500 requests, a few
+          # minutes); later runs skip the files already in the data lake and only fetch newly finished matches.
+          echo "Syncing Bundesliga (2019_20 - $season)..."
+          PYTHONPATH=. python3 -m src.ingest.sync_bundesliga_match_data --workers 4 \
+            --seasons 2019_20 2020_21 2021_22 2022_23 2023_24 2024_25 2025_26 "$season" \
+            || echo "[WARN] Bundesliga sync failed; continuing with restored data"
 
           AFTER_SIG=$(db_sig)
           if [ "$BEFORE_SIG" != "$AFTER_SIG" ]; then

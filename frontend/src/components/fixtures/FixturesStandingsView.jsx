@@ -14,6 +14,8 @@ const ZONE_BAR = {
   champions_league: 'bg-status-info',
   playoff: 'bg-status-info',
   europa_league: 'bg-status-warning',
+  conference_league: 'bg-status-success',
+  relegation_playoff: 'bg-status-error-border',
   relegation: 'bg-status-error',
   eliminated: 'bg-text-muted',
 };
