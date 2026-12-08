@@ -99,3 +99,15 @@ def test_snapshot_passes_match_id_respects_horizon_hours_and_upgrades_on_confirm
 
     # 4. Re-running after confirmed row exists -> idempotent (0 duplicates)
     assert bench.snapshot(horizon_hours=1.5, only_confirmed_lineups=True) == 0
+
+
+def test_a_league_snapshot_with_no_match_in_the_horizon_saves_nothing(tmp_path):
+    from dataclasses import replace
+
+    from src.config import DB_PATH
+
+    target = bench.targets("bundesliga")
+    if not (DB_PATH.exists() and target.model.exists()):
+        pytest.skip("No Bundesliga model available locally")
+    # an empty horizon once produced rows of NaN (a Series assigned to an empty frame adopts its index) and crashed on int(NaT)
+    assert bench._snapshot_league(0, replace(target, forecast_log=tmp_path / "log.jsonl"), horizon_hours=0.0) == 0

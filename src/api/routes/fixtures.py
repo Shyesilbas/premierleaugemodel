@@ -42,14 +42,22 @@ def get_fixtures(limit: int = 800, search: Optional[str] = None, season: Optiona
     return {"fixtures": records, "total": len(records)}
 
 
-def get_quick_fixture_prediction(home_id: int, away_id: int, season: Optional[str] = None) -> Optional[Dict[str, Any]]:
+def get_quick_fixture_prediction(home_id: int, away_id: int, season: Optional[str] = None,
+                                 match_id: Optional[int] = None, competition_key: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """Fixture-list summary of the match page's prediction; a national league (``competition_key``) uses ``compute_league_prediction``."""
     if not home_id or not away_id or home_id == away_id:
         return None
-    cache_key = (home_id, away_id, season)
+    cache_key = (home_id, away_id, season) if competition_key is None else (competition_key, match_id)
     if cache_key in state._fixture_pred_cache:
         return state._fixture_pred_cache[cache_key]
     try:
-        p = compute_match_prediction(home_id, away_id, season, include_lineup_analysis=False)
+        if competition_key is None:
+            p = compute_match_prediction(home_id, away_id, season, include_lineup_analysis=False)
+        else:
+            from src.api.league_prediction import compute_league_prediction
+
+            p = compute_league_prediction(home_id, away_id, match_id, competition_key)
+        corners, cards = p.get("corners") or {}, p.get("cards") or {}  # a league feed may not record a count statistic
         summary = {
             "favorite_label": p["favorite_label"],
             "home_win_pct": p["outcome"]["home_win_pct"],
@@ -58,11 +66,11 @@ def get_quick_fixture_prediction(home_id: int, away_id: int, season: Optional[st
             "over_2_5_goals_pct": p["outcome"]["over_2_5_goals_pct"],
             "over_2_5_source": p["outcome"].get("over_2_5_source", "legacy"),
             "goals": p.get("goals", {}),
-            "expected_corners": p["corners"]["expected_total"],
-            "corners_model_skill": p["corners"]["model_skill"],
-            "expected_cards": p["cards"]["expected_total"],
-            "cards_model_skill": p["cards"]["model_skill"],
-            "prob_over_3_5_cards": p["cards"]["prob_over_3_5_pct"],
+            "expected_corners": corners.get("expected_total"),
+            "corners_model_skill": corners.get("model_skill"),
+            "expected_cards": cards.get("expected_total"),
+            "cards_model_skill": cards.get("model_skill"),
+            "prob_over_3_5_cards": cards.get("prob_over_3_5_pct"),
             "referee_name": p["referee"]["name"],
         }
         state._fixture_pred_cache[cache_key] = summary
@@ -73,7 +81,7 @@ def get_quick_fixture_prediction(home_id: int, away_id: int, season: Optional[st
 
 
 # Bump when fixture fields are added so browsers drop their cached copies of older responses.
-FIXTURES_SCHEMA = 3
+FIXTURES_SCHEMA = 4
 
 
 @router.get("/api/fixtures/grouped")
@@ -101,6 +109,7 @@ def get_grouped_fixtures(season: str = DEFAULT_SEASON, competition: Optional[str
         int(r["gameweek"]) for r in db_fixtures
         if not (r.get("status") == "COMPLETED" or (r.get("home_score") is not None and r.get("away_score") is not None))
     ]
+    league_model = bool(comp and comp.has_model and comp.type == "domestic_league" and comp_id != 39)
     current_gw = min(unplayed_gws) if unplayed_gws else (int(db_fixtures[-1]["gameweek"]) if db_fixtures else 1)
 
     for r in db_fixtures:
@@ -264,6 +273,10 @@ def get_grouped_fixtures(season: str = DEFAULT_SEASON, competition: Optional[str
         current_gw = upcoming_gws[0]
     elif gw_groups:
         current_gw = max(gw_groups.keys())
+    if league_model:  # a national league predicts the unplayed matches of this current week (postponed old weeks excluded)
+        for fix in raw_fixtures:
+            if fix["gameweek"] == current_gw and fix["status"] == "UPCOMING":
+                fix["prediction"] = get_quick_fixture_prediction(fix["home_id"], fix["away_id"], fix["season"], fix["match_id"], comp_key)
 
     # the next match by date, not by week: a rearranged match of an old week must not come before tonight's game
     by_date = sorted(raw_fixtures, key=lambda f: (dates.get(int(f["match_id"]), "") or "9999", f.get("kickoff_millis") or 0))

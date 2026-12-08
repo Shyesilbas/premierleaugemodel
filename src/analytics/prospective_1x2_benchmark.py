@@ -102,7 +102,8 @@ def _snapshot_league(horizon_days: int, target: Targets, horizon_hours: float | 
                    for r in _read_forecast_log(target.forecast_log)}
     table = _table(comp.id, _stamp())
     kickoff = pd.to_datetime(table["kickoff"]).dt.tz_localize("UTC")
-    upcoming = table.loc[table["home_score"].isna() & (kickoff > pd.Timestamp(now)) & (kickoff <= pd.Timestamp(horizon))].assign(_kickoff_utc=kickoff).sort_values("_kickoff_utc")
+    # the kickoff column is added before filtering: assigning a Series to an empty frame would adopt its whole index (rows of NaN)
+    upcoming = table.assign(_kickoff_utc=kickoff).loc[table["home_score"].isna() & (kickoff > pd.Timestamp(now)) & (kickoff <= pd.Timestamp(horizon))].sort_values("_kickoff_utc")
     new_rows: List[Dict[str, Any]] = []
     for _, fixture in upcoming.iterrows():
         match_id = int(fixture["match_id"])

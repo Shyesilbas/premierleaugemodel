@@ -150,3 +150,17 @@ def test_walk_forward_folds_train_only_on_earlier_unlocked_seasons():
     table = pd.DataFrame({"season": ["2019_20", "2020_21", "2026_27", "2026_27"], "home_score": [1, 2, 0, None], "away_score": [0, 2, 1, None]})
     assert fold_rows(table, "2020_21")["season"].tolist() == ["2019_20"]
     assert "2026_27" not in fold_rows(table, "2027_28")["season"].tolist()  # the locked season never trains a fold
+
+
+@league_params
+def test_the_fixture_list_carries_the_prediction_of_the_current_week(league):
+    _COMP, _ARTIFACT = league
+    from src.api.routes.fixtures import get_grouped_fixtures
+
+    payload = get_grouped_fixtures(competition=_COMP.key)
+    matches = [m for gw in payload["gameweeks"] for day in gw["days"] for m in day["matches"]]
+    current = [m for m in matches if m["gameweek"] == payload["current_gameweek"] and m["status"] == "UPCOMING"]
+    if not current:
+        pytest.skip("No unplayed match in the current week")
+    assert all(m["prediction"] and m["prediction"]["favorite_label"] for m in current)
+    assert all(m["prediction"] is None for m in matches if m["status"] == "COMPLETED")
