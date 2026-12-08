@@ -28,7 +28,7 @@ Load the matching skill before modifying code.
   - `outcome_models_v1.joblib`: 74-feature multinomial Logistic Regression (`C=0.001`) + OOF softmax temperature/bias calibrator (`1,833` OOF samples).
   - Count models (`corner`, `offside`, `cards`, `shots`, `saves`; no throw-in model): gated via CV + nested outer-season gate (`offsides`, `cards`, & `shots` active; `corner` & `saves` serve `training_mean` with `model_skill="baseline"`).
 - **Bundesliga / La Liga / Serie A (`models/production/<key>/`):** national-league pipeline on the official league feeds (`team_stats`): 77-feature calibrated logistic 1X2 (gate: beats base rate, not worse than Elo; all three serve `model`), PL goal model (60 features) with per-market gates, gated count models (corners, offsides, cards, saves). Finished matches are served from `walk_forward_v1.joblib` (per-season models fitted only on earlier seasons; no prediction for the first stored season). Report: `docs/reports/models/national_league_models.md`.
-- **UCL / UEL:** Data-only (`competition_id` 2, 3); `/api/predict` returns 404 and `/api/model-audit` serves Premier League only (`hasAudit: true`).
+- **UCL / UEL:** Data-only (`competition_id` 2, 3); `/api/predict` returns 404 and `/api/model-audit` is empty (`hasAudit: false`). The Premier League and the three national leagues have `hasAudit: true`; a national league's audit (`league_model_audit.py`) scores finished matches with frozen pre-kickoff or walk-forward predictions only.
 
 ## Invariants
 - **Zero emoji** in code, comments, docstrings, UI text, reports, and git commits. Use `lucide-react` icons.

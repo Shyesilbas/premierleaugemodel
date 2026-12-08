@@ -87,7 +87,7 @@ def test_prediction_of_the_served_choice_matches_the_artifact_decision(league):
     assert (result["model_note"] is None) == (artifact["decision"]["serving"] == "model")
 
 
-def test_model_audit_is_premier_league_only():
+def test_model_audit_is_empty_for_a_competition_without_a_model():
     from src.api.routes.predict import get_model_audit
 
     payload = get_model_audit(season="2025_26", competition="champions_league")
@@ -164,3 +164,23 @@ def test_the_fixture_list_carries_the_prediction_of_the_current_week(league):
         pytest.skip("No unplayed match in the current week")
     assert all(m["prediction"] and m["prediction"]["favorite_label"] for m in current)
     assert all(m["prediction"] is None for m in matches if m["status"] == "COMPLETED")
+
+
+@league_params
+def test_the_model_tracking_page_scores_finished_matches_out_of_sample(league):
+    _COMP, ARTIFACT = league
+    if not ARTIFACT.with_name("walk_forward_v1.joblib").exists():
+        pytest.skip("No walk-forward artifact")
+    from src.api.routes.predict import get_model_audit
+
+    _, _, _, season = finished_match(_COMP.id, first=False)
+    payload = get_model_audit(season=season, competition=_COMP.key)
+    played = [m for m in payload["matches"] if m["is_played"]]
+    assert payload["model_available"] and played
+    assert {m["evaluation_type"] for m in played} <= {"walk_forward", "prospective"}  # never a model that saw the match
+    assert all(s < season for m in played if m["evaluation_type"] == "walk_forward" for s in m["trained_seasons"])
+    overall = payload["overall"]
+    assert overall["total_audited_matches"] == len(played) == overall["walk_forward_matches_count"] + overall["prospective_matches_count"]
+    assert payload["benchmark"]["scores"]["model"]["n"] == len(played) and "base_rate" in payload["benchmark"]["scores"]
+    _, _, _, first = finished_match(_COMP.id, first=True)
+    assert get_model_audit(season=first, competition=_COMP.key)["overall"]["total_audited_matches"] == 0

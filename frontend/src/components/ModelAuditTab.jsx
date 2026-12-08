@@ -332,7 +332,9 @@ export default function ModelAuditTab({ selectedSeason = '2026_27', onSelectMatc
               {overall.total_audited_matches ?? 0}
             </span>
             <span className="mt-0.5 block text-xs tabular-nums text-text-tertiary sm:truncate">
-              {overall.prospective_matches_count ?? 0} canlı · {overall.in_sample_backfill_matches_count ?? 0} geriye dönük · {overall.upcoming_predicted_matches ?? 0} bekleyen
+              {overall.prospective_matches_count ?? 0} canlı · {overall.walk_forward_matches_count != null
+                ? `${overall.walk_forward_matches_count} walk-forward`
+                : `${overall.in_sample_backfill_matches_count ?? 0} geriye dönük`} · {overall.upcoming_predicted_matches ?? 0} bekleyen
             </span>
           </div>
 

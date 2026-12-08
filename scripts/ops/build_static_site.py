@@ -283,13 +283,18 @@ def export_closed_season_predictions(ex: "Exporter", competition: str, season: s
     that use only earlier matches (``shift(1)`` histories, Elo and table before kickoff). Written once per model fingerprint
     (``predictions:<competition>:<season>`` in the export state), so a retrained model rewrites them and an unchanged one costs
     nothing. A match with no walk-forward model (the first stored season) gets no file, and an earlier file of it is removed.
+    A closed season's model tracking page (``/api/model-audit``, scored with those predictions) is written under the same rule.
     """
     from src.config import DEFAULT_SEASON
     from src.competitions.registry import get_competition
     from src.db.database import get_db
 
-    key = f"predictions:{competition}:{season}"
     signature = models_digest(competition)
+    audit_key = f"audit:{competition}:{season}"  # the model tracking page of a closed season changes only with the models
+    if season != DEFAULT_SEASON and not (ex.keep_existing and ex.prev_state.get(audit_key, {}).get("signature") == signature):
+        ex.get("/api/model-audit?" + _q(season=season, **_comp(competition)), optional=True)
+        ex.new_state[audit_key] = {"signature": signature, "exported_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    key = f"predictions:{competition}:{season}"
     if ex.keep_existing and ex.prev_state.get(key, {}).get("signature") == signature:
         return
     conn = get_db()

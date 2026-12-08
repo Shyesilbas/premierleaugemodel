@@ -11,7 +11,7 @@ Global competition selection state and capability-flag registry (`hasModel`, `ha
 - **Theme State (`ThemeContext.jsx`, `themeState.js`):** Persists light/dark mode (`pl-intel-theme` in `localStorage`) and toggles `:root.light` / `:root.dark` classes seamlessly.
 - **Single Capability Registry (`COMPETITIONS`):** Defines `premier_league`, `champions_league`, `europa_league`, `bundesliga`, `la_liga` and `serie_a` (data-only; each `logo` is the league emblem without its wordmark under `public/competitions/`, and `CompetitionSelector` shows the `abbr` for a competition with `logo: null`) flags:
   - `hasModel`: `true` for `premier_league`, `bundesliga`, `la_liga` and `serie_a`; `false` for UEFA cups.
-  - `hasAudit`: `true` strictly for `premier_league` (`ModelAuditTab`).
+  - `hasAudit`: `true` for `premier_league`, `bundesliga`, `la_liga` and `serie_a` (`ModelAuditTab`; the national leagues score finished matches with walk-forward predictions, `evaluation_type: walk_forward`).
   - `richData`: `true` for `premier_league`; `false` elsewhere (pre-loads club badges on mount via `getTeams`).
   - `hasTeamProfile`: `true` for `premier_league`, `bundesliga`, `la_liga`, `serie_a`: the team profile's game profile tab (tactics from `/api/teams/tactics`, attacking leaders from `/api/teams/attacking-leaders`; the other leagues show only the metrics their feeds record).
   - `hasScoreStates`: `true` for `premier_league` only: the score-state tab (`/api/teams/scenarios`) needs minute-by-minute shot and corner events, which the stored ESPN summaries of the other leagues do not keep.

@@ -62,7 +62,7 @@ export const COMPETITIONS = {
     hasTeamProfile: true,
     hasScoreStates: false,
     hasModel: true,
-    hasAudit: false,
+    hasAudit: true,
     syncKinds: ['matches'],
   },
   la_liga: {
@@ -78,7 +78,7 @@ export const COMPETITIONS = {
     hasTeamProfile: true,
     hasScoreStates: false,
     hasModel: true,
-    hasAudit: false,
+    hasAudit: true,
     syncKinds: ['matches'],
   },
   serie_a: {
@@ -94,7 +94,7 @@ export const COMPETITIONS = {
     hasTeamProfile: true,
     hasScoreStates: false,
     hasModel: true,
-    hasAudit: false,
+    hasAudit: true,
     syncKinds: ['matches'],
   },
 };

@@ -105,13 +105,14 @@ def get_summary_json_path(season: str) -> Path:
     return PROCESSED_DIR / f"model_audit_summary_{season}.json"
 
 
-def _load_prospective_forecasts(season: str) -> Dict[int, Dict[str, Any]]:
-    """Load the latest valid pre-kickoff forecast per match_id from ``1x2_forecast_log.jsonl``."""
-    if not FORECAST_LOG_PATH.exists():
+def _load_prospective_forecasts(season: str, log_path: Optional[Path] = None) -> Dict[int, Dict[str, Any]]:
+    """Load the latest valid pre-kickoff forecast per match_id from ``1x2_forecast_log.jsonl`` (or a league's ``log_path``)."""
+    log_path = log_path or FORECAST_LOG_PATH
+    if not log_path.exists():
         return {}
     by_match: Dict[int, Dict[str, Any]] = {}
     try:
-        with FORECAST_LOG_PATH.open("r", encoding="utf-8") as stream:
+        with log_path.open("r", encoding="utf-8") as stream:
             for line in stream:
                 text = line.strip()
                 if not text:
@@ -406,9 +407,14 @@ def _compute_benchmark_suite(
     }
 
 
-def _load_prospective_scorecard() -> Dict[str, Any]:
-    active_outcome = _file_sha256(MODELS_DIR / "outcome_models_v1.joblib")
-    active_goals = _file_sha256(MODELS_DIR / "goals_models_v1.joblib")
+def _load_prospective_scorecard(models_dir: Optional[Path] = None, log_path: Optional[Path] = None,
+                                scorecard_path: Optional[Path] = None) -> Dict[str, Any]:
+    """Scorecard of the frozen forecasts; the defaults are the Premier League's files, a league passes its own."""
+    models_dir = models_dir or MODELS_DIR
+    log_path = log_path or FORECAST_LOG_PATH
+    scorecard_path = scorecard_path or REPORTS_DIR / "prospective_1x2_scorecard.json"
+    active_outcome = _file_sha256(models_dir / "outcome_models_v1.joblib")
+    active_goals = _file_sha256(models_dir / "goals_models_v1.joblib")
     payload: Dict[str, Any] = {
         "active_outcome_sha256": active_outcome[:12] if active_outcome else None,
         "active_goals_sha256": active_goals[:12] if active_goals else None,
@@ -418,11 +424,11 @@ def _load_prospective_scorecard() -> Dict[str, Any]:
         "groups": [],
         "goal_market_groups": [],
     }
-    if FORECAST_LOG_PATH.exists():
+    if log_path.exists():
         try:
             seen_mids = set()
             entries = 0
-            for raw in FORECAST_LOG_PATH.read_text(encoding="utf-8").splitlines():
+            for raw in log_path.read_text(encoding="utf-8").splitlines():
                 if not raw.strip():
                     continue
                 entries += 1
@@ -435,7 +441,6 @@ def _load_prospective_scorecard() -> Dict[str, Any]:
         except OSError:
             pass
 
-    scorecard_path = REPORTS_DIR / "prospective_1x2_scorecard.json"
     if not scorecard_path.exists():
         return payload
     try:

@@ -38,6 +38,11 @@ function OriginLine({ match }) {
     );
   }
   if (match.evaluation_type === 'in_sample_backfill') return <span>Geriye dönük</span>;
+  if (match.evaluation_type === 'walk_forward') {
+    const seasons = match.trained_seasons || [];
+    const span = seasons.length ? `${seasons[0].replace('_', '/')}-${seasons[seasons.length - 1].replace('_', '/')}` : '';
+    return <span title={span ? `Yalnızca ${span} sezonlarıyla eğitilmiş model` : undefined}>Walk-forward</span>;
+  }
   return <span>Bekliyor</span>;
 }
 

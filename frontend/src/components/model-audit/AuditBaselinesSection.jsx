@@ -43,6 +43,8 @@ const SCOPE_LABELS = {
   prospective: 'Sızıntısız canlı',
   hybrid: 'Karma (canlı + geriye dönük)',
   in_sample_backfill: 'Geriye dönük tanısal',
+  walk_forward: 'Walk-forward (yalnızca önceki sezonlarla eğitilmiş)',
+  hybrid_walk_forward: 'Karma (canlı + walk-forward)',
   upcoming_only: 'Yalnızca gelecek maçlar',
 };
 
@@ -91,6 +93,7 @@ export default function AuditBaselinesSection({
 
   const prospectiveMetrics = overall?.prospective_metrics || {};
   const backfillMetrics = overall?.in_sample_backfill_metrics || {};
+  const walkForwardMetrics = overall?.walk_forward_metrics;
 
   return (
     <div className="space-y-6">
@@ -178,7 +181,9 @@ export default function AuditBaselinesSection({
           <div>
             <h3 className="text-base font-semibold text-text-primary">Kayıt Kaynağı Ayrımı</h3>
             <p className="text-xs text-text-secondary">
-              Başlama saatinden önce dondurulan canlı kayıtlar ile geriye dönük hesaplanan maçların karşılaştırması.
+              {walkForwardMetrics
+                ? 'Başlama saatinden önce dondurulan canlı kayıtlar ile maçın sezonunu hiç görmemiş modelin tahminlerinin karşılaştırması.'
+                : 'Başlama saatinden önce dondurulan canlı kayıtlar ile geriye dönük hesaplanan maçların karşılaştırması.'}
             </p>
           </div>
         </div>
@@ -198,12 +203,14 @@ export default function AuditBaselinesSection({
             <tbody className="divide-y divide-border-light">
               {[
                 { key: 'live', label: 'Canlı Kayıt (Prospective)', badge: 'success', data: prospectiveMetrics },
-                { key: 'backfill', label: 'Sonradan Hesaplanan (Backfill)', badge: 'neutral', data: backfillMetrics },
+                walkForwardMetrics
+                  ? { key: 'walk_forward', label: 'Önceki sezonlarla eğitilmiş model', badge: 'neutral', data: walkForwardMetrics }
+                  : { key: 'backfill', label: 'Sonradan Hesaplanan (Backfill)', badge: 'neutral', data: backfillMetrics },
               ].map((item) => (
                 <tr key={item.key}>
                   <td className="py-3 pl-4 pr-3">
                     <div className="flex items-center gap-2">
-                      <Badge variant={item.badge} size="sm">{item.key === 'live' ? 'Canlı' : 'Backfill'}</Badge>
+                      <Badge variant={item.badge} size="sm">{item.key === 'live' ? 'Canlı' : item.key === 'walk_forward' ? 'Walk-forward' : 'Backfill'}</Badge>
                       <span className="font-medium text-text-primary">{item.label}</span>
                     </div>
                   </td>

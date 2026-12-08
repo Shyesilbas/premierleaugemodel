@@ -26,11 +26,16 @@ def get_model_audit(
     comp = get_competition(competition) if competition else None
     comp_id = comp.id if comp else 39
 
-    if comp_id != 39:
-        # Only the Premier League has an audit page; non-PL competitions return empty model audit state.
+    if comp_id != 39 and not (comp.has_model and comp.type == "domestic_league"):
+        # Continental cups have no model: an empty audit state.
         return {"season": season, "competition_id": comp_id, "overall": {}, "gameweeks": [], "matches": [], "model_available": False}
 
-    data = run_model_audit(season=season, force_recalc=force_recalc)
+    if comp_id != 39:  # a national league with a model: finished matches scored with frozen or walk-forward predictions
+        from src.analytics.league_model_audit import run_league_model_audit
+
+        data = run_league_model_audit(comp.key, season)
+    else:
+        data = run_model_audit(season=season, force_recalc=force_recalc)
     if gameweek is not None and "matches" in data:
         filtered = [m for m in data["matches"] if m.get("gameweek") == int(gameweek)]
         return {**data, "matches": filtered, "selected_gameweek": gameweek}
