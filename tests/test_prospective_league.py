@@ -101,13 +101,20 @@ def test_snapshot_passes_match_id_respects_horizon_hours_and_upgrades_on_confirm
     assert bench.snapshot(horizon_hours=1.5, only_confirmed_lineups=True) == 0
 
 
-def test_a_league_snapshot_with_no_match_in_the_horizon_saves_nothing(tmp_path):
+
+def test_a_league_snapshot_with_no_match_in_the_horizon_saves_nothing(tmp_path, monkeypatch):
     from dataclasses import replace
 
-    from src.config import DB_PATH
+    from src.api import league_prediction
 
-    target = bench.targets("bundesliga")
-    if not (DB_PATH.exists() and target.model.exists()):
-        pytest.skip("No Bundesliga model available locally")
+    model = tmp_path / "outcome_models_v1.joblib"
+    model.write_bytes(b"artifact")
+    table = pd.DataFrame({"match_id": [1, 2], "season": ["2026_27"] * 2, "home_id": [10, 11], "away_id": [12, 13], "home_score": [np.nan] * 2,
+                          "kickoff": pd.to_datetime(["2030-01-01 15:00", "2030-01-02 15:00"])})
+    monkeypatch.setattr(league_prediction, "artifact_for", lambda key: {"base_rates": {}})
+    monkeypatch.setattr(league_prediction, "_stamp", lambda: (0, 0))
+    monkeypatch.setattr(league_prediction, "_table", lambda competition_id, stamp: table)
+    monkeypatch.setattr(league_prediction, "compute_league_prediction", lambda *a, **k: pytest.fail("no match is in the horizon"))
+    target = replace(bench.targets("bundesliga"), model=model, goals_model=tmp_path / "missing.joblib", forecast_log=tmp_path / "log.jsonl")
     # an empty horizon once produced rows of NaN (a Series assigned to an empty frame adopts its index) and crashed on int(NaT)
-    assert bench._snapshot_league(0, replace(target, forecast_log=tmp_path / "log.jsonl"), horizon_hours=0.0) == 0
+    assert bench._snapshot_league(0, target, horizon_hours=1.0) == 0
