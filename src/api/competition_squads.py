@@ -3,7 +3,8 @@
 UEFA cups read the per-match payloads stored by ``sync_uefa_match_stats`` (provider ``UEFA``), the Bundesliga the
 ones ``sync_bundesliga_match_data`` derives from DFL and ESPN (provider ``BUNDESLIGA``) and La Liga the ones
 ``sync_laliga_match_data`` derives from LaLiga and ESPN (provider ``LALIGA``) and Serie A the ones
-``sync_seriea_match_data`` derives from Lega Serie A and ESPN (provider ``LEGASERIEA``), all in one layout: the squad of a
+``sync_seriea_match_data`` derives from Lega Serie A and ESPN (provider ``LEGASERIEA``) and Ligue 1 the ones
+``sync_ligue1_match_data`` derives from LFP and ESPN (provider ``LFP``), all in one layout: the squad of a
 club is everyone named in its matchday squads that season, with the shirt, photo and age of the latest one and the
 position it was named in most often, and the manager is the coach of its latest lineup. In both the payload team ids are the local team ids. A national league keeps reading the TheStatsAPI
 files stored earlier (squads and managers as competition payloads, team ids matched by club name). UEFA publishes no
@@ -25,9 +26,10 @@ UEFA_PROVIDER = "UEFA"
 BUNDESLIGA_PROVIDER = "BUNDESLIGA"
 LALIGA_PROVIDER = "LALIGA"
 LEGASERIEA_PROVIDER = "LEGASERIEA"
+LFP_PROVIDER = "LFP"
 LEGACY_PROVIDER = "TheStatsAPI"
 PER_MATCH_PROVIDERS = {"uefa": UEFA_PROVIDER, "bundesliga": BUNDESLIGA_PROVIDER, "laliga": LALIGA_PROVIDER,
-                       "legaseriea": LEGASERIEA_PROVIDER}  # competition provider -> payload provider
+                       "legaseriea": LEGASERIEA_PROVIDER, "lfp": LFP_PROVIDER}  # competition provider -> payload provider
 MATCH_THRESHOLD = 0.95
 
 

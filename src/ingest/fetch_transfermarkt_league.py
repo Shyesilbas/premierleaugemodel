@@ -61,8 +61,11 @@ HISTORY_WORKER_INTERVAL = 0.2  # per parallel history worker
 # Words that only mark the club form ("FC", "CF", "de"), dropped before two names are compared.
 NAME_NOISE = {"fc", "cf", "ud", "cd", "rcd", "ca", "sd", "rc", "sad", "club", "de", "del", "la", "balompie",
               "1", "sc", "sport", "sv", "fsv",  # German club forms: "1. FC Köln", "Sport-Club Freiburg", "1. FSV Mainz 05"
-              "r"}  # Spanish "R." (Real): LaLiga names Racing Santander "R. Racing Club"
-TOKEN_ALIASES = {"munich": "munchen", "cologne": "koln"}  # English page names of German clubs
+              "r",  # Spanish "R." (Real): LaLiga names Racing Santander "R. Racing Club"
+              "le"}  # French article: "Le Havre AC"
+TOKEN_ALIASES = {"munich": "munchen", "cologne": "koln",  # English page names of German clubs
+                 "lyonnais": "lyon", "hsc": "herault",  # LFP "Olympique Lyonnais", "Montpellier Hérault SC"
+                 "ac": "athletic"}  # Transfermarkt "Le Havre AC", LFP "Havre Athletic Club"
 
 CLUB_ROW = re.compile(
     r'/kader/verein/(\d+)/saison_id/(\d{4})"[^>]*>(\d+)</a>.*?<td class="rechts">([^<]*)</td>'

@@ -252,3 +252,141 @@ def lega_people(page: Optional[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
 
 def seriea_team_stats_payload(page: Optional[Dict[str, Any]], espn: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     return opta_flat_team_stats(lega_opta_sides(page), espn, lega_expected_goals(page), missing_is_zero=False)
+
+
+# ---------------------------------------------------------------- Ligue 1
+
+# Per-player Opta keys that the team totals name differently
+LFP_TEAM_KEY_RENAMES = {"fouls": "fk_foul_lost", "was_fouled": "fk_foul_won", "yellow_card": "total_yel_card",
+                        "red_card": "total_red_card"}
+# Per-player keys that are not counts (summing them means nothing)
+LFP_NOT_SUMMED = {"formation_place", "game_started", "mins_played", "minutes_played", "game_result", "goal_difference",
+                  "clean_sheet", "winning_goal", "total_sub_on", "total_sub_off", "team_red_cards", "total_distance",
+                  "count_high_speed_running", "expected_goals"}
+
+
+def _lfp_players(page: Optional[Dict[str, Any]], side: str) -> Dict[str, Dict[str, Any]]:
+    return ((page or {}).get(side) or {}).get("players") or {}
+
+
+def lfp_opta_sides(page: Optional[Dict[str, Any]]) -> Optional[Dict[str, Dict[str, float]]]:
+    """Team totals under Opta keys: the sum of the players' Opta counts, with the possession and corners LFP gives per
+    team. None when LFP has no player statistics for the match."""
+    out: Dict[str, Dict[str, float]] = {}
+    for side in ("home", "away"):
+        totals: Dict[str, float] = {}
+        for player in _lfp_players(page, side).values():
+            for key, value in (player.get("stats") or {}).items():
+                number = _num(value)
+                if number is None or key in LFP_NOT_SUMMED:
+                    continue
+                key = LFP_TEAM_KEY_RENAMES.get(key, key)
+                totals[key] = totals.get(key, 0.0) + number
+        team = ((page or {}).get(side) or {}).get("stats") or {}
+        if _num(team.get("possessionPercentage")) is not None:
+            totals["possession_percentage"] = _num(team["possessionPercentage"])
+        if _num(team.get("corners")) is not None:
+            totals["won_corners"] = _num(team["corners"])
+        out[side] = totals
+    if not (out["home"].get("total_pass") and out["away"].get("total_pass")):
+        return None
+    return out
+
+
+def lfp_expected_goals(page: Optional[Dict[str, Any]]) -> Optional[Dict[str, float]]:
+    """LFP's team xG (from 2024/25; the key is 0 before)."""
+    from src.ingest.providers.lfp import has_xg
+
+    if not has_xg(str((page or {}).get("season") or "0")):
+        return None
+    home = _num((((page or {}).get("home") or {}).get("stats") or {}).get("expectedGoals"))
+    away = _num((((page or {}).get("away") or {}).get("stats") or {}).get("expectedGoals"))
+    if home is None or away is None or (home == 0 and away == 0):
+        return None
+    return {"home": round(home, 2), "away": round(away, 2)}
+
+
+def _manager_name(manager: Optional[Dict[str, Any]]) -> Optional[str]:
+    if not manager:
+        return None
+    return manager.get("knownName") or " ".join(p for p in (manager.get("firstName"), manager.get("lastName")) if p) or None
+
+
+def lfp_people(page: Optional[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    """Role, nationality and head coach by shirt number from the LFP match document (LFP has no player photos)."""
+    from src.ingest.providers.lfp import ROLE_POSITIONS
+
+    out: Dict[str, Dict[str, Any]] = {}
+    for side in ("home", "away"):
+        team = (page or {}).get(side) or {}
+        people = empty_people()
+        for p in _lfp_players(page, side).values():
+            shirt = str(p.get("shirtNumber") or (p.get("playerIdentity") or {}).get("jerseyNumber") or "")
+            if not shirt:
+                continue
+            if ROLE_POSITIONS.get(p.get("position")):
+                people["roles"][shirt] = ROLE_POSITIONS[p["position"]]
+            country = (p.get("playerIdentity") or {}).get("countryName")
+            if country:
+                people["countries"][shirt] = country
+        coach = _manager_name(team.get("manager"))
+        if coach:
+            people["coaches"] = [{"name": coach, "role": "HEADCOACH", "photo_url": None}]
+        people["formation"] = lfp_formation(team.get("formation"))
+        out[side] = people
+    return out
+
+
+def lfp_formation(raw: Optional[str]) -> Optional[str]:
+    """LFP writes "4231"; the other leagues "4-2-3-1"."""
+    raw = str(raw or "").strip()
+    return "-".join(raw) if raw.isdigit() else (raw or None)
+
+
+def lfp_player_extras(page: Optional[Dict[str, Any]]) -> Dict[str, Dict[str, Dict[str, Any]]]:
+    """Per side and shirt number the LFP Opta counts the ESPN rows leave empty (passes, key passes, tackles, xG...)."""
+    out: Dict[str, Dict[str, Dict[str, Any]]] = {}
+    for side in ("home", "away"):
+        by_shirt: Dict[str, Dict[str, Any]] = {}
+        for p in _lfp_players(page, side).values():
+            shirt = str(p.get("shirtNumber") or (p.get("playerIdentity") or {}).get("jerseyNumber") or "")
+            stats = p.get("stats") or {}
+            if shirt and len(stats) > 1:  # an unused substitute carries only formation_place
+                by_shirt[shirt] = stats
+        out[side] = by_shirt
+    return out
+
+
+def player_stats_from_espn_and_lfp(match: Dict[str, Any], espn: Optional[Dict[str, Any]],
+                                   page: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The ESPN rows (who played, minutes, goals, cards) completed with LFP's Opta counts by shirt number."""
+    payload = player_stats_from_espn(match, espn, lfp_people(page))
+    if not payload:
+        return None
+    extras = lfp_player_extras(page)
+    side_of = {str(int(match["home_id"])): "home", str(int(match["away_id"])): "away"}
+    for row in payload["data"]:
+        stats = (extras.get(side_of.get(row["team_id"], "")) or {}).get(str(row.get("shirt") or ""))
+        if not stats:
+            continue
+
+        def count(key: str) -> Optional[int]:
+            number = _num(stats.get(key))
+            return int(number) if number is not None else 0
+
+        xg = _num(stats.get("expected_goals"))
+        row["shooting"]["expected_goals"] = round(xg, 2) if xg is not None else None
+        row["passing"].update({"total_passes": count("total_pass"), "accurate_passes": count("accurate_pass"),
+                               "key_passes": count("total_att_assist")})
+        row["defending"].update({"tackles": count("total_tackle"), "tackles_won": count("won_tackle"),
+                                 "clearances": count("total_clearance"), "ball_recoveries": count("ball_recovery"),
+                                 "interceptions": count("interception")})
+        row["general"]["touches"] = count("touches")
+        distance = _num(stats.get("total_distance"))
+        if distance:
+            row["physical"]["distance_km"] = round(distance / 1000.0, 2)
+    return payload
+
+
+def ligue1_team_stats_payload(page: Optional[Dict[str, Any]], espn: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    return opta_flat_team_stats(lfp_opta_sides(page), espn, lfp_expected_goals(page), missing_is_zero=True)

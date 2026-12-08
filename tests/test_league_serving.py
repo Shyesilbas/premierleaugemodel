@@ -184,3 +184,18 @@ def test_the_model_tracking_page_scores_finished_matches_out_of_sample(league):
     assert payload["benchmark"]["scores"]["model"]["n"] == len(played) and "base_rate" in payload["benchmark"]["scores"]
     _, _, _, first = finished_match(_COMP.id, first=True)
     assert get_model_audit(season=first, competition=_COMP.key)["overall"]["total_audited_matches"] == 0
+
+
+def test_the_pending_weeks_follow_the_calendar_not_the_highest_played_round():
+    import pandas as pd
+
+    from src.analytics.league_model_audit import upcoming_rows
+
+    now = pd.Timestamp("2026-12-08 12:00")
+    rows = [(15, "2026-12-05", 1), (15, "2026-12-06", 1), (16, "2026-12-12", None), (17, "2026-12-19", None), (18, "2027-01-03", None),
+            (23, "2026-12-02", 2), (23, "2027-02-07", None),  # two matches of week 23 brought forward to December and played
+            (23, "2027-02-08", None), (8, "2026-10-10", 1), (8, "2026-10-11", 1),
+            (8, "2026-12-09", None)]  # a week-8 match postponed to tomorrow (the rest of week 8 was played in October)
+    frame = pd.DataFrame(rows, columns=["gameweek", "kickoff", "home_score"]).assign(kickoff=lambda f: pd.to_datetime(f["kickoff"]))
+    pending = frame[upcoming_rows(frame, now)]
+    assert sorted(pending["gameweek"].tolist()) == [8, 16, 17]

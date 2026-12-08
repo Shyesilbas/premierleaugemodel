@@ -10,6 +10,7 @@ from src.ingest.providers.api_football import ApiFootballProvider
 from src.ingest.providers.bundesliga import BundesligaProvider
 from src.ingest.providers.laliga import LaLigaProvider
 from src.ingest.providers.legaseriea import LegaSerieAProvider
+from src.ingest.providers.lfp import LFPProvider
 from src.ingest.providers.pulselive import PulseLiveProvider
 from src.ingest.providers.thestatsapi_league import TheStatsApiLeagueProvider
 from src.ingest.providers.uefa import UefaProvider
@@ -35,6 +36,8 @@ def get_provider(
         return LaLigaProvider(competition_id=comp.id, competition_key=comp.key)
     elif comp.provider == "legaseriea":
         return LegaSerieAProvider(competition_id=comp.id, competition_key=comp.key)
+    elif comp.provider == "lfp":
+        return LFPProvider(competition_id=comp.id, competition_key=comp.key)
     elif comp.provider == "thestatsapi":
         return TheStatsApiLeagueProvider(competition_id=comp.id, competition_key=comp.key)
     elif comp.provider == "api_football":

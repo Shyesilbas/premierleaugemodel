@@ -9,7 +9,7 @@ Which source feeds which competition (provider, script, raw files, tables): [doc
 Data and models are separated per competition (key in `config/competitions.yaml`, paths from `src.config.competition_paths`):
 
 ```
-data/football.db                          shared SQLite (parsed rows), every match row has competition_id (39 PL, 2 UCL, 3 UEL, 78 Bundesliga, 140 La Liga, 135 Serie A)
+data/football.db                          shared SQLite (parsed rows), every match row has competition_id (39 PL, 2 UCL, 3 UEL, 78 Bundesliga, 140 La Liga, 135 Serie A, 61 Ligue 1)
 data/competitions/<key>/raw/              provider downloads. PL: fixtures_<season>.json, matches/<id>_*.json.
                                           UCL/UEL: <provider>/fixtures_<season>.json, standings_<season>.json, matches/<id>_<kind>.json, competition/<season>_<kind>.json
                                           Bundesliga: dfl/fixtures_<season>.json, dfl/matches/<id>_{stats,lineup}.json, dfl/matchdays/<DFL-DAY>.json,
@@ -19,6 +19,8 @@ data/competitions/<key>/raw/              provider downloads. PL: fixtures_<seas
                                           Serie A: legaseriea/fixtures_<season>.json, legaseriea/seasons/<season>.json, legaseriea/seasons_index.json,
                                           legaseriea/matches/<id>_match.json, legaseriea/match_data_missing.json, espn/... (as above),
                                           transfermarkt/ (incl. matchdays/<season>/<NN>.html for referees)
+                                          Ligue 1: lfp/fixtures_<season>.json, lfp/seasons/<season>.json, lfp/matches/<id>_match.json,
+                                          lfp/match_data_missing.json, lfp/moved_kickoffs.json, espn/... (as above), transfermarkt/
 data/competitions/<key>/processed/        parquet tables, features, evaluation JSON, forecast log
 models/production/<key>/                  trained .joblib artifacts of that competition
 models/backup/<key>/                      previous artifact versions
@@ -51,7 +53,7 @@ models/backup/<key>/                      previous artifact versions
 | `data/competitions/premier_league/processed/1x2_forecast_log.jsonl` | Append-only pre-kickoff 1X2 and goal-market forecasts; records the outcome and goal-model SHA-256 fingerprints, market source, and ex-ante baseline probabilities | `python3 -m src.analytics.prospective_1x2_benchmark snapshot --horizon-days 14` |
 | `data/competitions/<bundesliga\|la_liga\|serie_a>/processed/1x2_forecast_log.jsonl` | Append-only pre-kickoff forecasts of each national league (the same record as the PL log, from `compute_league_prediction`); written and committed by `pages.yml` | `prospective_1x2_benchmark snapshot --competition <key>` |
 | `reports/telegram_notified_league.json` | National-league match ids already sent to Telegram (pre-match and results) and the ISO week of each league's last weekly summary | `telegram_notifier --competition <key>` |
-| `data/football.db` | SQLite database used by the application; Premier League, Champions League, Europa League, Bundesliga, La Liga and Serie A matches (`competition_id` 39, 2, 3, 78, 140, 135), `external_match_payloads` (Bundesliga: providers `DFL` and `ESPN`, plus the derived `BUNDESLIGA` `player_stats` / `team_stats`; La Liga: `LALIGA` `match`, `ESPN` `summary`, derived `LALIGA` `player_stats` / `team_stats`; Serie A: `LEGASERIEA` `match`, `ESPN` `summary`, derived `LEGASERIEA` `player_stats` / `team_stats`) and `external_competition_payloads` (TheStatsAPI statistics, lineups, player stats, timeline, shot map, odds, squads, standings, managers) | Incremental season sync, `src/ingest/sync_competition_data.py` (UEFA fixtures, results, standings), `src/ingest/sync_thestatsapi_competition.py` (TheStatsAPI details; no odds before 2024/25), `src/ingest/sync_bundesliga_match_data.py` (Bundesliga DFL and ESPN payloads, DraftKings odds), `src/ingest/sync_laliga_match_data.py` (La Liga), `src/ingest/sync_seriea_match_data.py` (Serie A Lega and ESPN payloads, Transfermarkt referees) |
+| `data/football.db` | SQLite database used by the application; Premier League, Champions League, Europa League, Bundesliga, La Liga, Serie A and Ligue 1 matches (`competition_id` 39, 2, 3, 78, 140, 135, 61), `external_match_payloads` (Bundesliga: providers `DFL` and `ESPN`, plus the derived `BUNDESLIGA` `player_stats` / `team_stats`; La Liga: `LALIGA` `match`, `ESPN` `summary`, derived `LALIGA` `player_stats` / `team_stats`; Serie A: `LEGASERIEA` `match`, `ESPN` `summary`, derived `LEGASERIEA` `player_stats` / `team_stats`; Ligue 1: `LFP` `match`, `ESPN` `summary`, derived `LFP` `player_stats` / `team_stats`) and `external_competition_payloads` (TheStatsAPI statistics, lineups, player stats, timeline, shot map, odds, squads, standings, managers) | Incremental season sync, `src/ingest/sync_competition_data.py` (UEFA fixtures, results, standings), `src/ingest/sync_thestatsapi_competition.py` (TheStatsAPI details; no odds before 2024/25), `src/ingest/sync_bundesliga_match_data.py` (Bundesliga DFL and ESPN payloads, DraftKings odds), `src/ingest/sync_laliga_match_data.py` (La Liga), `src/ingest/sync_seriea_match_data.py` (Serie A Lega and ESPN payloads, Transfermarkt referees), `src/ingest/sync_ligue1_match_data.py` (Ligue 1 LFP and ESPN payloads) |
 
 ## Production model artifacts
 

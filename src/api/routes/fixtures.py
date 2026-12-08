@@ -662,8 +662,15 @@ def get_standings(season: str = DEFAULT_SEASON, competition: Optional[str] = Non
                 item["zone"] = "eliminated"
                 item["zone_label"] = "Elendi"
         else:
-            # National leagues: qualification and relegation places come from config/competitions.yaml
-            zone = next((z for z in (comp.zones if comp else get_competition(39).zones) if z["from"] <= rank <= z["to"]), None)
+            # National leagues: qualification and relegation places come from config/competitions.yaml; a negative
+            # place counts from the bottom (-1 = last), for a league whose size changed (Ligue 1: 20 clubs, then 18)
+            size = len(standings_list)
+
+            def place(value: int) -> int:
+                return value if value > 0 else size + 1 + value
+
+            zone = next((z for z in (comp.zones if comp else get_competition(39).zones)
+                         if place(z["from"]) <= rank <= place(z["to"])), None)
             item["zone"] = zone["key"] if zone else "none"
             item["zone_label"] = zone["label"] if zone else ""
 

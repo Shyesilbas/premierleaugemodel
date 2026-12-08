@@ -128,6 +128,21 @@ def _item(row: pd.Series, prediction: Dict[str, Any], frozen: Optional[Dict[str,
     return item, probs
 
 
+def upcoming_rows(matches: pd.DataFrame, now: pd.Timestamp, window_days: int = 7) -> pd.Series:
+    """Unplayed matches the page lists as pending: those of the current and the next week, and any kicking off within a week.
+
+    The current week is the first one whose middle kickoff has not passed by more than three days. A round's number does not
+    order it in time: a match brought forward (La Liga plays two matches of week 23 in December) or postponed (week 8 in
+    December) leaves its week's number among the played or unplayed ones, so the highest played week is not the current one.
+    """
+    unplayed = matches["home_score"].isna()
+    middle = matches.groupby("gameweek")["kickoff"].median()
+    open_weeks = sorted(int(gw) for gw in matches.loc[unplayed, "gameweek"].unique() if middle[gw] >= now - pd.Timedelta(days=3))
+    weeks = open_weeks[:2]
+    soon = unplayed & (matches["kickoff"] >= now - pd.Timedelta(days=1)) & (matches["kickoff"] <= now + pd.Timedelta(days=window_days))
+    return unplayed & (matches["gameweek"].isin(weeks) | soon)
+
+
 def _gameweek_rows(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     weeks: Dict[int, List[Dict[str, Any]]] = {}
     for m in items:
@@ -157,8 +172,8 @@ def _audit(competition_key: str, season: str, stamp: Tuple[Any, ...]) -> Dict[st
     table = _table(comp.id, _stamp())
     matches = table[table["season"] == season].sort_values(["gameweek", "kickoff"])
     played_mask = matches["home_score"].notna()
-    current = int(matches.loc[played_mask, "gameweek"].max()) if played_mask.any() else int(matches["gameweek"].min()) - 1
-    matches = matches[played_mask | matches["gameweek"].isin([current, current + 1])]
+    upcoming = upcoming_rows(matches, pd.Timestamp(datetime.now(timezone.utc).replace(tzinfo=None)))
+    matches = matches[played_mask | upcoming]
     frozen = _load_prospective_forecasts(season, log_path)
     odds = _odds([int(m) for m in matches["match_id"]])
     items: List[Dict[str, Any]] = []

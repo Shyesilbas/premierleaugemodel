@@ -94,6 +94,7 @@ jobs:
           bl_completed = None
           ll_completed = None
           sa_completed = None
+          l1_completed = None
 
           try:
               pl_data = fetch_json(
@@ -176,6 +177,17 @@ jobs:
           except Exception as exc:
               print(f"[WARN] Serie A fast check failed: {exc}")
 
+          try:
+              # Ligue 1: finished ESPN events of the last 7 days (the LFP list is one request per matchday)
+              l1_data = fetch_json(
+                  f"https://site.api.espn.com/apis/site/v2/sports/soccer/fra.1/scoreboard?dates={days}&limit=200",
+                  {"Accept": "application/json", "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"},
+              )
+              l1_completed = sum(1 for e in (l1_data or {}).get("events") or []
+                                 if ((e.get("status") or {}).get("type") or {}).get("completed"))
+          except Exception as exc:
+              print(f"[WARN] Ligue 1 fast check failed: {exc}")
+
           live_state = {
               "pl_completed": pl_completed,
               "ucl_completed": ucl_completed,
@@ -183,6 +195,7 @@ jobs:
               "bl_completed": bl_completed,
               "ll_completed": ll_completed,
               "sa_completed": sa_completed,
+              "l1_completed": l1_completed,
               "last_full_sync_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
           }
 
@@ -209,7 +222,7 @@ jobs:
               emit(True, "no previous sync-state.json", live_state)
               raise SystemExit(0)
 
-          for key in ("pl_completed", "ucl_completed", "uel_completed", "bl_completed", "ll_completed", "sa_completed"):
+          for key in ("pl_completed", "ucl_completed", "uel_completed", "bl_completed", "ll_completed", "sa_completed", "l1_completed"):
               if live_state[key] is not None and live_state[key] != prev_state.get(key):
                   emit(True, f"{key} changed ({prev_state.get(key)} -> {live_state[key]})", live_state)
                   raise SystemExit(0)
@@ -377,6 +390,24 @@ jobs:
             # Transfermarkt portrait (photo_url), reach the lake's rows
             PYTHONPATH=. python3 -m src.ingest.fetch_transfermarkt_league --competition serie_a --skip-history --offline \
               || echo "[WARN] Serie A Transfermarkt reload failed; continuing"
+          fi
+
+          # Every Ligue 1 season from 2019/20, the same way: a finished season's match list and every LFP match document
+          # are read once and kept in the data lake; later runs fetch the current season's matchdays and the newly
+          # finished matches.
+          echo "Syncing Ligue 1 (2019_20 - $season)..."
+          PYTHONPATH=. python3 -m src.ingest.sync_ligue1_match_data --workers 4 \
+            --seasons 2019_20 2020_21 2021_22 2022_23 2023_24 2024_25 2025_26 "$season" \
+            || echo "[WARN] Ligue 1 sync failed; continuing with restored data"
+
+          l1_values=$(sqlite3 data/football.db "SELECT COUNT(*) FROM player_market_values WHERE competition_id = 61;" 2>/dev/null || echo 0)
+          if [ "${l1_values:-0}" = "0" ]; then
+            echo "Fetching Ligue 1 market values (first run)..."
+            PYTHONPATH=. python3 -m src.ingest.fetch_transfermarkt_league --competition ligue_1 --skip-history \
+              || echo "[WARN] Ligue 1 Transfermarkt fetch failed; squads stay without market values"
+          else
+            PYTHONPATH=. python3 -m src.ingest.fetch_transfermarkt_league --competition ligue_1 --skip-history --offline \
+              || echo "[WARN] Ligue 1 Transfermarkt reload failed; continuing"
           fi
 
           AFTER_SIG=$(db_sig)

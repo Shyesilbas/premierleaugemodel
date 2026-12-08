@@ -40,6 +40,7 @@ export const COMPETITIONS = {
   bundesliga: { key: 'bundesliga', order: 0, abbr: 'BL', name: 'Bundesliga', logo: '/competitions/bundesliga.svg', className: 'border-border text-text-secondary' },
   la_liga: { key: 'la_liga', order: 0, abbr: 'LL', name: 'La Liga', logo: '/competitions/la_liga.svg', className: 'border-border text-text-secondary' },
   serie_a: { key: 'serie_a', order: 0, abbr: 'SA', name: 'Serie A', logo: '/competitions/serie_a.svg', className: 'border-border text-text-secondary' },
+  ligue_1: { key: 'ligue_1', order: 0, abbr: 'L1', name: 'Ligue 1', logo: '/competitions/ligue_1.svg', className: 'border-border text-text-secondary' },
 };
 
 export const competitionOf = (match, fallbackKey = 'premier_league') => COMPETITIONS[match?.competition?.key] || COMPETITIONS[fallbackKey] || COMPETITIONS.premier_league;

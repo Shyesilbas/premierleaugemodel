@@ -23,6 +23,7 @@ COMPETITIONS = {
     78: {"key": "bundesliga", "name": "Bundesliga", "abbr": "BL"},
     140: {"key": "la_liga", "name": "La Liga", "abbr": "LL"},
     135: {"key": "serie_a", "name": "Serie A", "abbr": "SA"},
+    61: {"key": "ligue_1", "name": "Ligue 1", "abbr": "L1"},
 }
 
 

@@ -97,6 +97,22 @@ export const COMPETITIONS = {
     hasAudit: true,
     syncKinds: ['matches'],
   },
+  ligue_1: {
+    key: 'ligue_1',
+    logo: '/competitions/ligue_1.svg',
+    id: 61,
+    name: 'Ligue 1',
+    shortName: 'Ligue 1',
+    abbr: 'L1',
+    country: 'Fransa',
+    kind: 'league',
+    richData: false,
+    hasTeamProfile: true,
+    hasScoreStates: false,
+    hasModel: false,
+    hasAudit: false,
+    syncKinds: ['matches'],
+  },
 };
 
 export const CompetitionContext = createContext(null);

@@ -12,6 +12,7 @@ import { useCompetition } from '../../context/competitionState';
 const ZONE_BAR = {
   direct_r16: 'bg-status-success',
   champions_league: 'bg-status-info',
+  champions_league_qualifying: 'bg-status-info-border',
   playoff: 'bg-status-info',
   europa_league: 'bg-status-warning',
   conference_league: 'bg-status-success',
