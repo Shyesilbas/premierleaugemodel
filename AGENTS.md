@@ -5,7 +5,7 @@ Multi-league football platform (`premier_league` models, `bundesliga` / `la_liga
 ## Commands
 - **Start dev stack:** `python3 start.py` or `./start.sh` (FastAPI `127.0.0.1:8000`, Vite `localhost:5173`).
 - **Full rebuild & train (PL):** `python3 run_full_pipeline.py` (offline stages: `rebuild`, `audits`, `counts`, `outcome`, `goals`) | Derived rebuild only: `python3 -m src.pipeline.rebuild`.
-- **Generic national-league training:** `python3 -m src.models.train_league_model --competition <key>` | `python3 -m src.models.train_league_counts --competition <key>` | `python3 -m src.models.train_league_goals --competition <key>`.
+- **Generic national-league training:** `python3 -m src.models.train_league_model --competition <key>` | `python3 -m src.models.train_league_counts --competition <key>` | `python3 -m src.models.train_league_goals --competition <key>` | `python3 -m src.models.train_league_walk_forward --competition <key>` (per-season models for finished matches).
 - **Paper trading:** `python3 -m src.analytics.prospective_1x2_benchmark snapshot --horizon-days 14` | `python3 -m src.analytics.prospective_1x2_benchmark score`.
 - **Tests & lint:** `pytest -q` | `ruff check .` | `cd frontend && npm run dev | lint:design | lint | build`.
 - **Verify:** `./scripts/verify.sh` = `check_no_emoji.py` + `check_docs.py` + `check_api_endpoints.py` + core doc/config/CLI pytest checks + frontend `lint:design`, `lint` & `build`.
@@ -27,7 +27,7 @@ Load the matching skill before modifying code.
   - `goals_models_v1.joblib`: Independent Poisson + Dixon-Coles `13x13` score matrix (60 features, `alpha=10.0`, `dc_weight=0.0`), rescaled to 1X2 probabilities; calibrated O1.5/O2.5/O3.5 & BTTS probabilities (`btts_prediction=null` while `btts_gate` is closed).
   - `outcome_models_v1.joblib`: 74-feature multinomial Logistic Regression (`C=0.001`) + OOF softmax temperature/bias calibrator (`1,833` OOF samples).
   - Count models (`corner`, `offside`, `cards`, `shots`, `saves`; no throw-in model): gated via CV + nested outer-season gate (`offsides`, `cards`, & `shots` active; `corner` & `saves` serve `training_mean` with `model_skill="baseline"`).
-- **Bundesliga / La Liga / Serie A (`models/production/<key>/`):** national-league pipeline on the official league feeds (`team_stats`): 77-feature calibrated logistic 1X2 (gate: beats base rate, not worse than Elo; all three serve `model`), PL goal model (60 features) with per-market gates, gated count models (corners, offsides, cards, saves). Report: `docs/reports/models/national_league_models.md`.
+- **Bundesliga / La Liga / Serie A (`models/production/<key>/`):** national-league pipeline on the official league feeds (`team_stats`): 77-feature calibrated logistic 1X2 (gate: beats base rate, not worse than Elo; all three serve `model`), PL goal model (60 features) with per-market gates, gated count models (corners, offsides, cards, saves). Finished matches are served from `walk_forward_v1.joblib` (per-season models fitted only on earlier seasons; no prediction for the first stored season). Report: `docs/reports/models/national_league_models.md`.
 - **UCL / UEL:** Data-only (`competition_id` 2, 3); `/api/predict` returns 404 and `/api/model-audit` serves Premier League only (`hasAudit: true`).
 
 ## Invariants

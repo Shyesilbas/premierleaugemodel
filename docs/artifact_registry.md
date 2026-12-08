@@ -24,7 +24,7 @@ models/production/<key>/                  trained .joblib artifacts of that comp
 models/backup/<key>/                      previous artifact versions
 ```
 
-`premier_league`, `bundesliga`, `la_liga` and `serie_a` have production models (`models/production/<key>/`; the three national leagues: `outcome_models_v1`, `goals_models_v1` and the count models that have data, written by `train_league_model`, `train_league_goals` and `train_league_counts`, reports in `reports/models/<key>_*.json`, summary in [reports/models/national_league_models.md](reports/models/national_league_models.md)). Champions League and Europa League are data-only: parsed rows and payloads are in the shared database and the raw provider responses are archived as files under their own folders (written by `src/ingest/raw_store.py`).
+`premier_league`, `bundesliga`, `la_liga` and `serie_a` have production models (`models/production/<key>/`; the three national leagues: `outcome_models_v1`, `goals_models_v1` and the count models that have data, written by `train_league_model`, `train_league_goals` and `train_league_counts`, plus `walk_forward_v1` (one model set per season fitted only on earlier seasons, used for finished matches; written by `train_league_walk_forward`), reports in `reports/models/<key>_*.json`, summary in [reports/models/national_league_models.md](reports/models/national_league_models.md)). Champions League and Europa League are data-only: parsed rows and payloads are in the shared database and the raw provider responses are archived as files under their own folders (written by `src/ingest/raw_store.py`).
 
 ## Configuration artifacts
 

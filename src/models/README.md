@@ -5,7 +5,7 @@ Trains, calibrates, evaluates, and persists production 1X2 outcome, 13x13 goal s
 > [!NOTE]
 > **Related Documentation & Runbooks:**
 > - **Model Registry & Specs:** [`docs/artifact_registry.md`](../../docs/artifact_registry.md) · [`docs/reports/models/goals_model.md`](../../docs/reports/models/goals_model.md) · [`docs/reports/models/outcome_1x2_model.md`](../../docs/reports/models/outcome_1x2_model.md)
-> - **Key Entry Points:** [`train_match_outcome.py`](train_match_outcome.py) · [`train_goals.py`](train_goals.py) · [`evaluate_goal_models.py`](evaluate_goal_models.py) · [`goals_model.py`](goals_model.py) · [`dixon_coles.py`](dixon_coles.py) · [`count_model.py`](count_model.py) · [`model_utils.py`](model_utils.py) · [`eval_utils.py`](eval_utils.py) · [`train_league_model.py`](train_league_model.py) · [`train_league_counts.py`](train_league_counts.py) · [`train_league_goals.py`](train_league_goals.py)
+> - **Key Entry Points:** [`train_match_outcome.py`](train_match_outcome.py) · [`train_goals.py`](train_goals.py) · [`evaluate_goal_models.py`](evaluate_goal_models.py) · [`goals_model.py`](goals_model.py) · [`dixon_coles.py`](dixon_coles.py) · [`count_model.py`](count_model.py) · [`model_utils.py`](model_utils.py) · [`eval_utils.py`](eval_utils.py) · [`train_league_model.py`](train_league_model.py) · [`train_league_counts.py`](train_league_counts.py) · [`train_league_goals.py`](train_league_goals.py) · [`train_league_walk_forward.py`](train_league_walk_forward.py)
 
 ## Business Rules & Invariants
 - **1X2 Calibration & Ensembles:** `train_match_outcome.py` builds OOF temperature/bias calibrators via `forward_time_splits` and enables DC blending only when the outer-season gate passes.

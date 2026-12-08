@@ -6,6 +6,10 @@ on the walk-forward gate stored in the artifact: the fitted model, or - when the
 baseline - the Elo baseline, labelled as a baseline. Count markets (corners, cards, offsides, saves) come from the count models of
 ``train_league_counts`` through the Premier League's own ``predict_count_market``; a market whose model did not pass the
 skill gate (or has no artifact) is the training mean (or the league running average) and is labelled ``baseline``.
+
+A finished match is not served from the production models (they were fitted on it): it is served from the walk-forward models of
+its season (``train_league_walk_forward``), fitted only on the played matches of the seasons before it, with the production gate
+decisions. A finished match of a season with no walk-forward model (the first stored season) has no prediction (``LookupError``).
 """
 
 from __future__ import annotations
@@ -80,6 +84,11 @@ def count_artifact_for(competition_key: str, market: str) -> Optional[Dict[str, 
     return _artifact(str(path), path.stat().st_mtime) if path.exists() else None
 
 
+def walk_forward_for(competition_key: str) -> Optional[Dict[str, Any]]:
+    path = competition_paths(competition_key).models / "walk_forward_v1.joblib"
+    return _artifact(str(path), path.stat().st_mtime) if path.exists() else None
+
+
 def artifact_for(competition_key: str) -> Optional[Dict[str, Any]]:
     path = competition_paths(competition_key).models / "outcome_models_v1.joblib"
     return _artifact(str(path), path.stat().st_mtime) if path.exists() else None
@@ -114,16 +123,21 @@ def _count_block(name: str, expected: float, skill: str = "baseline", home_share
     return block
 
 
-def _count_market(competition_key: str, name: str, rows: pd.DataFrame, history: pd.DataFrame) -> Optional[Dict[str, Any]]:
+def _count_market(competition_key: str, name: str, rows: pd.DataFrame, history: pd.DataFrame,
+                  fold_counts: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
     """One count market: the model's expectation when an artifact exists, otherwise the league running average.
 
     ``rows`` is the match's row of the Premier League-definition table (``_parity_table``), the columns the count models were trained on.
+    ``fold_counts`` (a finished match) holds the walk-forward count models of its season, keyed by artifact file.
     """
     if not _recorded(history, name):  # the league's feed never records this statistic
         return None
     running = _running_mean(history, name)
     spec = COUNT_MODELS.get(name)
-    artifact = count_artifact_for(competition_key, name) if spec else None
+    if spec and fold_counts is not None:
+        artifact = fold_counts.get(spec[0])
+    else:
+        artifact = count_artifact_for(competition_key, name) if spec else None
     if artifact is None:
         return _count_block(name, running)
     _, stem, low, high, thresholds = spec
@@ -148,15 +162,28 @@ def compute_league_prediction(home_id: int, away_id: int, match_id: Optional[int
     row = rows.iloc[0]
     columns = artifact["feature_names"]
     serving = artifact["decision"]["serving"]
-    if serving == "model":
-        outcome = apply_probability_calibrator(ordered_probabilities(artifact["model_1x2"], rows[columns], LABELS), artifact["calibrator"])
+    goals_artifact = goals_artifact_for(comp.key)
+    fold: Optional[Dict[str, Any]] = None
+    basis: Dict[str, Any] = {"kind": "production", "season": row["season"], "trained_seasons": None}
+    if pd.notna(row["home_score"]):  # finished: the production models were fitted on this match, serve its season's walk-forward models
+        walk_forward = walk_forward_for(comp.key)
+        fold = (walk_forward or {}).get("seasons", {}).get(row["season"])
+        if fold is None:
+            raise LookupError(f"No walk-forward model for {comp.key} {row['season']} (no earlier season to train on)")
+        model_1x2, calibrator, elo = fold["model_1x2"], fold["calibrator"], fold["elo_baseline"]
+        goals_artifact = {**goals_artifact, **fold["goals"]} if goals_artifact is not None and fold.get("goals") else goals_artifact
+        basis = {"kind": "walk_forward", "season": row["season"], "trained_seasons": fold["trained_seasons"],
+                 "training_matches": fold["training_matches"]}
     else:
-        outcome = ordered_probabilities(artifact["elo_baseline"], rows[artifact["elo_columns"]], LABELS)
+        model_1x2, calibrator, elo = artifact["model_1x2"], artifact["calibrator"], artifact["elo_baseline"]
+    if serving == "model":
+        outcome = apply_probability_calibrator(ordered_probabilities(model_1x2, rows[columns], LABELS), calibrator)
+    else:
+        outcome = ordered_probabilities(elo, rows[artifact["elo_columns"]], LABELS)
     p_home, p_draw, p_away = (float(x) for x in outcome[0])
 
     parity = _parity_table(comp.id, _stamp())
     parity_row = parity[parity["match_id"] == row["match_id"]]
-    goals_artifact = goals_artifact_for(comp.key)
     if goals_artifact is not None:  # the Premier League goal model on Premier League feature definitions, gated per market
         matrix = align_to_outcome_probs(goals_artifact["model"].predict_matrices(parity_row), outcome)[0]
         gates, rates = goals_artifact["skill_gate"], goals_artifact["base_rates"]
@@ -194,7 +221,7 @@ def compute_league_prediction(home_id: int, away_id: int, match_id: Optional[int
         conn.close()
     names = (row["home_name"], row["away_name"])
     favorite = names[0] if p_home >= max(p_draw, p_away) else (names[1] if p_away >= max(p_home, p_draw) else "Beraberlik")
-    counts = {name: _count_market(comp.key, name, parity_row, history) for name in ("corners", "cards", "saves", "shots", "offsides")}
+    counts = {name: _count_market(comp.key, name, parity_row, history, fold["counts"] if fold else None) for name in ("corners", "cards", "saves", "shots", "offsides")}
     return {
         "home_team": {"id": int(row["home_id"]), "name": names[0], "abbr": (info["home_abbr"] if info else None) or names[0][:3].upper(), "logo": info["home_logo"] if info else None},
         "away_team": {"id": int(row["away_id"]), "name": names[1], "abbr": (info["away_abbr"] if info else None) or names[1][:3].upper(), "logo": info["away_logo"] if info else None},
@@ -204,6 +231,7 @@ def compute_league_prediction(home_id: int, away_id: int, match_id: Optional[int
         "model_skill": "model" if serving == "model" else "baseline",
         "model_note": None if serving == "model" else BASELINE_NOTE,
         "data_cutoff": pd.Timestamp(row["kickoff"]).isoformat(),
+        "prediction_basis": basis,
         "outcome": {"home_win_pct": round(p_home * 100.0, 1), "draw_pct": round(p_draw * 100.0, 1), "away_win_pct": round(p_away * 100.0, 1),
                     "over_2_5_goals_pct": lines["2.5"]["over_pct"],
                     "over_2_5_source": "poisson_dixon_coles" if lines["2.5"]["source"] == "model" else "baseline"},

@@ -10,14 +10,27 @@ const num = (value) => (value != null && value !== '' ? value : '-');
 const fmt1 = (value) => (value != null && !Number.isNaN(Number(value)) ? Number(value).toFixed(1) : '-');
 const signed = (value) => (value > 0 ? `+${value}` : `${value}`);
 
+const seasonLabel = (season) => String(season || '').replace('_', '/');
+
+/** Training basis of a walk-forward prediction: the seasons the model saw, none of them the match's own. */
+function basisText(basis) {
+  if (basis?.kind !== 'walk_forward' || !basis.trained_seasons?.length) return null;
+  const seasons = basis.trained_seasons;
+  const span = seasons.length > 1
+    ? `${seasonLabel(seasons[0])}-${seasonLabel(seasons[seasons.length - 1])}`
+    : seasonLabel(seasons[0]);
+  return ` Walk-forward: yalnızca ${span} sezonlarıyla eğitilmiş modelden; ${seasonLabel(basis.season)} sezonu eğitimde yok.`;
+}
+
 /** One-line notice above the prediction: model output, not market odds. */
-function ModelNotice({ isCompleted }) {
+function ModelNotice({ isCompleted, basis }) {
   return (
     <p className="flex items-start gap-2 rounded border border-border-light bg-background-primary px-4 py-2.5 text-sm text-text-secondary shadow-sm">
       <Info className="mt-0.5 h-4 w-4 shrink-0 text-accent-teal" strokeWidth={1.5} aria-hidden="true" />
       <span>
         Bunlar model tahminidir, gerçek bahis oranlarını ifade etmez.
         {isCompleted && ' Maç öncesi verilerle üretilmiştir; sonuçla karşılaştırmak içindir.'}
+        {isCompleted && basisText(basis)}
       </span>
     </p>
   );
@@ -174,7 +187,7 @@ export default function MatchPredictionTab({
 
   return (
     <div className="space-y-4 animate-fade-in">
-    <ModelNotice isCompleted={isCompleted} />
+    <ModelNotice isCompleted={isCompleted} basis={prediction.prediction_basis} />
     <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
       {/* Primary column: 1X2 and goals */}
       <div className="space-y-4 lg:col-span-7">

@@ -105,3 +105,48 @@ def test_the_report_keeps_the_locked_season_out_of_every_choice(league):
     protocol = report["protocol"]
     assert set(protocol["locked_monitoring"]).isdisjoint(protocol["outer_seasons"])
     assert report["folds"]["2026_27"]["locked_monitoring"] and report["decision"]["serving"] in ("model", "elo_baseline")
+
+
+def finished_match(competition_id: int, first: bool):
+    """A finished match of the league's first stored season (``first``) or of its latest season with a finished match."""
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        season = conn.execute(f"SELECT {'MIN' if first else 'MAX'}(season) FROM matches WHERE competition_id = ? AND home_score IS NOT NULL",
+                              (competition_id,)).fetchone()[0]
+        return conn.execute("SELECT match_id, home_id, away_id, season FROM matches WHERE competition_id = ? AND season = ? AND home_score IS NOT NULL "
+                            "ORDER BY match_date DESC LIMIT 1", (competition_id, season)).fetchone()
+    finally:
+        conn.close()
+
+
+@league_params
+def test_a_finished_match_is_served_from_models_that_never_saw_its_season(league):
+    _COMP, ARTIFACT = league
+    if not ARTIFACT.with_name("walk_forward_v1.joblib").exists():
+        pytest.skip("No walk-forward artifact")
+    from src.api.league_prediction import compute_league_prediction
+    from src.config import LOCKED_SEASONS
+
+    match_id, home_id, away_id, season = finished_match(_COMP.id, first=False)
+    result = compute_league_prediction(home_id, away_id, match_id, _COMP.key)
+    basis = result["prediction_basis"]
+    assert basis["kind"] == "walk_forward" and basis["season"] == season
+    assert basis["trained_seasons"] and all(s < season and s not in LOCKED_SEASONS for s in basis["trained_seasons"])
+    outcome = result["outcome"]
+    assert outcome["home_win_pct"] + outcome["draw_pct"] + outcome["away_win_pct"] == pytest.approx(100.0, abs=0.5)
+    match_id, home_id, away_id, _ = finished_match(_COMP.id, first=True)
+    with pytest.raises(LookupError):  # the first stored season has no earlier season to train on: no honest prediction
+        compute_league_prediction(home_id, away_id, match_id, _COMP.key)
+    upcoming = upcoming_match(_COMP.id)
+    assert compute_league_prediction(upcoming[1], upcoming[2], upcoming[0], _COMP.key)["prediction_basis"]["kind"] == "production"
+
+
+def test_walk_forward_folds_train_only_on_earlier_unlocked_seasons():
+    import pandas as pd
+
+    from src.models.train_league_walk_forward import fold_rows, fold_seasons
+
+    assert fold_seasons(["2021_22", "2019_20", "2020_21"]) == ["2020_21", "2021_22"]
+    table = pd.DataFrame({"season": ["2019_20", "2020_21", "2026_27", "2026_27"], "home_score": [1, 2, 0, None], "away_score": [0, 2, 1, None]})
+    assert fold_rows(table, "2020_21")["season"].tolist() == ["2019_20"]
+    assert "2026_27" not in fold_rows(table, "2027_28")["season"].tolist()  # the locked season never trains a fold

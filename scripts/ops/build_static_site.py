@@ -277,12 +277,14 @@ def _has_league_model(competition: str) -> bool:
 
 
 def export_closed_season_predictions(ex: "Exporter", competition: str, season: str) -> None:
-    """Pre-match prediction of every finished match of a closed season of a national league with a model.
+    """Walk-forward prediction of every finished match of a season of a national league with a model.
 
-    The features of each match use only earlier matches (``shift(1)`` histories, Elo and table before kickoff), the same row
-    the live page serves. Written once per production-model fingerprint (``predictions:<competition>:<season>`` in the
-    export state), so a retrained model rewrites them and an unchanged one costs nothing.
+    The API serves a finished match from the walk-forward models of its season (fitted only on earlier seasons), on features
+    that use only earlier matches (``shift(1)`` histories, Elo and table before kickoff). Written once per model fingerprint
+    (``predictions:<competition>:<season>`` in the export state), so a retrained model rewrites them and an unchanged one costs
+    nothing. A match with no walk-forward model (the first stored season) gets no file, and an earlier file of it is removed.
     """
+    from src.config import DEFAULT_SEASON
     from src.competitions.registry import get_competition
     from src.db.database import get_db
 
@@ -300,9 +302,11 @@ def export_closed_season_predictions(ex: "Exporter", competition: str, season: s
     finally:
         conn.close()
     for mid, home_id, away_id in rows:
-        ex.get("/api/predict?" + _q(home_id=home_id, away_id=away_id, match_id=mid, season=season, **_comp(competition)), optional=True)
+        url = "/api/predict?" + _q(home_id=home_id, away_id=away_id, match_id=mid, season=None if season == DEFAULT_SEASON else season, **_comp(competition))
+        if ex.get(url, optional=True) is None:
+            (ex.out / static_file(url)).unlink(missing_ok=True)
     ex.new_state[key] = {"signature": signature, "exported_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
-    print(f"  {competition} {season}: {len(rows)} pre-match predictions written", flush=True)
+    print(f"  {competition} {season}: {len(rows)} walk-forward predictions requested", flush=True)
 
 
 def export_season(ex: Exporter, competition: str, season: str, current: str, entity: bool) -> None:
@@ -653,7 +657,7 @@ def main() -> int:
         ex.get("/api/teams?" + _q(season="all", **_comp(competition)), optional=True)  # club directory of every season
         player_seasons = []
         for season in seasons:
-            if season != DEFAULT_SEASON and _has_league_model(competition):
+            if _has_league_model(competition):
                 export_closed_season_predictions(ex, competition, season)
             if args.season and season not in args.season:
                 # Incremental runs export only --season; a closed season that never got its match pages
