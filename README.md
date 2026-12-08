@@ -180,7 +180,7 @@ Bütün araçların listesi `python3 -m src.ingest` komutuyla görülür; her ar
 Uyarılar:
 
 - Ham dosyalar bir kez indirildikten sonra tekrar indirilmez; senkronlar yalnızca eksikleri çeker.
-- Piyasa değeri geçmişleri doğrudan Transfermarkt'ın kendi `ceapi` ucundan çekilir (`fetch_transfermarkt_league --history-workers 10`: 10 paralel istekte 429 görülmedi). Aracı `transfermarkt-api.fly.dev` yaklaşık 2 saniyede bir isteğe izin verir; geçmişler için kullanılmaz.
+- Bütün Transfermarkt verisi (PL ve lig değerleri, değer geçmişleri, transferler) doğrudan transfermarkt.com'dan çekilir; geçmişler sitenin `ceapi` ucundan (`fetch_transfermarkt_league --history-workers 10`: 10 paralel istekte 429 görülmedi).
 - Veritabanına dosya olarak bakmayın; `sqlite3 data/football.db "SELECT ... LIMIT 5;"` kullanın.
 
 ---

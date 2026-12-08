@@ -272,8 +272,8 @@ def stored_history(raw: Path, player_id: str) -> Optional[Path]:
 
 def fetch_histories(client: Optional[Client], raw: Path, player_ids: List[str], workers: int = 1) -> Dict[str, Dict[str, Any]]:
     """Each player's value graph, read from disk or downloaded once. ``workers`` > 1 downloads the missing graphs in
-    parallel (the site's ``ceapi`` answered 100 requests from 10 workers in 1.5 s without a 429; the mirror
-    ``transfermarkt-api.fly.dev`` allows about one request every 2 s), each worker spacing its own requests."""
+    parallel (the site's ``ceapi`` answered 100 requests from 10 workers in 1.5 s without a 429), each worker
+    spacing its own requests."""
     paths = {player_id: stored_history(raw, player_id) or raw / "players" / f"{player_id}_market_value.json"
              for player_id in player_ids}
     missing = [player_id for player_id, path in paths.items() if not path.exists()]

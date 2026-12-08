@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
 """
-Fetch authentic Transfermarkt squad & player market values for 2026_27 Premier League teams.
-Uses rate-limit controlled requests to avoid throttling.
+Fetch Transfermarkt squad & player market values for 2026_27 Premier League teams, straight from transfermarkt.com:
+the league overview page (club value, squad size, average) and each club's squad page (players), parsed with the
+national-league fetcher's parsers (``fetch_transfermarkt_league``). Pages are saved under
+``data/competitions/premier_league/raw/transfermarkt/competition/`` and fetched again on every run (current values).
 Stores data in SQLite (team_market_values, player_market_values) and data/competitions/premier_league/processed/market_values_2026_27.json.
 """
 
 import json
 import logging
 import sqlite3
-import time
-import urllib.error
-import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 logger = logging.getLogger("fetch_tm_market_values")
 
@@ -24,8 +23,8 @@ from src.db.database import ensure_market_value_tables, get_db  # noqa: E402
 
 JSON_OUT_PATH = PROCESSED_DIR / "market_values_2026_27.json"
 
-TM_API_BASE = "https://transfermarkt-api.fly.dev"
-REQUEST_INTERVAL = 1.3  # Sleep 1.3 seconds between calls to respect rate limits
+TM_COMPETITION_CODE = "GB1"
+CURRENT_SEASON = "2026_27"
 
 # Explicit mapping between Transfermarkt club IDs and Premier League Pulse IDs
 TM_CLUB_MAPPING = {
@@ -59,46 +58,15 @@ TM_CLUB_MAPPING = {
 }
 
 
-def api_request(endpoint: str, max_retries: int = 4) -> Optional[Dict[str, Any]]:
-    """Fetch JSON from Transfermarkt API with rate limit safety and backoff."""
-    url = f"{TM_API_BASE}{endpoint}"
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (PremierLeagueModelApp/1.0)"})
-
-    for attempt in range(max_retries):
-        try:
-            time.sleep(REQUEST_INTERVAL)
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                return data
-        except urllib.error.HTTPError as e:
-            if e.code == 429:
-                wait_time = (attempt + 1) * 8
-                logger.warning(f"Rate limited on {endpoint}. Sleeping {wait_time}s (attempt {attempt+1}/{max_retries})...")
-                time.sleep(wait_time)
-            elif e.code == 404:
-                logger.error(f"Endpoint {endpoint} returned 404 Not Found.")
-                return None
-            else:
-                logger.warning(f"HTTPError {e.code} on {endpoint}: {e.reason}. Retrying...")
-                time.sleep(3)
-        except Exception as e:
-            logger.warning(f"Request error on {endpoint}: {e}. Retrying...")
-            time.sleep(3)
-
-    logger.error(f"Failed to fetch {endpoint} after {max_retries} retries.")
-    return None
-
-
 def init_market_value_tables(conn: sqlite3.Connection) -> None:
     """Create team and player market value tables if they don't exist (shared schema, see src/db/database.py)."""
     ensure_market_value_tables(conn)
 
 
 def fetch_historical_seasons_market_values(conn: sqlite3.Connection) -> int:
-    """Fetches authentic historical Transfermarkt squad market values for 2022-2026."""
-    import subprocess
-    import re
-    
+    """Season-end Transfermarkt squad values of the closed seasons 2022/23-2025/26 from the league overview pages."""
+    from src.ingest.fetch_transfermarkt_league import BASE, Client, parse_clubs
+
     seasons = [
         (2022, "2022_23"),
         (2023, "2023_24"),
@@ -107,75 +75,49 @@ def fetch_historical_seasons_market_values(conn: sqlite3.Connection) -> int:
     ]
     now_utc = datetime.now(timezone.utc).isoformat()
     total_inserted = 0
+    client = Client()
 
     for s_year, s_str in seasons:
         logger.info(f"Fetching historical market values for season {s_str} ({s_year})...")
-        try:
-            cmd = [
-                "curl", "-s", "-L",
-                "-A", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-                f"https://www.transfermarkt.com/premier-league/startseite/wettbewerb/GB1/plus/?saison_id={s_year}"
-            ]
-            html = subprocess.check_output(cmd).decode("utf-8")
-            pattern = (
-                r'/kader/verein/(\d+)/saison_id/' + str(s_year) +
-                r'\"[^>]*>(\d+)</a>.*?<td class=\"rechts\">€([0-9\.,]+)(bn|m|k|Th\.)</td><td class=\"rechts\"><a title=\"([^\"]+)\"[^>]*>€([0-9\.,]+)(bn|m|k|Th\.)</a>'
-            )
-            matches = re.findall(pattern, html, re.DOTALL)
-            logger.info(f"   -> Parsed {len(matches)} clubs for {s_str}")
+        page = client.get(f"{BASE}/premier-league/startseite/wettbewerb/{TM_COMPETITION_CODE}/plus/?saison_id={s_year}")
+        clubs = parse_clubs(page or "", s_year)
+        logger.info(f"   -> Parsed {len(clubs)} clubs for {s_str}")
 
-            for tm_id_str, sq_size, avg_val, avg_unit, club_title, tot_val, tot_unit in matches:
-                tm_id = int(tm_id_str)
-                meta = TM_CLUB_MAPPING.get(tm_id)
-                if not meta:
-                    logger.warning(f"Unmapped club {tm_id}: {club_title}")
-                    continue
-
-                tot_flt = float(tot_val.replace(",", "."))
-                if tot_unit == "bn":
-                    mv_eur_m = tot_flt * 1000.0
-                elif tot_unit in ("k", "Th."):
-                    mv_eur_m = tot_flt / 1000.0
-                else:
-                    mv_eur_m = tot_flt
-
-                avg_flt = float(avg_val.replace(",", "."))
-                if avg_unit == "bn":
-                    avg_eur_m = avg_flt * 1000.0
-                elif avg_unit in ("k", "Th."):
-                    avg_eur_m = avg_flt / 1000.0
-                else:
-                    avg_eur_m = avg_flt
-
-                entry = {
-                    "team_id": meta["pulse_id"],
-                    "tm_club_id": tm_id,
-                    "name": meta["name"],
-                    "season": s_str,
-                    "market_value": int(mv_eur_m * 1_000_000),
-                    "market_value_eur": round(mv_eur_m, 2),
-                    "squad_size": int(sq_size),
-                    "avg_market_value_eur": round(avg_eur_m, 2),
-                    "updated_at": now_utc,
-                }
-                conn.execute("""
-                    INSERT INTO team_market_values (
-                        team_id, tm_club_id, name, season, market_value,
-                        market_value_eur, squad_size, avg_market_value_eur, updated_at
-                    ) VALUES (
-                        :team_id, :tm_club_id, :name, :season, :market_value,
-                        :market_value_eur, :squad_size, :avg_market_value_eur, :updated_at
-                    ) ON CONFLICT(team_id, season) DO UPDATE SET
-                        market_value = excluded.market_value,
-                        market_value_eur = excluded.market_value_eur,
-                        squad_size = excluded.squad_size,
-                        avg_market_value_eur = excluded.avg_market_value_eur,
-                        updated_at = excluded.updated_at
-                """, entry)
-                total_inserted += 1
-            conn.commit()
-        except Exception as e:
-            logger.error(f"Failed to fetch historical market values for {s_str}: {e}")
+        for club in clubs:
+            tm_id = club["tm_club_id"]
+            meta = TM_CLUB_MAPPING.get(tm_id)
+            if not meta:
+                logger.warning(f"Unmapped club {tm_id}: {club['tm_name']}")
+                continue
+            if club["market_value"] is None:
+                continue
+            entry = {
+                "team_id": meta["pulse_id"],
+                "tm_club_id": tm_id,
+                "name": meta["name"],
+                "season": s_str,
+                "market_value": club["market_value"],
+                "market_value_eur": round(club["market_value"] / 1_000_000.0, 2),
+                "squad_size": club["squad_size"],
+                "avg_market_value_eur": round((club["avg_market_value"] or 0) / 1_000_000.0, 2),
+                "updated_at": now_utc,
+            }
+            conn.execute("""
+                INSERT INTO team_market_values (
+                    team_id, tm_club_id, name, season, market_value,
+                    market_value_eur, squad_size, avg_market_value_eur, updated_at
+                ) VALUES (
+                    :team_id, :tm_club_id, :name, :season, :market_value,
+                    :market_value_eur, :squad_size, :avg_market_value_eur, :updated_at
+                ) ON CONFLICT(team_id, season) DO UPDATE SET
+                    market_value = excluded.market_value,
+                    market_value_eur = excluded.market_value_eur,
+                    squad_size = excluded.squad_size,
+                    avg_market_value_eur = excluded.avg_market_value_eur,
+                    updated_at = excluded.updated_at
+            """, entry)
+            total_inserted += 1
+        conn.commit()
 
     return total_inserted
 
@@ -193,38 +135,79 @@ def run_pipeline() -> None:
     players_data: List[Dict[str, Any]] = []
     now_utc = datetime.now(timezone.utc).isoformat()
 
-    current_2026_27_ids = [
-        281, 11, 631, 31, 985, 148, 762, 1237, 1148, 405,
-        989, 873, 703, 289, 399, 29, 931, 677, 990, 3008
-    ]
-    total_clubs = len(current_2026_27_ids)
-    idx = 0
+    from src.ingest.fetch_transfermarkt_league import BASE, Client, parse_clubs, parse_squad, write_text
+    from src.ingest.raw_store import provider_dir
 
-    for tm_club_id in current_2026_27_ids:
+    raw = provider_dir("premier_league", "transfermarkt") / "competition"
+    client = Client()
+    start_year = int(CURRENT_SEASON[:4])
+    overview = client.get(f"{BASE}/premier-league/startseite/wettbewerb/{TM_COMPETITION_CODE}/plus/?saison_id={start_year}")
+    if not overview:
+        raise RuntimeError("no Premier League overview page from transfermarkt.com")
+    write_text(raw / f"{CURRENT_SEASON}_clubs.html", overview)
+    clubs = [club for club in parse_clubs(overview, start_year) if club["tm_club_id"] in TM_CLUB_MAPPING]
+    unmapped = [club["tm_name"] for club in parse_clubs(overview, start_year) if club["tm_club_id"] not in TM_CLUB_MAPPING]
+    if unmapped:
+        logger.warning(f"Clubs without a PulseLive id in TM_CLUB_MAPPING (skipped): {unmapped}")
+    total_clubs = len(clubs)
+
+    for idx, club in enumerate(clubs, 1):
+        tm_club_id = club["tm_club_id"]
         meta = TM_CLUB_MAPPING[tm_club_id]
-        idx += 1
         pulse_id = meta["pulse_id"]
         club_name = meta["name"]
         logger.info(f"[{idx}/{total_clubs}] Fetching {club_name} (TM ID: {tm_club_id}, Pulse ID: {pulse_id})...")
 
-        # 1. Fetch Club Profile
-        profile_res = api_request(f"/clubs/{tm_club_id}/profile")
-        raw_mv = 0
-        squad_size = 0
-        if profile_res:
-            raw_mv = profile_res.get("currentMarketValue") or 0
-            squad_meta = profile_res.get("squad") or {}
-            squad_size = squad_meta.get("size") or 0
+        # Squad players from the club's squad page (detailed view)
+        page = client.get(f"{BASE}/club/kader/verein/{tm_club_id}/saison_id/{start_year}/plus/1")
+        if page:
+            write_text(raw / f"{CURRENT_SEASON}_squad_{tm_club_id}.html", page)
+        raw_players = parse_squad(page or "")
+        logger.info(f"   -> Retrieved {len(raw_players)} players for {club_name}")
 
-        # In Millions EUR
+        for p in raw_players:
+            p_raw_mv = p["market_value"] or 0
+            p_entry = {
+                "player_id": p["tm_player_id"],
+                "team_id": pulse_id,
+                "name": p["name"],
+                "position": p["position"] or "",
+                "market_value": p_raw_mv,
+                "market_value_eur": round(p_raw_mv / 1_000_000.0, 2),
+                "age": p["age"],
+                "nationality": p["nationality"],
+                "season": CURRENT_SEASON,
+                "updated_at": now_utc,
+            }
+            players_data.append(p_entry)
+
+            conn.execute("""
+                INSERT INTO player_market_values (player_id, team_id, name, position, market_value, market_value_eur, age, nationality, season, updated_at)
+                VALUES (:player_id, :team_id, :name, :position, :market_value, :market_value_eur, :age, :nationality, :season, :updated_at)
+                ON CONFLICT(player_id, season) DO UPDATE SET
+                    team_id = excluded.team_id,
+                    name = excluded.name,
+                    position = excluded.position,
+                    market_value = excluded.market_value,
+                    market_value_eur = excluded.market_value_eur,
+                    age = excluded.age,
+                    nationality = excluded.nationality,
+                    updated_at = excluded.updated_at
+            """, p_entry)
+
+        # The overview page rounds a club over a billion to three digits (EUR 1.38bn); the sum of the squad's
+        # player values is exact (equal to the club profile's value), so it is used whenever the squad parsed.
+        values = [p["market_value"] or 0 for p in raw_players]
+        raw_mv = sum(values) if raw_players else (club["market_value"] or 0)
+        squad_size = len(raw_players) or club["squad_size"] or 0
         mv_eur_m = round(raw_mv / 1_000_000.0, 2)
-        avg_mv_eur_m = round(mv_eur_m / max(squad_size, 1), 2) if squad_size > 0 else 0.0
+        avg_mv_eur_m = round(mv_eur_m / squad_size, 2) if squad_size else 0.0
 
         team_entry = {
             "team_id": pulse_id,
             "tm_club_id": tm_club_id,
             "name": club_name,
-            "season": "2026_27",
+            "season": CURRENT_SEASON,
             "market_value": raw_mv,
             "market_value_eur": mv_eur_m,
             "squad_size": squad_size,
@@ -245,50 +228,8 @@ def run_pipeline() -> None:
                 updated_at = excluded.updated_at
         """, team_entry)
 
-        # 2. Fetch Squad Players
-        players_res = api_request(f"/clubs/{tm_club_id}/players")
-        if players_res and "players" in players_res:
-            raw_players = players_res.get("players", [])
-            logger.info(f"   -> Retrieved {len(raw_players)} players for {club_name}")
-
-            for p in raw_players:
-                p_id = str(p.get("id"))
-                p_name = p.get("name", "")
-                p_pos = p.get("position", "")
-                p_age = p.get("age")
-                p_nat = ", ".join(p.get("nationality", [])) if isinstance(p.get("nationality"), list) else str(p.get("nationality") or "")
-                p_raw_mv = p.get("marketValue") or 0
-                p_mv_eur_m = round(p_raw_mv / 1_000_000.0, 2)
-
-                p_entry = {
-                    "player_id": p_id,
-                    "team_id": pulse_id,
-                    "name": p_name,
-                    "position": p_pos,
-                    "market_value": p_raw_mv,
-                    "market_value_eur": p_mv_eur_m,
-                    "age": p_age,
-                    "nationality": p_nat,
-                    "season": "2026_27",
-                    "updated_at": now_utc,
-                }
-                players_data.append(p_entry)
-
-                conn.execute("""
-                    INSERT INTO player_market_values (player_id, team_id, name, position, market_value, market_value_eur, age, nationality, season, updated_at)
-                    VALUES (:player_id, :team_id, :name, :position, :market_value, :market_value_eur, :age, :nationality, :season, :updated_at)
-                    ON CONFLICT(player_id, season) DO UPDATE SET
-                        team_id = excluded.team_id,
-                        name = excluded.name,
-                        position = excluded.position,
-                        market_value = excluded.market_value,
-                        market_value_eur = excluded.market_value_eur,
-                        age = excluded.age,
-                        nationality = excluded.nationality,
-                        updated_at = excluded.updated_at
-                """, p_entry)
-
         conn.commit()
+    logger.info(f"transfermarkt.com requests: {client.requests}, HTTP status: {dict(client.status)}")
 
     # Save complete snapshot JSON
     JSON_OUT_PATH.parent.mkdir(parents=True, exist_ok=True)

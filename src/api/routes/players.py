@@ -622,7 +622,7 @@ def get_player_market_value_history(player_id: str, name: Optional[str] = None):
                 import urllib.request
 
                 from src.ingest.fetch_transfermarkt_league import BASE, USER_AGENT, history_record
-                # the site's own value graph (the transfermarkt-api.fly.dev mirror allows about one request every 2 s)
+                # transfermarkt.com's own value graph, in the shape the league fetcher stores
                 url = f"{BASE}/ceapi/marketValueDevelopment/graph/{tm_id}"
                 req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
                 with urllib.request.urlopen(req, timeout=4) as resp:
