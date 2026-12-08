@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 """Send pre-match forecast and weekly scorecard summaries to Telegram.
 
+``--competition`` (default ``premier_league``) picks the league: a national league with a model (Bundesliga, La Liga,
+Serie A) reads its own forecast log and scorecard (``prospective_1x2_benchmark.targets``) and its matches from SQLite.
+A national league is notified once per match: pre-match forecasts and results already sent are kept in
+``reports/telegram_notified_league.json``, and a result is only sent for a match that has a pre-kickoff forecast. Its weekly
+summary is sent once per ISO week, on the first run from Tuesday on (the same file records the week).
+
 Reads credentials from ``TELEGRAM_BOT_TOKEN`` and ``TELEGRAM_CHAT_ID``.
 When either variable is unset, exits cleanly with status 0 so CI/automation
 workflows remain non-blocking.
@@ -25,6 +31,18 @@ from src.config import DB_PATH, MATCHES_RAW_DIR, MATCHES_SUMMARY_PATH, PROCESSED
 FORECAST_LOG = PROCESSED_DIR / "1x2_forecast_log.jsonl"
 SCORECARD_PATH = REPORTS_DIR / "prospective_1x2_scorecard.json"
 NOTIFIED_RESULTS_PATH = REPORTS_DIR / "telegram_notified_results.json"
+NOTIFIED_LEAGUE_PATH = REPORTS_DIR / "telegram_notified_league.json"
+PREMIER_LEAGUE = "premier_league"
+
+
+def competition_info(competition: str = PREMIER_LEAGUE) -> Tuple[int, str, str]:
+    """(competition id, display name, short referee label) of a competition key."""
+    if competition == PREMIER_LEAGUE:
+        return 39, "Premier League", "PL"
+    from src.competitions.registry import get_competition
+
+    comp = get_competition(competition)
+    return comp.id, comp.name, comp.name
 ISTANBUL_TZ = timezone(timedelta(hours=3))
 TELEGRAM_MAX_CHARS = 4000
 
@@ -143,8 +161,9 @@ def _load_referee_stats(
     *,
     details: Optional[Dict[str, Any]] = None,
     db_path: Path = DB_PATH,
+    competition_id: int = 39,
 ) -> Optional[Dict[str, Any]]:
-    """Resolve main referee and compute PL career foul/card averages from SQLite."""
+    """Resolve main referee and compute his career foul/card averages in this competition from SQLite."""
     ref_name = _extract_main_referee((details or {}).get("matchOfficials"))
     if not db_path.exists():
         return {"name": ref_name, "matches": 0} if ref_name else None
@@ -165,11 +184,11 @@ def _load_referee_stats(
                 """
                 SELECT COUNT(*), AVG(total_fouls), AVG(total_cards), AVG(total_yellow_cards), AVG(total_red_cards)
                 FROM matches
-                WHERE competition_id = 39
+                WHERE competition_id = ?
                   AND status = 'COMPLETED'
                   AND LOWER(TRIM(COALESCE(referee_name, ''))) = LOWER(TRIM(?))
                 """,
-                (ref_name,),
+                (competition_id, ref_name),
             ).fetchone()
             n_matches = int(stats[0] or 0) if stats else 0
             return {
@@ -310,11 +329,14 @@ def _format_single_match_block(
     matches_raw_dir: Path = MATCHES_RAW_DIR,
     db_path: Path = DB_PATH,
     summary_path: Path = MATCHES_SUMMARY_PATH,
+    competition: str = PREMIER_LEAGUE,
 ) -> str:
+    competition_id, _, ref_label = competition_info(competition)
+    is_premier = competition == PREMIER_LEAGUE
     home = html.escape(str(row.get("home_name") or "Ev"))
     away = html.escape(str(row.get("away_name") or "Dep"))
     ko_label = _format_tsi(row.get("kickoff_utc"))
-    xi_tag = "Resmi Ilk 11" if row.get("lineup_confirmed") else "Tahmini Kadro"
+    xi_tag = ("Resmi Ilk 11" if row.get("lineup_confirmed") else "Tahmini Kadro") if is_premier else None
 
     probs = row.get("probabilities") or []
     if len(probs) == 3:
@@ -326,7 +348,7 @@ def _format_single_match_block(
         line_1x2 = "1X2: veri yok"
 
     lines = [
-        f"<b>{home} vs {away}</b> [{xi_tag}]",
+        f"<b>{home} vs {away}</b>" + (f" [{xi_tag}]" if xi_tag else ""),
         f"Baslama: <code>{ko_label}</code>",
         f"- {line_1x2}",
     ]
@@ -352,7 +374,7 @@ def _format_single_match_block(
         s_extra = f" ({' | '.join(s_details)})" if s_details else ""
         lines.append(f"- Beklenen Sut: <b>{s_tot:.1f}</b>{s_extra}")
 
-    shots = _load_team_shot_averages(row.get("home_id"), row.get("away_id"), row.get("season"), summary_path=summary_path)
+    shots = _load_team_shot_averages(row.get("home_id"), row.get("away_id"), row.get("season"), summary_path=summary_path) if is_premier else {}
     if shots:
         shot_parts: List[str] = []
         for side, team_label in (("home", home), ("away", away)):
@@ -367,13 +389,13 @@ def _format_single_match_block(
             prefix = f"Sut Ort. ({season_tag})" if season_tag else "Sut Ort."
             lines.append(f"- {prefix}: {' | '.join(shot_parts)}")
 
-    details = _load_match_details_json(row.get("match_id"), matches_raw_dir)
-    ref = _load_referee_stats(row.get("match_id"), details=details, db_path=db_path)
+    details = _load_match_details_json(row.get("match_id"), matches_raw_dir) if is_premier else {}
+    ref = _load_referee_stats(row.get("match_id"), details=details, db_path=db_path, competition_id=competition_id)
     if ref and ref.get("name"):
         ref_name = html.escape(str(ref["name"]))
         ref_parts: List[str] = []
         if ref.get("matches"):
-            ref_parts.append(f"{ref['matches']} PL maci")
+            ref_parts.append(f"{ref['matches']} {ref_label} maci")
         if ref.get("avg_fouls") is not None:
             ref_parts.append(f"Ort. {ref['avg_fouls']:.1f} faul")
         if ref.get("avg_cards") is not None:
@@ -387,7 +409,7 @@ def _format_single_match_block(
         row.get("away_id"),
         matches_raw_dir=matches_raw_dir,
         details=details,
-    )
+    ) if is_premier else {}
     for side, team_label in (("home", home), ("away", away)):
         entry = lineups.get(side)
         if not entry:
@@ -406,13 +428,14 @@ def format_prematch_messages(
     matches_raw_dir: Path = MATCHES_RAW_DIR,
     db_path: Path = DB_PATH,
     summary_path: Path = MATCHES_SUMMARY_PATH,
+    competition: str = PREMIER_LEAGUE,
 ) -> List[str]:
     """Format one or more Telegram HTML messages from newly logged pre-match forecasts."""
     if not rows:
         return []
-    header = f"<b>Premier League Mac Oncesi Tahminleri ({len(rows)} mac)</b>"
+    header = f"<b>{competition_info(competition)[1]} Mac Oncesi Tahminleri ({len(rows)} mac)</b>"
     blocks = [
-        _format_single_match_block(r, matches_raw_dir=matches_raw_dir, db_path=db_path, summary_path=summary_path)
+        _format_single_match_block(r, matches_raw_dir=matches_raw_dir, db_path=db_path, summary_path=summary_path, competition=competition)
         for r in rows
     ]
 
@@ -451,6 +474,61 @@ def _save_notified_result_ids(match_ids: set[int], path: Path = NOTIFIED_RESULTS
         "notified_match_ids": sorted(int(mid) for mid in match_ids),
     }
     path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+
+def _load_league_state(path: Path = NOTIFIED_LEAGUE_PATH) -> Dict[str, set[int]]:
+    """Match ids already notified for the national leagues: ``{"prematch": {...}, "results": {...}}``."""
+    state: Dict[str, set[int]] = {"prematch": set(), "results": set()}
+    if not path.exists():
+        return state
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        for kind in state:
+            state[kind] = {int(x) for x in (data.get(f"{kind}_match_ids") or [])}
+    except (OSError, json.JSONDecodeError, TypeError, ValueError):
+        pass
+    return state
+
+
+def _read_league_file(path: Path) -> Dict[str, Any]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        return data if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _save_league_state(state: Dict[str, set[int]], path: Path = NOTIFIED_LEAGUE_PATH) -> None:
+    payload = _read_league_file(path)  # keeps the weekly record
+    payload.update({"updated_at_utc": datetime.now(timezone.utc).isoformat(),
+                    **{f"{kind}_match_ids": sorted(int(m) for m in ids) for kind, ids in state.items()}})
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+
+def _weekly_due(competition: str, path: Path = NOTIFIED_LEAGUE_PATH, now_utc: Optional[datetime] = None) -> Optional[str]:
+    """The ISO week to report when a league's weekly summary is due (Tuesday or later, once per week), else None."""
+    now = now_utc or datetime.now(timezone.utc)
+    year, week, weekday = now.isocalendar()
+    label = f"{year}-W{week:02d}"
+    if weekday < 2 or (_read_league_file(path).get("weekly_sent") or {}).get(competition) == label:
+        return None
+    return label
+
+
+def _mark_weekly_sent(competition: str, label: str, path: Path = NOTIFIED_LEAGUE_PATH) -> None:
+    payload = _read_league_file(path)
+    payload.setdefault("weekly_sent", {})[competition] = label
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+
+def _unnotified_upcoming_forecasts(log_path: Path, notified: set[int], now_utc: Optional[datetime] = None) -> List[Dict[str, Any]]:
+    """Latest pre-kickoff forecast of every match that has not kicked off and was not notified yet."""
+    now = now_utc or datetime.now(timezone.utc)
+    rows = [r for mid, r in _latest_prematch_forecasts_by_match(log_path).items()
+            if mid not in notified and (_parse_iso_utc(r.get("kickoff_utc")) or now) > now]
+    return sorted(rows, key=lambda r: (_parse_iso_utc(r.get("kickoff_utc")) or now, str(r.get("match_id", ""))))
 
 
 def _latest_prematch_forecasts_by_match(log_path: Path = FORECAST_LOG) -> Dict[int, Dict[str, Any]]:
@@ -557,8 +635,9 @@ def _load_recent_completed_matches(
     db_path: Path = DB_PATH,
     notified_ids: Optional[set[int]] = None,
     now_utc: Optional[datetime] = None,
+    competition_id: int = 39,
 ) -> List[Dict[str, Any]]:
-    """Return recently completed PL matches from SQLite not yet in ``notified_ids``."""
+    """Return recently completed matches of one competition from SQLite not yet in ``notified_ids``."""
     if not db_path.exists():
         return []
     now = now_utc or datetime.now(timezone.utc)
@@ -574,12 +653,13 @@ def _load_recent_completed_matches(
                        total_shots, total_shots_ontarget, total_corners, home_won_corners, away_won_corners,
                        total_throws, home_total_throws, away_total_throws, total_fouls, total_cards, referee_name
                 FROM matches
-                WHERE competition_id = 39
+                WHERE competition_id = ?
                   AND status = 'COMPLETED'
                   AND home_score IS NOT NULL
                   AND away_score IS NOT NULL
                 ORDER BY match_id ASC
-                """
+                """,
+                (competition_id,),
             ).fetchall()
     except sqlite3.Error:
         return []
@@ -616,9 +696,9 @@ def _format_single_result_block(
         codes = [("1", probs[0]), ("X", probs[1]), ("2", probs[2])]
         pick_code, pick_pct = max(codes, key=lambda item: item[1])
         verdict = "Dogru" if pick_code == actual_code else "Yanlis"
-        xi_note = "Resmi 11" if forecast.get("lineup_confirmed") else "Tahmini 11"
+        xi_note = (" (Resmi 11)" if forecast.get("lineup_confirmed") else " (Tahmini 11)") if "lineup_confirmed" in forecast else ""
         lines.append(
-            f"- Model 1X2 ({xi_note}): Ev %{probs[0]:.1f} | Ber %{probs[1]:.1f} | Dep %{probs[2]:.1f} "
+            f"- Model 1X2{xi_note}: Ev %{probs[0]:.1f} | Ber %{probs[1]:.1f} | Dep %{probs[2]:.1f} "
             f"-> Tahmin: <b>{pick_code} ({verdict})</b>"
         )
 
@@ -689,12 +769,13 @@ def format_result_messages(
     *,
     max_chars: int = TELEGRAM_MAX_CHARS,
     summary_path: Path = MATCHES_SUMMARY_PATH,
+    competition: str = PREMIER_LEAGUE,
 ) -> List[str]:
-    """Format one or more Telegram HTML messages for newly completed PL matches."""
+    """Format one or more Telegram HTML messages for newly completed matches of one competition."""
     if not matches:
         return []
-    shots_by_match = _load_match_team_shots([int(m["match_id"]) for m in matches], summary_path=summary_path)
-    header = f"<b>Premier League Mac Sonuclari ({len(matches)} mac)</b>"
+    shots_by_match = _load_match_team_shots([int(m["match_id"]) for m in matches], summary_path=summary_path) if competition == PREMIER_LEAGUE else {}
+    header = f"<b>{competition_info(competition)[1]} Mac Sonuclari ({len(matches)} mac)</b>"
     blocks = [
         _format_single_result_block(
             m,
@@ -725,14 +806,14 @@ def format_result_messages(
 def format_weekly_message(
     scorecard_path: Path = SCORECARD_PATH,
     *,
-    retrained: bool = False,
+    retrained: Optional[bool] = False,
+    competition: str = PREMIER_LEAGUE,
 ) -> str:
-    """Format a compact weekly scorecard & retrain status message."""
-    retrain_note = "Modeller yeni maclarla yeniden egitildi." if retrained else "Yeni tamamlanan mac olmadigi icin model korundu."
-    lines = [
-        "<b>Premier League Haftalik Ozet</b>",
-        f"- Durum: {retrain_note}",
-    ]
+    """Format a compact weekly scorecard & retrain status message (``retrained=None``: no retrain line, the leagues are not retrained weekly)."""
+    lines = [f"<b>{competition_info(competition)[1]} Haftalik Ozet</b>"]
+    if retrained is not None:
+        retrain_note = "Modeller yeni maclarla yeniden egitildi." if retrained else "Yeni tamamlanan mac olmadigi icin model korundu."
+        lines.append(f"- Durum: {retrain_note}")
 
     if not scorecard_path.exists():
         lines.append("- Prospektif skor karti henuz olusturulmadi.")
@@ -809,14 +890,14 @@ def send_telegram_message(
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Send Premier League model notifications to Telegram.")
+    parser = argparse.ArgumentParser(description="Send Premier League and national-league model notifications to Telegram.")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_pre = sub.add_parser("prematch", help="Notify about newly logged pre-match forecasts.")
     p_pre.add_argument("--since-minutes", type=float, default=15.0, help="Lookback window in minutes for new log entries.")
     p_pre.add_argument("--log-path", type=Path, default=FORECAST_LOG, help="Override forecast log path.")
 
-    p_res = sub.add_parser("results", help="Notify about newly completed PL matches and forecast accuracy.")
+    p_res = sub.add_parser("results", help="Notify about newly completed matches and forecast accuracy.")
     p_res.add_argument("--since-days", type=int, default=3, help="Lookback window in days for newly completed matches.")
     p_res.add_argument("--log-path", type=Path, default=FORECAST_LOG, help="Override forecast log path.")
     p_res.add_argument("--db-path", type=Path, default=DB_PATH, help="Override SQLite database path.")
@@ -826,9 +907,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_week.add_argument("--retrained", type=str, default="false", help="Whether models were retrained (true/false).")
     p_week.add_argument("--scorecard-path", type=Path, default=SCORECARD_PATH, help="Override scorecard JSON path.")
 
+    p_pre.add_argument("--league-state-path", type=Path, default=NOTIFIED_LEAGUE_PATH, help="Override the national-league notified ids JSON.")
+    p_res.add_argument("--league-state-path", type=Path, default=NOTIFIED_LEAGUE_PATH, help="Override the national-league notified ids JSON.")
+    p_week.add_argument("--league-state-path", type=Path, default=NOTIFIED_LEAGUE_PATH, help="Override the national-league notified ids JSON.")
+    for command in (p_pre, p_res, p_week):
+        command.add_argument("--competition", default=PREMIER_LEAGUE, help="competition key (default: premier_league)")
+
     sub.add_parser("test", help="Send a test connectivity message to Telegram.")
 
     args = parser.parse_args(argv)
+    if args.command != "test" and args.competition != PREMIER_LEAGUE:
+        return _league_command(args)
 
     if args.command == "test":
         ok = send_telegram_message("<b>Premier League Model Engine</b>\nTelegram bildirim baglantisi aktif.")
@@ -871,6 +960,53 @@ def main(argv: Optional[List[str]] = None) -> int:
         print("Weekly Telegram summary sent." if ok else "Weekly Telegram summary not sent.")
         return 0
 
+    return 0
+
+
+def _league_command(args: argparse.Namespace) -> int:
+    """prematch / results / weekly of a national league: its own log and scorecard, each match notified once."""
+    from src.analytics.prospective_1x2_benchmark import targets
+
+    target = targets(args.competition)
+    log_path = getattr(args, "log_path", FORECAST_LOG)
+    log_path = target.forecast_log if log_path == FORECAST_LOG else log_path
+    if args.command == "weekly":  # called on every Pages run; sends once per ISO week, from Tuesday on
+        week = _weekly_due(args.competition, args.league_state_path)
+        if week is None:
+            print("Weekly summary not due (sent this week or before Tuesday).")
+            return 0
+        scorecard = args.scorecard_path if args.scorecard_path != SCORECARD_PATH else target.scorecard
+        ok = send_telegram_message(format_weekly_message(scorecard, retrained=None, competition=args.competition))
+        print("Weekly Telegram summary sent." if ok else "Weekly Telegram summary not sent.")
+        if ok:
+            _mark_weekly_sent(args.competition, week, args.league_state_path)
+        return 0
+    state = _load_league_state(args.league_state_path)
+    if args.command == "prematch":
+        rows = _unnotified_upcoming_forecasts(log_path, state["prematch"])
+        messages = format_prematch_messages(rows, competition=args.competition)
+        if not messages:
+            print("No fresh pre-match forecasts to notify.")
+            return 0
+        sent = sum(1 for msg in messages if send_telegram_message(msg))
+        print(f"Sent {sent}/{len(messages)} Telegram pre-match message(s) for {len(rows)} match(es).")
+        if sent == len(messages):
+            state["prematch"].update(int(r["match_id"]) for r in rows)
+            _save_league_state(state, args.league_state_path)
+        return 0
+    forecasts = _latest_prematch_forecasts_by_match(log_path)
+    matches = [m for m in _load_recent_completed_matches(since_days=args.since_days, db_path=args.db_path, notified_ids=state["results"],
+                                                         competition_id=competition_info(args.competition)[0])
+               if int(m["match_id"]) in forecasts]  # forecasts started with the model: a match without one is not reported
+    if not matches:
+        print("No new completed matches to notify.")
+        return 0
+    messages = format_result_messages(matches, forecasts, competition=args.competition)
+    sent = sum(1 for msg in messages if send_telegram_message(msg))
+    print(f"Sent {sent}/{len(messages)} Telegram result message(s) for {len(matches)} match(es).")
+    if sent == len(messages) and sent > 0:
+        state["results"].update(int(m["match_id"]) for m in matches)
+        _save_league_state(state, args.league_state_path)
     return 0
 
 

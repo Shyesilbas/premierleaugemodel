@@ -394,17 +394,6 @@ def compute_match_prediction(
         fallback_probs_pct=(68.0, 54.0, 40.0),
     )
 
-    # 2. Throws
-    exp_throws, throws_probs, throws_skill = predict_count_market(
-        simulated_df,
-        state.throws_artifact,
-        min_val=20.0,
-        max_val=50.0,
-        fallback_total=35.0,
-        thresholds=(33, 34, 36),
-        fallback_probs_pct=(58.0, 50.0, 38.0),
-    )
-
     # 3. Saves
     exp_saves, _, saves_skill = predict_count_market(
         simulated_df,
@@ -473,7 +462,7 @@ def compute_match_prediction(
     ref_avg_c = _col_float(simulated_df, "referee_avg_cards", 4.15)
     ref_avg_f = _col_float(simulated_df, "referee_avg_fouls", 21.5)
 
-    # Dynamic shares for corners, throws, saves
+    # Dynamic shares for corners and saves
     h_crn_for = _col_float(simulated_df, "home_corners_for_roll_5", 5.2)
     a_crn_for = _col_float(simulated_df, "away_corners_for_roll_5", 4.8)
     h_crn_against = _col_float(simulated_df, "home_corners_against_roll_5", 4.8)
@@ -482,22 +471,6 @@ def compute_match_prediction(
         0.5 * (h_crn_for + a_crn_against),
         0.5 * (a_crn_for + h_crn_against),
         default=0.55,
-    )
-
-    h_th_for_5 = _col_float(simulated_df, "home_throws_roll_5", 18.0)
-    a_th_for_5 = _col_float(simulated_df, "away_throws_roll_5", 17.0)
-    h_th_opp_5 = _col_float(simulated_df, "home_opponent_throws_roll_5", 17.0)
-    a_th_opp_5 = _col_float(simulated_df, "away_opponent_throws_roll_5", 18.0)
-    h_th_for_10 = _col_float(simulated_df, "home_throws_roll_10", h_th_for_5)
-    a_th_for_10 = _col_float(simulated_df, "away_throws_roll_10", a_th_for_5)
-    h_th_opp_10 = _col_float(simulated_df, "home_opponent_throws_roll_10", h_th_opp_5)
-    a_th_opp_10 = _col_float(simulated_df, "away_opponent_throws_roll_10", a_th_opp_5)
-    home_t_share = _compute_home_share(
-        0.25 * (h_th_for_5 + a_th_opp_5) + 0.25 * (h_th_for_10 + a_th_opp_10),
-        0.25 * (a_th_for_5 + h_th_opp_5) + 0.25 * (a_th_for_10 + h_th_opp_10),
-        min_share=0.25,
-        max_share=0.75,
-        default=0.51,
     )
 
     h_sv = _col_float(simulated_df, "home_saves_roll_5", 2.8)
@@ -586,15 +559,6 @@ def compute_match_prediction(
             "name": ref_name,
             "avg_cards": round(ref_avg_c, 1),
             "avg_fouls": round(ref_avg_f, 1),
-        },
-        "throws": {
-            "model_skill": throws_skill,
-            "expected_total": round(exp_throws, 1),
-            "expected_home": round(exp_throws * home_t_share, 1),
-            "expected_away": round(exp_throws * (1.0 - home_t_share), 1),
-            "prob_over_33_5_pct": round(throws_probs[33], 1),
-            "prob_over_34_5_pct": round(throws_probs[34], 1),
-            "prob_over_36_5_pct": round(throws_probs[36], 1),
         },
         "saves": {
             "model_skill": saves_skill,

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Production goal model of a TheStatsAPI league: the Premier League's goal model on the Premier League feature definitions.
+"""Production goal model of a national league: the Premier League's goal model on the Premier League feature definitions.
 
 Usage: python3 -m src.models.train_league_goals --competition <league_key> [--no-save]
 
 The feature set and penalty are chosen on the unlocked seasons by the Premier League's own forward-fold procedure
 (``select_blend_config``); the final model is fitted on every played match. Which markets it serves comes from the outer-season
-evaluation in ``reports/models/<key>_goal_model_eval.json`` (``evaluate_league_goal_models``): a market whose decision names
-this model is served from it, any other market is served as the training base rate and labelled ``baseline``. The score matrix is
+evaluation in ``reports/models/<key>_goal_model_eval.json`` (``evaluate_league_goal_models``): a market where this model is among
+the candidates that beat the training base rate (FDR-adjusted) is served from it, any other market is served as the training base rate and labelled ``baseline``. The score matrix is
 aligned to the 1X2 model at serving time, so the two stay coherent.
 
 Reads: data/football.db and the evaluation JSON. Writes: models/production/<key>/goals_models_v1.joblib.
@@ -34,10 +34,19 @@ logger = logging.getLogger("train_league_goals")
 MODEL_NAME = "pl_feature_model"
 
 
+def market_gates(decision: Dict[str, Any]) -> Dict[str, str]:
+    """``model`` for a market where this model beat the training base rate (FDR-adjusted) in the evaluation, else ``baseline``.
+
+    One score matrix is served (this model's, aligned to the 1X2), so what matters is whether this model passed, not whether another
+    candidate had a slightly lower log-loss on that market.
+    """
+    return {m: "model" if MODEL_NAME in (decision.get(m) or {}).get("passing_candidates", []) else "baseline" for m in GOAL_MARKETS}
+
+
 def main() -> None:
     configure_logging()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--competition", required=True, help="competition key from config/competitions.yaml (a TheStatsAPI league)")
+    parser.add_argument("--competition", required=True, help="competition key from config/competitions.yaml (a domestic league)")
     parser.add_argument("--no-save", action="store_true", help="select and fit, print the result, write no artifact")
     args = parser.parse_args()
     comp = get_competition(args.competition)
@@ -57,7 +66,7 @@ def main() -> None:
     chosen = select_blend_config(dev, sets)
     features = sets[chosen["feature_set"]]
     model = blend_model(features, chosen).fit(played)
-    skill_gate: Dict[str, str] = {m: "model" if evaluation["decision"][m]["serving"] == MODEL_NAME else "baseline" for m in GOAL_MARKETS}
+    skill_gate = market_gates(evaluation["decision"])
     artifact: Dict[str, Any] = {"model": model, "model_name": MODEL_NAME, "feature_names": features, "chosen": chosen, "skill_gate": skill_gate,
                                 "base_rates": goal_base_rates(dev), "evaluation_file": evaluation_path.name, "calibration_matches": int(len(dev)),
                                 "production_fit_matches": int(len(played)), "trained_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds")}

@@ -52,8 +52,8 @@ Gol modelimiz tek bir ikili (binary) sınıflandırıcı yerine, maçın tüm ol
 - Matrisin ev galibiyeti / beraberlik / deplasman bölgeleri bu olasılıklara ölçeklenir; bölge içindeki skor dağılımı korunur. Holdout testi: 1X2 −0.0157, O2.5 −0.0012, O1.5/O3.5 ≈ 0, BTTS +0.0014.
 - `goals.expected_home_goals` / `expected_away_goals` hizalanmış matristen hesaplanır (`expected_goals`).
 
-### 2.6. Sayım Modelleri (Korner, Kart, Kurtarış, Ofsayt, Taç)
-- **API Alanları:** `GET /api/predict` → `corners`, `cards`, `saves`, `offsides`, `throws`. Her biri `expected_total`, `expected_home`, `expected_away` ve (kurtarış hariç) `prob_over_*_pct` döner; `cards` için ayrıca `referee { name, avg_cards, avg_fouls }`.
+### 2.6. Sayım Modelleri (Korner, Kart, Kurtarış, Ofsayt, Şut)
+- **API Alanları:** `GET /api/predict` → `corners`, `cards`, `saves`, `offsides`, `shots` (taç modeli 8 Aralık 2026'da kaldırıldı, `throws` alanı yok). Her biri `expected_total`, `expected_home`, `expected_away` ve (kurtarış hariç) `prob_over_*_pct` döner; `cards` için ayrıca `referee { name, avg_cards, avg_fouls }`.
 - **`model_skill`:** `"model"` ya da `"baseline"`. Model iki kapıyı da geçemezse (CV + iç içe dış sezon; [Ana Rapor Bölüm 8, madde 7](reports/premier_league_models_comprehensive_report.md#bölüm-8-metodolojik-anayasa--sıfır-sızıntı-zero-leakage)) artifact eğitim ortalamasını taşır ve alan `"baseline"` olur. Arayüz bunu "Veri ortalaması tabanlı tahmin" rozetiyle gösterir. Güncel durum: kart ve kurtarış `baseline`, diğerleri `model`.
 - **Olasılıklar:** `expected_total` üzerinden NB2(μ, α) kuyruk olasılığı; α artifact'taki `count_dispersion_alpha`.
 - **Ev/deplasman paylaşımı model değildir:** toplam, takımların rolling for/against ortalamalarından türetilen bir oranla bölünür (%20–%80 aralığına kırpılır).

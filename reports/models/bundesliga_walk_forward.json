@@ -1,0 +1,314 @@
+{
+  "generated_at_utc": "2026-12-08T11:51:55+00:00",
+  "competition": "bundesliga",
+  "protocol": {
+    "warm_up_season": "2022_23",
+    "outer_seasons": [
+      "2024_25",
+      "2025_26"
+    ],
+    "locked_monitoring": [
+      "2026_27"
+    ],
+    "bootstrap_draws": 10000,
+    "seed": 42,
+    "feature_count": 77,
+    "feature_set": "src/features/build_league_features.py"
+  },
+  "folds": {
+    "2024_25": {
+      "train_matches": 1530,
+      "selected_model": "logreg_C0.001",
+      "cv_log_loss": {
+        "logreg_C0.001": 0.9976,
+        "logreg_C0.003": 1.0082,
+        "logreg_C0.01": 1.0446,
+        "logreg_C0.03": 1.0966,
+        "logreg_C0.1": 1.1671,
+        "lgbm_n100": 1.0059,
+        "lgbm_n200": 1.0215,
+        "lgbm_n400": 1.0594
+      },
+      "poisson_alpha": 10.0,
+      "locked_monitoring": false,
+      "market_coverage": 0
+    },
+    "2025_26": {
+      "train_matches": 1836,
+      "selected_model": "logreg_C0.001",
+      "cv_log_loss": {
+        "logreg_C0.001": 1.0043,
+        "logreg_C0.003": 1.0232,
+        "logreg_C0.01": 1.0662,
+        "logreg_C0.03": 1.1187,
+        "logreg_C0.1": 1.1779,
+        "lgbm_n100": 1.0108,
+        "lgbm_n200": 1.0258,
+        "lgbm_n400": 1.059
+      },
+      "poisson_alpha": 10.0,
+      "locked_monitoring": false,
+      "market_coverage": 189
+    },
+    "2026_27": {
+      "train_matches": 2142,
+      "selected_model": "logreg_C0.001",
+      "cv_log_loss": {
+        "logreg_C0.001": 0.9979,
+        "logreg_C0.003": 1.0082,
+        "logreg_C0.01": 1.0327,
+        "logreg_C0.03": 1.0631,
+        "logreg_C0.1": 1.1031,
+        "lgbm_n100": 1.0052,
+        "lgbm_n200": 1.022,
+        "lgbm_n400": 1.0524
+      },
+      "poisson_alpha": 10.0,
+      "locked_monitoring": true,
+      "market_coverage": 98
+    }
+  },
+  "per_season": {
+    "2024_25": {
+      "model": {
+        "n": 306,
+        "log_loss": 1.0175,
+        "brier": 0.6079,
+        "rps": 0.2094,
+        "accuracy_pct": 48.69
+      },
+      "base_rate": {
+        "n": 306,
+        "log_loss": 1.0908,
+        "brier": 0.6624,
+        "rps": 0.2362,
+        "accuracy_pct": 38.56
+      },
+      "elo": {
+        "n": 306,
+        "log_loss": 1.0259,
+        "brier": 0.614,
+        "rps": 0.2113,
+        "accuracy_pct": 50.0
+      }
+    },
+    "2025_26": {
+      "model": {
+        "n": 306,
+        "log_loss": 0.9726,
+        "brier": 0.5764,
+        "rps": 0.1966,
+        "accuracy_pct": 55.23
+      },
+      "base_rate": {
+        "n": 306,
+        "log_loss": 1.0705,
+        "brier": 0.6477,
+        "rps": 0.2314,
+        "accuracy_pct": 43.79
+      },
+      "elo": {
+        "n": 306,
+        "log_loss": 0.9759,
+        "brier": 0.579,
+        "rps": 0.1969,
+        "accuracy_pct": 54.58
+      },
+      "market": {
+        "n": 189,
+        "log_loss": 0.9687,
+        "brier": 0.5741,
+        "rps": 0.1901,
+        "accuracy_pct": 54.5
+      }
+    },
+    "2026_27": {
+      "model": {
+        "n": 108,
+        "log_loss": 0.9698,
+        "brier": 0.5778,
+        "rps": 0.2023,
+        "accuracy_pct": 58.33
+      },
+      "base_rate": {
+        "n": 108,
+        "log_loss": 1.0486,
+        "brier": 0.6325,
+        "rps": 0.2295,
+        "accuracy_pct": 49.07
+      },
+      "elo": {
+        "n": 108,
+        "log_loss": 0.9803,
+        "brier": 0.5869,
+        "rps": 0.2055,
+        "accuracy_pct": 54.63
+      },
+      "market": {
+        "n": 98,
+        "log_loss": 0.9744,
+        "brier": 0.5817,
+        "rps": 0.2002,
+        "accuracy_pct": 52.04
+      }
+    }
+  },
+  "comparisons": {
+    "vs_base_rate": {
+      "pooled_outer": {
+        "mean_delta": -0.08562331244367917,
+        "ci_low": -0.11350575308005391,
+        "ci_high": -0.05595468310278991,
+        "p_a_better": 1.0,
+        "n": 612,
+        "p_two_sided": 0.0,
+        "n_required_80_power": 141,
+        "q_fdr": 0.0,
+        "significant_fdr_05": true
+      },
+      "hold_out": {
+        "mean_delta": -0.09793174173753688,
+        "ci_low": -0.13726266107423676,
+        "ci_high": -0.05701984344491044,
+        "p_a_better": 1.0,
+        "n": 306,
+        "p_two_sided": 0.0,
+        "n_required_80_power": 105
+      }
+    },
+    "vs_elo": {
+      "pooled_outer": {
+        "mean_delta": -0.00585763187514404,
+        "ci_low": -0.021335096521381523,
+        "ci_high": 0.00935277337079333,
+        "p_a_better": 0.7698,
+        "n": 612,
+        "p_two_sided": 0.4603999999999999,
+        "n_required_80_power": 8530,
+        "q_fdr": 0.4603999999999999,
+        "significant_fdr_05": false
+      },
+      "hold_out": {
+        "mean_delta": -0.003305886716856558,
+        "ci_low": -0.022331492817400274,
+        "ci_high": 0.01569662800731502,
+        "p_a_better": 0.6309,
+        "n": 306,
+        "p_two_sided": 0.7382,
+        "n_required_80_power": 20220
+      }
+    },
+    "vs_market": {
+      "pooled_outer": {
+        "mean_delta": 0.016179535811305674,
+        "ci_low": -0.0043113626540835755,
+        "ci_high": 0.03702441640221319,
+        "p_a_better": 0.0651,
+        "n": 189,
+        "p_two_sided": 0.1302,
+        "n_required_80_power": 648,
+        "q_fdr": 0.19530000000000003,
+        "significant_fdr_05": false
+      },
+      "hold_out": {
+        "mean_delta": 0.016179535811305674,
+        "ci_low": -0.0043113626540835755,
+        "ci_high": 0.03702441640221319,
+        "p_a_better": 0.0651,
+        "n": 189,
+        "p_two_sided": 0.1302,
+        "n_required_80_power": 648
+      }
+    }
+  },
+  "goals": {
+    "n": 612,
+    "total_goals_mae": {
+      "model": 1.3926,
+      "training_mean": 1.4381,
+      "vs_training_mean": {
+        "mean_delta": -0.04551599878433299,
+        "ci_low": -0.06823018851703637,
+        "ci_high": -0.022739693104437613,
+        "p_a_better": 0.9999,
+        "n": 612,
+        "p_two_sided": 0.00019999999999997797,
+        "n_required_80_power": 321,
+        "q_fdr": 0.0003333333333332966,
+        "significant_fdr_05": true
+      }
+    },
+    "over_15": {
+      "model_log_loss": 0.4589,
+      "base_rate_log_loss": 0.4699,
+      "vs_base_rate": {
+        "mean_delta": -0.010985644626173737,
+        "ci_low": -0.019018918430312545,
+        "ci_high": -0.003120176214820247,
+        "p_a_better": 0.9985,
+        "n": 612,
+        "p_two_sided": 0.0029999999999998916,
+        "n_required_80_power": 646,
+        "q_fdr": 0.0037499999999998646,
+        "significant_fdr_05": true
+      }
+    },
+    "over_25": {
+      "model_log_loss": 0.6475,
+      "base_rate_log_loss": 0.6654,
+      "vs_base_rate": {
+        "mean_delta": -0.01795919995867371,
+        "ci_low": -0.027400045126542736,
+        "ci_high": -0.008651865885444674,
+        "p_a_better": 1.0,
+        "n": 612,
+        "p_two_sided": 0.0,
+        "n_required_80_power": 352,
+        "q_fdr": 0.0,
+        "significant_fdr_05": true
+      }
+    },
+    "over_35": {
+      "model_log_loss": 0.6647,
+      "base_rate_log_loss": 0.685,
+      "vs_base_rate": {
+        "mean_delta": -0.020269143778255123,
+        "ci_low": -0.03092656323235682,
+        "ci_high": -0.009708931427494084,
+        "p_a_better": 0.9999,
+        "n": 612,
+        "p_two_sided": 0.00019999999999997797,
+        "n_required_80_power": 347,
+        "q_fdr": 0.0003333333333332966,
+        "significant_fdr_05": true
+      }
+    },
+    "btts": {
+      "model_log_loss": 0.6725,
+      "base_rate_log_loss": 0.6753,
+      "vs_base_rate": {
+        "mean_delta": -0.002865882072612641,
+        "ci_low": -0.00804383433616224,
+        "ci_high": 0.002238729615140403,
+        "p_a_better": 0.8665,
+        "n": 612,
+        "p_two_sided": 0.2669999999999999,
+        "n_required_80_power": 4003,
+        "q_fdr": 0.2669999999999999,
+        "significant_fdr_05": false
+      }
+    }
+  },
+  "decision": {
+    "serving": "model",
+    "goal_markets": {
+      "over_15": "model",
+      "over_25": "model",
+      "over_35": "model",
+      "btts": "baseline"
+    },
+    "beats_base_rate_significantly": true,
+    "not_worse_than_elo": true,
+    "rule": "serve the model only if it beats the base rate (FDR-adjusted) and its mean log-loss is not above the Elo baseline's; otherwise serve the Elo baseline, labelled as a baseline"
+  }
+}

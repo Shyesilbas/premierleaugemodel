@@ -1,4 +1,10 @@
-"""Pre-match features for a national league that is fed only by TheStatsAPI.
+"""Pre-match features for a national league (TheStatsAPI or the league's own official feed).
+
+Two statistic sources feed the same columns (``load_league_matches``): TheStatsAPI's ``stats`` payload, or the per-match
+``team_stats`` payload the official league feeds (Bundesliga/DFL, LaLiga, Lega Serie A) store in one shared ``{home, away}``
+layout. The official feeds carry no big chances, touches in the box or non-penalty xG; penalty attempts are counted from the
+ESPN match events instead, and a 1X2 statistic that a league does not record for at least 95% of its unlocked played matches
+(xG before the feed started, for example) is left out as a whole rather than mixing real seasons with prior-filled ones.
 
 Every feature of a match uses information that existed before its kick-off: team histories are shifted by one match
 (``shift(1)``) before any rolling or exponential average, Elo and the league table are updated only after a result is
@@ -17,6 +23,7 @@ changes after an ablation shows a gain (``src/models/ablate_league_features.py``
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from datetime import datetime
 from typing import Dict, List, Optional
@@ -51,6 +58,18 @@ STAT_PATHS = {
     "saves": "$.data.overview.goalkeeper_saves.all",
     "np_xg": "$.data.np_expected_goals.all",
 }
+# Official league feeds (derived ``team_stats`` payload, ``{"home": {...}, "away": {...}}``): STAT_PATHS name -> key, None = not recorded.
+LEAGUE_FEED_PROVIDERS = ("BUNDESLIGA", "LALIGA", "LEGASERIEA")
+TEAM_STATS_KEYS = {
+    "xg": "expected_goals", "shots": "shots", "sot": "shots_on_target", "big_chances": None, "possession": "possession",
+    "passes": "passes", "accurate_passes": "passes_completed", "touches_box": None, "corners": "corners", "offsides": "offsides",
+    "throws": "throw_ins", "fouls": "fouls", "yellow": "yellow_cards", "red": "red_cards", "saves": "saves", "np_xg": None,
+}
+PENALTY_XG = 0.78  # xG of one penalty attempt (the Premier League's penalty strip uses the same value)
+ESPN_PENALTY_EVENTS = ("penalty---scored", "penalty---saved", "penalty---missed", "penalty---hit-woodwork")
+# Statistics behind the 1X2 and goal features; one recorded for fewer than this share of unlocked played matches is dropped whole.
+OUTCOME_STATS = ("xg", "np_xg", "shots", "sot", "big_chances", "possession", "passes", "accurate_passes", "touches_box")
+MIN_STAT_COVERAGE = 0.95
 # (feature stem, own-side stat, opponent-side stat or None)
 TEAM_STATS = (
     ("goals_for", "goals", None), ("goals_against", "goals_opp", None),
@@ -120,28 +139,82 @@ def _register_decode_json(conn: sqlite3.Connection) -> None:
 def load_league_matches(conn: sqlite3.Connection, competition_id: int) -> pd.DataFrame:
     """Matches of one competition with the statistics both teams recorded, ordered by kick-off."""
     _register_decode_json(conn)
-    columns = ", ".join(
-        f"json_extract(decode_json(p.payload), '{path}.home') AS home_{name}, "
-        f"json_extract(decode_json(p.payload), '{path}.away') AS away_{name}"
-        for name, path in STAT_PATHS.items()
-    )
+
+    def pick(name: str, path: str, side: str) -> str:
+        statsapi = f"json_extract(decode_json(p.payload), '{path}.{side}')"
+        key = TEAM_STATS_KEYS.get(name)
+        feed = f"json_extract(decode_json(t.payload), '$.{side}.{key}')" if key else "NULL"
+        return f"COALESCE({statsapi}, {feed}) AS {side}_{name}"
+
+    columns = ", ".join(f"{pick(name, path, 'home')}, {pick(name, path, 'away')}" for name, path in STAT_PATHS.items())
+    providers = ", ".join(f"'{p}'" for p in LEAGUE_FEED_PROVIDERS)
     frame = pd.read_sql_query(
         f"""SELECT m.match_id, m.season, m.gameweek, m.match_date, m.time_label, m.home_id, m.away_id, m.home_name, m.away_name,
                    m.home_score, m.away_score, m.status, m.referee_name, {columns}
             FROM matches m
             LEFT JOIN external_match_payloads p ON p.match_id = m.match_id AND p.provider = 'TheStatsAPI' AND p.kind = 'stats'
+            LEFT JOIN external_match_payloads t ON t.match_id = m.match_id AND t.provider IN ({providers}) AND t.kind = 'team_stats'
             WHERE m.competition_id = ?""",
         conn, params=(competition_id,),
     )
+    stat_columns = [f"{side}_{name}" for name in STAT_PATHS for side in ("home", "away")]
+    frame[stat_columns] = frame[stat_columns].apply(pd.to_numeric, errors="coerce")  # a statistic no row records stays float NaN
     frame["kickoff"] = [kickoff(d, t) for d, t in zip(frame["match_date"], frame["time_label"])]
     frame["kickoff_millis"] = frame["kickoff"].astype("int64") // 1_000_000
     played = frame["status"].eq("COMPLETED") & frame["home_score"].notna() & frame["away_score"].notna()
     frame.loc[~played, ["home_score", "away_score"]] = np.nan
+    _fill_np_xg_from_penalties(conn, competition_id, frame)
+    _drop_sparse_outcome_stats(frame, played)
     return frame.sort_values(["kickoff", "match_id"], kind="mergesort").reset_index(drop=True)
 
 
+def espn_penalty_attempts(conn: sqlite3.Connection, competition_id: int) -> Dict[int, tuple]:
+    """Penalty attempts (scored, saved, missed, hit the woodwork) per match and side, from the stored ESPN match events."""
+    _register_decode_json(conn)
+    rows = conn.execute(
+        """SELECT m.match_id, decode_json(p.payload) FROM matches m
+           JOIN external_match_payloads p ON p.match_id = m.match_id AND p.provider = 'ESPN' AND p.kind = 'summary'
+           WHERE m.competition_id = ?""", (competition_id,)).fetchall()
+    out: Dict[int, tuple] = {}
+    for match_id, raw in rows:
+        payload = json.loads(raw) if raw else {}
+        sides = {str(c.get("team_id")): c.get("homeAway") for c in payload.get("competitors") or []}
+        counts = {"home": 0, "away": 0}
+        for event in payload.get("events") or []:
+            side = sides.get(str(event.get("team_id")))
+            if event.get("type") in ESPN_PENALTY_EVENTS and side in counts:
+                counts[side] += 1
+        out[int(match_id)] = (counts["home"], counts["away"])
+    return out
+
+
+def _fill_np_xg_from_penalties(conn: sqlite3.Connection, competition_id: int, frame: pd.DataFrame) -> None:
+    """Where a feed has xG but no non-penalty xG, derive it as xG minus 0.78 per ESPN penalty attempt (never below zero)."""
+    need = frame["home_np_xg"].isna() & frame["home_xg"].notna()
+    if not need.any():
+        return
+    attempts = espn_penalty_attempts(conn, competition_id)
+    for side, position in (("home", 0), ("away", 1)):
+        count = frame["match_id"].map(lambda m, p=position: attempts.get(int(m), (np.nan, np.nan))[p])
+        derived = (frame[f"{side}_xg"] - PENALTY_XG * count).clip(lower=0.0)
+        frame.loc[need, f"{side}_np_xg"] = derived[need]
+
+
+def _drop_sparse_outcome_stats(frame: pd.DataFrame, played: pd.Series) -> None:
+    """Blank a 1X2/goal statistic the league records for fewer than ``MIN_STAT_COVERAGE`` of its unlocked played matches."""
+    from src.config import LOCKED_SEASONS
+
+    scope = played & ~frame["season"].isin(LOCKED_SEASONS)
+    if not scope.any():
+        return
+    for stat in OUTCOME_STATS:
+        coverage = float((frame.loc[scope, f"home_{stat}"].notna() & frame.loc[scope, f"away_{stat}"].notna()).mean())
+        if coverage < MIN_STAT_COVERAGE:
+            frame[[f"home_{stat}", f"away_{stat}"]] = np.nan
+
+
 def load_player_lines(conn: sqlite3.Connection, competition_id: int) -> pd.DataFrame:
-    """One row per player and match from the provider's player statistics: rating, minutes, position and whether he started."""
+    """One row per player and match: rating, minutes, position and whether he started (TheStatsAPI, else the official league feed)."""
     _register_decode_json(conn)
     lines = pd.read_sql_query(
         """SELECT m.match_id, json_extract(decode_json(mp.payload), '$.data.home_team.id') AS home_provider,
@@ -156,9 +229,23 @@ def load_player_lines(conn: sqlite3.Connection, competition_id: int) -> pd.DataF
            WHERE m.competition_id = ?""",
         conn, params=(competition_id,),
     )
-    lines["side"] = np.where(lines["team_provider"] == lines["home_provider"], "home", "away")
-    lines["started"] = lines["started"].fillna(0).astype(int).astype(bool)
-    lines["minutes"] = lines["minutes"].fillna(0.0)
+    providers = ", ".join(f"'{p}'" for p in LEAGUE_FEED_PROVIDERS)
+    feed = pd.read_sql_query(  # official league feeds: team ids are local ids, no per-player rating (``rating`` stays NULL)
+        f"""SELECT m.match_id, CAST(m.home_id AS TEXT) AS home_provider, CAST(json_extract(j.value, '$.team_id') AS TEXT) AS team_provider,
+                  json_extract(j.value, '$.player_id') AS player_id, json_extract(j.value, '$.position') AS position,
+                  json_extract(j.value, '$.rating') AS rating, json_extract(j.value, '$.started') AS started,
+                  json_extract(j.value, '$.minutes_played') AS minutes
+           FROM matches m
+           JOIN external_match_payloads ps ON ps.match_id = m.match_id AND ps.provider IN ({providers}) AND ps.kind = 'player_stats'
+           JOIN json_each(decode_json(ps.payload), '$.data') j
+           WHERE m.competition_id = ?""",
+        conn, params=(competition_id,),
+    )
+    lines = pd.concat([lines, feed[~feed["match_id"].isin(lines["match_id"])]], ignore_index=True) if len(feed) else lines
+    lines["side"] = np.where(lines["team_provider"].astype(str) == lines["home_provider"].astype(str), "home", "away")
+    lines["started"] = pd.to_numeric(lines["started"], errors="coerce").fillna(0).astype(int).astype(bool)
+    lines["minutes"] = pd.to_numeric(lines["minutes"], errors="coerce").fillna(0.0)
+    lines["rating"] = pd.to_numeric(lines["rating"], errors="coerce")
     return lines.drop(columns=["home_provider", "team_provider"])
 
 

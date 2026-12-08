@@ -1,4 +1,4 @@
-"""Serving of a configured TheStatsAPI league model against the local database and artifact (skipped when absent); audit page is Premier League only."""
+"""Serving of every configured national-league model against the local database and artifacts (skipped when absent); audit page is Premier League only."""
 
 import sqlite3
 
@@ -8,20 +8,19 @@ from src.competitions.registry import CompetitionRegistry
 from src.config import DB_PATH, competition_paths
 
 
-def _configured_thestatsapi_league():
+def _configured_leagues():
+    leagues = []
     for comp in CompetitionRegistry.list_all():
-        if comp.provider == "thestatsapi" and comp.has_model:
+        if comp.type == "domestic_league" and comp.key != "premier_league" and comp.has_model:
             artifact = competition_paths(comp.key).models / "outcome_models_v1.joblib"
             if DB_PATH.exists() and artifact.exists():
-                return comp, artifact
-    return None, None
+                leagues.append((comp, artifact))
+    return leagues
 
 
-_COMP, ARTIFACT = _configured_thestatsapi_league()
-needs_thestatsapi_league = pytest.mark.skipif(
-    _COMP is None,
-    reason="No configured TheStatsAPI domestic league data/model available locally",
-)
+LEAGUES = _configured_leagues()
+league_params = pytest.mark.parametrize("league", LEAGUES or [pytest.param(None, marks=pytest.mark.skip(reason="No national-league model available locally"))],
+                                        ids=lambda league: league[0].key if league else "none")
 
 
 def upcoming_match(competition_id: int):
@@ -35,8 +34,9 @@ def upcoming_match(competition_id: int):
         conn.close()
 
 
-@needs_thestatsapi_league
-def test_upcoming_match_prediction_is_coherent_and_labelled():
+@league_params
+def test_upcoming_match_prediction_is_coherent_and_labelled(league):
+    _COMP, ARTIFACT = league
     import joblib
 
     from src.api.league_prediction import COUNT_MODELS, compute_league_prediction
@@ -63,6 +63,9 @@ def test_upcoming_match_prediction_is_coherent_and_labelled():
     assert lines["1.5"]["over_pct"] >= lines["2.5"]["over_pct"] >= lines["3.5"]["over_pct"]
     assert lines["0.5"]["over_pct"] >= lines["1.5"]["over_pct"]
     for market, (filename, *_rest) in COUNT_MODELS.items():
+        if not ARTIFACT.with_name(filename).exists():  # the league feed never records this statistic: the market is not served
+            assert result[market] is None, market
+            continue
         artifact = joblib.load(ARTIFACT.with_name(filename))
         assert result[market]["model_skill"] == regression_model_skill(artifact), market
         assert result[market]["expected_home"] + result[market]["expected_away"] == pytest.approx(result[market]["expected_total"], abs=0.2)
@@ -70,8 +73,9 @@ def test_upcoming_match_prediction_is_coherent_and_labelled():
     assert result["home_team"]["id"] == home_id and result["data_cutoff"]
 
 
-@needs_thestatsapi_league
-def test_prediction_of_the_served_choice_matches_the_artifact_decision():
+@league_params
+def test_prediction_of_the_served_choice_matches_the_artifact_decision(league):
+    _COMP, ARTIFACT = league
     import joblib
 
     from src.api.league_prediction import compute_league_prediction
@@ -90,8 +94,9 @@ def test_model_audit_is_premier_league_only():
     assert payload["model_available"] is False and payload["matches"] == [] and payload["competition_id"] == 2
 
 
-@needs_thestatsapi_league
-def test_the_report_keeps_the_locked_season_out_of_every_choice():
+@league_params
+def test_the_report_keeps_the_locked_season_out_of_every_choice(league):
+    _COMP, ARTIFACT = league
     import json
 
     from src.config import REPORTS_DIR

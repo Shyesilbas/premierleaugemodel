@@ -26,7 +26,6 @@ Provider xG coverage by season (both team values): 2022_23 631/646, 2023_24 644/
 | Target | Raw CV winner | Selected model | Skill decision | Features | Dev rows | Holdout rows | CV RMSE | Holdout RMSE | Mean baseline RMSE | Holdout MAE | Mean baseline MAE | R² |
 |---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Corners | `elastic_0.05_0.2` | `training_mean` | outer-season gate → mean | 10 | 1319 | 330 | 3.4501 | 3.2117 | 3.2117 | 2.6182 | 2.6182 | -0.0155 |
-| Throw-ins | `ridge_100` | `ridge_100` | gate passed | 14 | 1319 | 330 | 7.2478 | 7.1711 | 7.5007 | 5.7353 | 6.0496 | 0.0783 |
 | Saves | `ridge_500` | `training_mean` | outer-season gate → mean | 13 | 1319 | 330 | 2.6087 | 2.3524 | 2.3524 | 1.9204 | 1.9204 | -0.0224 |
 | Cards | `poisson_1` | `training_mean` | outer-season gate → mean | 11 | 1319 | 330 | 2.2331 | 1.9264 | 1.9264 | 1.5551 | 1.5551 | -0.0001 |
 | Offsides | `poisson_1` | `poisson_1` | gate passed | 10 | 1319 | 330 | 2.0154 | 1.8859 | 1.9903 | 1.4859 | 1.5896 | 0.0923 |
@@ -41,10 +40,6 @@ Each row trains on all earlier seasons only. The current incomplete season is pr
 | Corners | 2024_25 | `ridge_250` | `ridge_250` | no | 380 | 760 | 3.4342 | 3.4719 | 2.7552 | 2.7732 |
 | Corners | 2025_26 | `elastic_0.05_0.5` | `elastic_0.05_0.5` | no | 380 | 1140 | 3.2535 | 3.2892 | 2.6290 | 2.6663 |
 | Corners | 2026_27 (partial) | `ridge_50` | `ridge_50` | no | 129 | 1520 | 3.2275 | 3.2782 | 2.5546 | 2.6281 |
-| Throw-ins | 2023_24 | `poisson_10` | `poisson_10` | no | 380 | 380 | 7.5199 | 9.1766 | 5.9848 | 7.5414 |
-| Throw-ins | 2024_25 | `ridge_50` | `ridge_50` | no | 380 | 760 | 6.9666 | 8.5265 | 5.4150 | 6.9717 |
-| Throw-ins | 2025_26 | `ridge_100` | `ridge_100` | no | 380 | 1140 | 6.9305 | 7.2030 | 5.6004 | 5.9098 |
-| Throw-ins | 2026_27 (partial) | `poisson_10` | `poisson_10` | no | 129 | 1520 | 7.2155 | 7.6789 | 5.7307 | 6.1304 |
 | Saves | 2023_24 | `training_mean` | `training_mean` | no | 380 | 380 | 2.8066 | 2.8066 | 2.1661 | 2.1661 |
 | Saves | 2024_25 | `ridge_500` | `training_mean` | yes | 380 | 760 | 2.5770 | 2.5770 | 2.0697 | 2.0697 |
 | Saves | 2025_26 | `ridge_500` | `ridge_500` | no | 380 | 1140 | 2.3632 | 2.3785 | 1.9017 | 1.9297 |
@@ -248,7 +243,6 @@ Threshold probabilities are evaluated on the main holdout using dispersion estim
 | Corners | over_8_5 | 0.6587 | 0.6634 | 0.6601 | 0.2328 | 0.2348 | 0.2334 |
 | Corners | over_9_5 | 0.6913 | 0.6930 | 0.6923 | 0.2491 | 0.2499 | 0.2496 |
 | Corners | over_10_5 | 0.6821 | 0.6826 | 0.6853 | 0.2445 | 0.2448 | 0.2461 |
-| Throw-ins | over_34_5 | 0.6605 | 0.6687 | 0.6941 | 0.2333 | 0.2360 | 0.2505 |
 | Cards | over_3_5 | 0.6779 | 0.6749 | 0.6749 | 0.2424 | 0.2409 | 0.2409 |
 | Cards | over_4_5 | 0.6723 | 0.6722 | 0.6719 | 0.2396 | 0.2396 | 0.2394 |
 | Offsides | over_3_5 | 0.6392 | 0.6388 | 0.6798 | 0.2239 | 0.2236 | 0.2433 |

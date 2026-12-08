@@ -23,7 +23,6 @@ from src.models.train_goals import derive_goal_skill_gate
 from src.models.train_match_outcome import feature_set
 from src.models.train_offsides import CURATED_FEATURES as OFFSIDE_FEATURES
 from src.models.train_saves import CURATED_FEATURES as SAVE_FEATURES
-from src.models.train_throws import CURATED_FEATURES as THROW_FEATURES
 
 
 def test_col_float_preserves_zero_values_instead_of_falsy_fallback():
@@ -161,7 +160,6 @@ def test_train_serve_feature_parity_including_xi_attack_defense():
         feature_set("1x2", list(df_train.columns))
         + feature_set("o25", list(df_train.columns))
         + list(CORNER_FEATURES)
-        + list(THROW_FEATURES)
         + list(SAVE_FEATURES)
         + list(CARD_FEATURES)
         + list(OFFSIDE_FEATURES)

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Count models (corners, throws, offsides, cards, saves) of a league fed by TheStatsAPI.
+"""Count models (corners, offsides, cards, saves) of a national league.
 
 Usage: python3 -m src.models.train_league_counts --competition <league_key> [--features pl|league] [--no-save]
 
-The production variant (``--features pl``, the default) runs the five models on the Premier League's own feature code and curated
+The production variant (``--features pl``, the default) runs the four models on the Premier League's own feature code and curated
 lists (``build_league_pl_features``), minus the columns this league has no data for. ``--features league`` is the league's own
 feature set (``build_league_features``); it was the first version, is kept so the comparison can be reproduced, and only evaluates.
 
@@ -37,7 +37,6 @@ from src.models.train_cards import CARDS_MODEL_SPEC
 from src.models.train_corners import CORNER_MODEL_SPEC
 from src.models.train_offsides import OFFSIDES_MODEL_SPEC
 from src.models.train_saves import SAVES_MODEL_SPEC
-from src.models.train_throws import THROWS_MODEL_SPEC
 
 logger = logging.getLogger("train_league_counts")
 
@@ -46,10 +45,6 @@ LEAGUE_COUNT_SPECS: Dict[str, CountModelSpec] = {
         "home_corners_for_roll_10", "away_corners_for_roll_10", "home_corners_against_roll_10", "away_corners_against_roll_10",
         "home_corners_for_roll_5", "away_corners_for_roll_5", "home_shots_for_roll_5", "away_shots_for_roll_5",
         "home_touches_box_roll_5", "away_touches_box_roll_5")),
-    "throws": replace(THROWS_MODEL_SPEC, features=(
-        "home_throws_for_roll_5", "home_throws_for_roll_10", "away_throws_for_roll_5", "away_throws_for_roll_10",
-        "home_throws_against_roll_10", "away_throws_against_roll_10", "home_possession_roll_5", "away_possession_roll_5",
-        "home_pass_pct_roll_10", "away_pass_pct_roll_10")),
     "offsides": replace(OFFSIDES_MODEL_SPEC, features=(
         "home_offsides_for_roll_5", "home_offsides_for_roll_10", "away_offsides_for_roll_5", "away_offsides_for_roll_10",
         "home_offsides_against_roll_5", "away_offsides_against_roll_5", "home_offsides_against_roll_10", "away_offsides_against_roll_10",
@@ -69,7 +64,7 @@ def premier_league_specs(frame) -> Dict[str, CountModelSpec]:
     """The Premier League's own specs with their feature lists cut to the columns that exist and vary in this league's table."""
     played = frame["home_score"].notna()
     specs = {}
-    for name, spec in (("corners", CORNER_MODEL_SPEC), ("throws", THROWS_MODEL_SPEC), ("offsides", OFFSIDES_MODEL_SPEC), ("cards", CARDS_MODEL_SPEC), ("saves", SAVES_MODEL_SPEC)):
+    for name, spec in (("corners", CORNER_MODEL_SPEC), ("offsides", OFFSIDES_MODEL_SPEC), ("cards", CARDS_MODEL_SPEC), ("saves", SAVES_MODEL_SPEC)):
         usable = tuple(c for c in spec.features if c in frame.columns and frame.loc[played, c].nunique() > 1)
         specs[name] = replace(spec, features=usable)
     return specs
@@ -78,7 +73,7 @@ def premier_league_specs(frame) -> Dict[str, CountModelSpec]:
 def main() -> None:
     configure_logging()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--competition", required=True, help="competition key from config/competitions.yaml (a TheStatsAPI league)")
+    parser.add_argument("--competition", required=True, help="competition key from config/competitions.yaml (a domestic league)")
     parser.add_argument("--features", choices=("pl", "league"), default="pl", help="feature definitions: the Premier League's code and lists (production) or the league's own set (evaluation only)")
     parser.add_argument("--no-save", action="store_true", help="evaluate and print the metrics, but write no artifact and no feature table")
     args = parser.parse_args()
@@ -104,6 +99,10 @@ def main() -> None:
         table.parent.mkdir(parents=True, exist_ok=True)
         frame.to_parquet(table, index=False)
         for name, spec in specs.items():
+            if frame.loc[frame["home_score"].notna(), spec.target_col].notna().sum() == 0:  # the league's feed never records it
+                logger.info("%s: no recorded %s in this league, no model (the market is not served)", name, spec.target_col)
+                results[name] = {"target": spec.target_col, "skipped": "not recorded by the league feed"}
+                continue
             results[name] = {"target": spec.target_col, "features": list(spec.features), **train_count_model(spec, str(table), str(out_dir), logger)}
     if not args.no_save:
         report = REPORTS_DIR / "models" / f"{comp.key}_count_models{'_league_features' if args.features == 'league' else ''}.json"
@@ -111,7 +110,7 @@ def main() -> None:
         report.write_text(json.dumps(payload, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
         logger.info("Report: %s", report)
     keys = ("selected_model", "raw_selected_model", "skill_gate_passed", "train_samples", "test_samples", "test_rmse", "baseline_test_rmse", "test_mae", "baseline_test_mae")
-    print(json.dumps({name: {k: r.get(k) for k in keys} for name, r in results.items()}, indent=2, default=str))
+    print(json.dumps({name: {k: r.get(k) for k in keys} if "skipped" not in r else r for name, r in results.items()}, indent=2, default=str))
 
 if __name__ == "__main__":
     main()

@@ -143,7 +143,7 @@ def main() -> None:
     table = build_parity_features(matches, lines)
     specs = premier_league_specs(table)
     counts: Dict[str, Any] = {}
-    for name, filename in (("throws", "throws_model_v1.joblib"), ("offsides", "offside_model_v1.joblib")):
+    for name, filename in (("offsides", "offside_model_v1.joblib"),):
         import joblib
 
         selected = joblib.load(competition_paths(comp.key).models / filename)["metrics"]["raw_selected_model"]

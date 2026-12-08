@@ -23,7 +23,7 @@ Dizin düzeni ve ortam değişkenleri: [scripts_reference.md §0](scripts_refere
 | Stadyum | PulseLive | UEFA | UEFA | DFL maç günü akışı (o sezondaki adıyla); yoksa ESPN. Seyirci sayısı ESPN | laliga.com hafta sayfası; yoksa ESPN. Seyirci ESPN | Lega maç listesi; yoksa ESPN. Seyirci ESPN |
 | Kulüp rozeti | Depodaki yerel dosyalar | UEFA CDN (bağlantı) | UEFA CDN (bağlantı) | DFL CDN (`assets.bundesliga.com`, bağlantı) | LaLiga CDN (`assets.laliga.com`, bağlantı) | Lega medya sunucusu (`media-sdp.legaseriea.it/clubLogos`, bağlantı) |
 | Turnuva logosu | Resmi amblem, kırpılmış (`frontend/public/competitions`) | Aynı | Aynı | Resmi amblem, yazısız kırpılmış (`frontend/public/competitions/bundesliga.svg`, Wikipedia) | Resmi amblem, yazısız kırpılmış (`frontend/public/competitions/la_liga.svg`, Wikimedia Commons) | Resmi amblem, yazısız kırpılmış (`frontend/public/competitions/serie_a.svg`, Wikimedia Commons, kamu malı) |
-| Tahmin modeli | Var (`models/production/premier_league/`) | Yok | Yok | Yok (veri hazır; taç özelliği olmadan eğitilebilir) | Yok | Yok |
+| Tahmin modeli | Var (`models/production/premier_league/`) | Yok | Yok | Var (`models/production/bundesliga/`) | Yok | Yok |
 
 ## 2. Turnuva turnuva
 
@@ -54,7 +54,7 @@ Dizin düzeni ve ortam değişkenleri: [scripts_reference.md §0](scripts_refere
 - **Hakem ve stadyum:** maçları bitmiş maç günü bir kez indirilip `raw/dfl/matchdays/<DFL-DAY>.json` olarak saklanır; açık maç günü, sonraki maçı en çok 10 gün uzaktaysa her çalışmada yeniden okunur (hakemler maçtan birkaç gün önce açıklanır).
 - **Ham dosya:** `data/competitions/bundesliga/raw/dfl/fixtures_<sezon>.json`, `raw/dfl/matches/<maç>_{stats,lineup}.json`, `raw/espn/matches/<maç>_summary.json` (kırpılmış, ~26 KB), `raw/espn/scoreboard/<gün>.json`, `raw/espn/event_map.json`, `raw/dfl/matchdays/<DFL-DAY>.json`, `raw/transfermarkt/` (kulüp ve kadro sayfaları).
 - **Veritabanı:** `matches` (`competition_id = 78`; korner, şut, isabetli şut, kurtarış, faul, kart, xG, hakem, stadyum), `external_match_payloads` (sağlayıcı `DFL` türler `stats`, `lineup`; sağlayıcı `ESPN` tür `summary`; türetilmiş sağlayıcı `BUNDESLIGA` türler `player_stats`, `team_stats`: UEFA ile aynı biçim, oyuncu kimliği ESPN sporcu kimliği, takım kimliği yerel kimlik), `external_match_odds` (sağlayıcı `ESPN`, bahisçi DraftKings), `team_market_values` ve `player_market_values` (`competition_id = 78`).
-- **Eksikler:** taç atışı (taç modeli taşınamaz), Opta düzeyinde oyuncu istatistiği (oyuncu başına pas, xG, tackle, mesafe yok), şut haritası, eski sezon oranları. football-data.co.uk Türkiye'de erişime kapalı (Spor Toto kararı), Understat erişilemiyor, Sofascore/FotMob otomatik istemciye kapalı; bu yüzden kullanılmadı.
+- **Eksikler:** taç atışı, Opta düzeyinde oyuncu istatistiği (oyuncu başına pas, xG, tackle, mesafe yok), şut haritası, eski sezon oranları. football-data.co.uk Türkiye'de erişime kapalı (Spor Toto kararı), Understat erişilemiyor, Sofascore/FotMob otomatik istemciye kapalı; bu yüzden kullanılmadı.
 
 ### La Liga (`competition_id` 140)
 - **Sağlayıcılar:** anahtarsız iki kaynak.
@@ -132,7 +132,7 @@ Hepsi `--help` ile kullanım, girdi, çıktı ve gereksinimi yazar. Hepsinin diz
 | `python3 -m src.ingest.fetch_transfermarkt_league --competition <anahtar> [--seasons ...] [--skip-history] [--offline]` | Transfermarkt'tan sezon sezon kulüp ve oyuncu piyasa değerlerini ve oyuncuların tarihli değer geçmişini indirir ve yükler; `--offline` yalnızca diskteki dosyaları yükler, `--download-only` veritabanına yazmaz | Gerekmez | `raw/transfermarkt/`, `football.db` |
 | `python3 -m src.ingest.sync_competition_data --competition <anahtar> --season <sezon>` | Fikstür, sonuç ve resmi tabloyu veritabanına yazar (UEFA kupaları için UEFA'dan, ligler için kaydedilmiş dosyalardan) | Gerekmez | `football.db`, `raw/uefa/` |
 | `python3 -m src.ingest.export_competition_raw` | Tek seferlik: veritabanındaki UCL/UEL TheStatsAPI kayıtlarını dosyalara döker, UEFA yanıtlarını yeniden çekip kaydeder | Gerekmez | `raw/uefa/`, `raw/thestatsapi/` |
-| `python3 -m src.models.train_league_counts --competition <anahtar>` | Ulusal lig korner, taç, ofsayt, kart ve kurtarış sayım modellerini PL ile aynı kapılarla eğitir, rapor JSON'u ve üretim dosyalarını yazar | Gerekmez | `reports/models/`, `models/production/<anahtar>/` |
+| `python3 -m src.models.train_league_counts --competition <anahtar>` | Ulusal lig korner, ofsayt, kart ve kurtarış sayım modellerini PL ile aynı kapılarla eğitir, rapor JSON'u ve üretim dosyalarını yazar | Gerekmez | `reports/models/`, `models/production/<anahtar>/` |
 | `python3 -m src.models.train_league_model --competition <anahtar>` | Ulusal lig 1X2 ve gol modelini walk-forward eğitir, kıyaslar, rapor ve üretim dosyası yazar | Gerekmez | `reports/models/`, `models/production/<anahtar>/` |
 | `python3 research/box_features_ablation.py` | PL 1X2 modelinde ceza sahası giriş ve dokunuş özelliklerinin dış sezon ablasyonu | Gerekmez | `reports/experiments/` |
 

@@ -59,7 +59,7 @@ def predict_match(
         finally:
             conn.close()
         comp = get_competition(row["competition_id"]) if row else None
-        if comp is None or not comp.has_model or comp.provider != "thestatsapi":
+        if comp is None or not comp.has_model or comp.type != "domestic_league":
             raise HTTPException(status_code=404, detail="No prediction model exists for this competition.")
         try:
             return compute_league_prediction(home_id, away_id, match_id, comp.key)
@@ -98,7 +98,6 @@ def get_benchmarks():
 
     return {
         "corner": state.corner_artifact["metrics"] if state.corner_artifact else {},
-        "throws": state.throws_artifact["metrics"] if state.throws_artifact else {},
         "saves": state.saves_artifact["metrics"] if state.saves_artifact else {},
         "outcome": state.outcome_artifact["metrics"] if state.outcome_artifact else {},
         "offside": state.offside_artifact["metrics"] if state.offside_artifact else {},

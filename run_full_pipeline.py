@@ -15,7 +15,6 @@ from src.db.database import get_db
 
 from src.pipeline.rebuild import rebuild_derived_data
 from src.models.train_corners import train_corners_model
-from src.models.train_throws import train_throws_model
 from src.models.train_saves import train_saves_model
 from src.models.train_cards import train_cards_model
 from src.models.train_offsides import train_offsides_model
@@ -90,11 +89,10 @@ def generate_outer_validation_sections() -> list[str]:
     return lines
 
 
-def generate_benchmark_report(corner_res, throws_res, saves_res, cards_res, offsides_res, outcome_res, output_path: Path):
+def generate_benchmark_report(corner_res, saves_res, cards_res, offsides_res, outcome_res, output_path: Path):
     """Write the single benchmark report from the current training run."""
     rows = [
         ("Corners", corner_res),
-        ("Throw-ins", throws_res),
         ("Saves", saves_res),
         ("Cards", cards_res.get("metrics", cards_res)),
         ("Offsides", offsides_res),
@@ -417,7 +415,6 @@ def run_pipeline(stages: list[str]) -> None:
     if "counts" in stages:
         logger.info("--- Training count models ---")
         results["corner"] = train_corners_model()
-        results["throws"] = train_throws_model()
         results["saves"] = train_saves_model()
         results["cards"] = train_cards_model()
         results["offsides"] = train_offsides_model()
@@ -436,7 +433,7 @@ def run_pipeline(stages: list[str]) -> None:
         bench_report = REPORTS_DIR / "model_benchmarks.md"
         bench_report.parent.mkdir(parents=True, exist_ok=True)
         generate_benchmark_report(
-            results["corner"], results["throws"], results["saves"], results["cards"],
+            results["corner"], results["saves"], results["cards"],
             results["offsides"], results["outcome"], bench_report,
         )
     else:

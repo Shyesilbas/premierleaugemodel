@@ -3,7 +3,7 @@
 Çok ligli bir futbol analiz platformu. Python 3.12 ile yazılmış bir veri, özellik ve model hattı ile bir FastAPI servisi var; arayüz React 19, Vite ve Tailwind ile yazıldı.
 
 - **Premier League:** maç öncesi tahmin modelleri, model denetim sayfası ve ileriye dönük tahmin kaydı (paper trading).
-- **Bundesliga, La Liga, Serie A:** yalnızca veri, model yok. Fikstür, puan durumu, maç detayı, takım ve oyuncu profilleri, teknik direktör geçmişi, taktik profil, transferler ve Transfermarkt piyasa değerleri PL ile aynı ortak kodla sunulur.
+- **Bundesliga, La Liga, Serie A:** maç öncesi 1X2, gol ve sayım modelleri (PL ile aynı protokol ve kapılar; ayrıntı: [docs/reports/models/national_league_models.md](docs/reports/models/national_league_models.md)). Fikstür, puan durumu, maç detayı, takım ve oyuncu profilleri, teknik direktör geçmişi, taktik profil, transferler ve Transfermarkt piyasa değerleri PL ile aynı ortak kodla sunulur.
 - **Şampiyonlar Ligi ve Avrupa Ligi:** yalnızca veri, model yok.
 
 **Canlı demo:** [shyesilbas.github.io/premierleaugemodel](https://shyesilbas.github.io/premierleaugemodel/). Bu, API'nin statik bir kopyasıdır ve GitHub Actions ile güncellenir (bkz. [Canlı demo](#canlı-demo-github-pages)).
@@ -192,7 +192,7 @@ Uyarılar:
 | :--- | :--- | :--- |
 | Gol (skor matrisi) | Bağımsız Poisson ve Dixon-Coles ile 13x13 skor matrisi, 60 özellik. 1X2 olasılıklarına hizalanır; 1,5, 2,5 ve 3,5 üst ile karşılıklı gol olasılıkları kalibre edilir. | [goals_model.md](docs/reports/models/goals_model.md) |
 | 1X2 maç sonucu | 74 özellikli çok terimli lojistik regresyon ve OOF sıcaklık/bias kalibrasyonu | [outcome_1x2_model.md](docs/reports/models/outcome_1x2_model.md) |
-| Sayım modelleri | Taç, ofsayt, kart ve şut özellikli modellerle çalışır. Korner ve kurtarış eğitim ortalamasını (`training_mean`) kullanır. | [docs/reports/models/](docs/reports/models/) |
+| Sayım modelleri | Ofsayt, kart ve şut özellikli modellerle çalışır (taç modeli yok). Korner ve kurtarış eğitim ortalamasını (`training_mean`) kullanır. | [docs/reports/models/](docs/reports/models/) |
 
 Bir sayım modeli, hem çapraz doğrulama kapısını hem de kronolojik dış sezon kapısını geçerse özellikli modele alınır. Geçemezse eğitim ortalaması kullanılır ve API `model_skill: "baseline"` döner.
 
@@ -252,7 +252,8 @@ Demo, FastAPI uygulamasının statik JSON kopyasıyla çalışır; arka planda s
   2. Güncel sezonu senkronlar.
   3. Yalnızca güncel sezonu yeniden export eder.
   4. Sonucu sürüme geri yükleyip yayınlar.
-- **Kapanmış sezonlar:** Her biri bir kez yazılır ve `_export_state.json` dosyasına kaydedilir.
+- **Kapanmış sezonlar:** Her biri bir kez yazılır ve `_export_state.json` dosyasına kaydedilir. Modeli olan ulusal liglerde (Bundesliga, La Liga, Serie A) kapanmış sezonların her bitmiş maçının maç öncesi tahmini de yazılır; model dosyaları değişince yeniden yazılır.
+- **Ulusal lig tahmin kaydı ve Telegram:** Her çalışmada 24 saat içinde başlayacak lig maçlarının tahmini kaydedilir, puanlanır ve Telegram'a PL'deki gibi maç öncesi, sonuç ve haftalık özet olarak gönderilir.
 - **Yeni bir lig veya büyük bir veri eklerken:** Ağır işi yerelde yapın:
   1. Senkronları ve önbellekleri doldurun.
   2. İlk export'u yerelde çalıştırın.

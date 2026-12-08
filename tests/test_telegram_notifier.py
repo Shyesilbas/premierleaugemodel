@@ -320,3 +320,64 @@ def test_send_telegram_message_skips_without_credentials_and_sends_html(monkeypa
     assert sent_payloads[0][0] == "https://api.telegram.org/bot123:secret/sendMessage"
     assert sent_payloads[0][1]["chat_id"] == "999888"
     assert sent_payloads[0][1]["parse_mode"] == "HTML"
+
+
+def test_a_national_league_is_notified_once_per_match_and_results_need_a_forecast(tmp_path, monkeypatch):
+    import sqlite3
+
+    db_path = tmp_path / "football.db"
+    conn = sqlite3.connect(db_path)
+    conn.execute(
+        "CREATE TABLE matches (match_id INT, competition_id INT, season TEXT, match_date TEXT, kickoff_label TEXT, "
+        "home_name TEXT, away_name TEXT, home_score REAL, away_score REAL, status TEXT, "
+        "total_shots REAL, total_shots_ontarget REAL, total_corners REAL, home_won_corners REAL, away_won_corners REAL, "
+        "total_throws REAL, home_total_throws REAL, away_total_throws REAL, total_fouls REAL, total_cards REAL, referee_name TEXT, "
+        "total_yellow_cards REAL, total_red_cards REAL)"
+    )
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    for match_id in (11, 12):  # 11 has a pre-kickoff forecast, 12 has none
+        conn.execute(f"INSERT INTO matches VALUES ({match_id}, 78, '2026_27', ?, NULL, 'H', 'A', 2, 0, 'COMPLETED', "
+                     "20, 7, 9, 5, 4, NULL, NULL, NULL, 18, 3, 'Ref', 3, 0)", (today,))
+    conn.commit()
+    conn.close()
+    now = datetime.now(timezone.utc)
+    log_path = tmp_path / "log.jsonl"
+    rows = [
+        {"match_id": 11, "kickoff_utc": (now - timedelta(hours=3)).isoformat(), "prediction_made_at_utc": (now - timedelta(days=1)).isoformat(),
+         "home_name": "H", "away_name": "A", "probabilities": [0.6, 0.25, 0.15], "goal_markets": {}},
+        {"match_id": 21, "kickoff_utc": (now + timedelta(hours=5)).isoformat(), "prediction_made_at_utc": now.isoformat(),
+         "home_name": "X", "away_name": "Y", "probabilities": [0.4, 0.3, 0.3], "goal_markets": {"over_2.5": {"probability": 0.55}}},
+    ]
+    log_path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    state_path = tmp_path / "league.json"
+    sent = []
+    monkeypatch.setattr(telegram_notifier, "send_telegram_message", lambda msg, **kw: sent.append(msg) or True)
+    common = ["--competition", "bundesliga", "--log-path", str(log_path), "--league-state-path", str(state_path)]
+
+    for _ in range(2):
+        assert telegram_notifier.main(["prematch", *common]) == 0
+        assert telegram_notifier.main(["results", "--since-days", "3", "--db-path", str(db_path), *common]) == 0
+    assert len(sent) == 2  # one pre-match message (match 21) and one result message (match 11), each once
+    assert "Bundesliga Mac Oncesi Tahminleri (1 mac)" in sent[0] and "X vs Y" in sent[0] and "Tahmini Kadro" not in sent[0]
+    assert "Bundesliga Mac Sonuclari (1 mac)" in sent[1] and "Tahmin: <b>1 (Dogru)</b>" in sent[1]
+    state = telegram_notifier._load_league_state(state_path)
+    assert state == {"prematch": {21}, "results": {11}}
+
+
+def test_league_weekly_message_has_no_retrain_line(tmp_path):
+    message = telegram_notifier.format_weekly_message(tmp_path / "missing.json", retrained=None, competition="serie_a")
+    assert message.startswith("<b>Serie A Haftalik Ozet</b>") and "Durum" not in message
+
+
+def test_league_weekly_summary_is_due_once_per_week_from_tuesday(tmp_path):
+    path = tmp_path / "league.json"
+    monday, tuesday = datetime(2026, 12, 7, 9, tzinfo=timezone.utc), datetime(2026, 12, 8, 9, tzinfo=timezone.utc)
+    assert telegram_notifier._weekly_due("la_liga", path, monday) is None
+    week = telegram_notifier._weekly_due("la_liga", path, tuesday)
+    assert week == "2026-W50"
+    telegram_notifier._save_league_state({"prematch": {1}, "results": set()}, path)
+    telegram_notifier._mark_weekly_sent("la_liga", week, path)
+    telegram_notifier._save_league_state({"prematch": {1, 2}, "results": set()}, path)  # keeps the weekly record
+    assert telegram_notifier._weekly_due("la_liga", path, tuesday + timedelta(days=2)) is None
+    assert telegram_notifier._weekly_due("serie_a", path, tuesday) == "2026-W50"
+    assert telegram_notifier._load_league_state(path)["prematch"] == {1, 2}

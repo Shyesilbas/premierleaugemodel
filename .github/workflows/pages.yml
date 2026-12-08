@@ -262,6 +262,11 @@ jobs:
           # The forecast log is frozen and committed by prematch_snapshot.yml; the lake holds an older copy.
           git checkout -- data/competitions/premier_league/processed/1x2_forecast_log.jsonl \
             data/competitions/premier_league/processed/manager_changes.json
+          # The national-league forecast logs are committed by the forecast step below; git holds the current copy.
+          for key in bundesliga la_liga serie_a; do
+            log="data/competitions/$key/processed/1x2_forecast_log.jsonl"
+            if git ls-files --error-unmatch "$log" >/dev/null 2>&1; then git checkout -- "$log"; fi
+          done
           mkdir -p site
           tar -xzf "$RUNNER_TEMP/demo/static-api.tar.gz" -C site
           # Drop macOS AppleDouble files (._*) that a tar made on a Mac carried into the export.
@@ -388,6 +393,44 @@ jobs:
         run: |
           tar --exclude='.*cache.json' --exclude='.team_tactics*' -czf "$RUNNER_TEMP/data-lake.tar.gz" data/football.db data/competitions
           gh release upload demo-data "$RUNNER_TEMP/data-lake.tar.gz" --clobber
+
+      # Pre-kickoff forecasts of the national leagues (paper trading, the same log and scorecard as the PL) and their
+      # Telegram messages: each run logs the matches kicking off within 24 hours (runs are at most 12 hours apart, so every
+      # match gets a forecast before kickoff), sends each forecast and each result once, and the weekly summary once per week.
+      - name: National-league forecasts and Telegram notifications
+        id: league_forecasts
+        if: ${{ steps.gate.outputs.needs_run == 'true' }}
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          for key in bundesliga la_liga serie_a; do
+            echo "== $key"
+            PYTHONPATH=. python3 -m src.analytics.prospective_1x2_benchmark snapshot --competition "$key" --horizon-hours 24 \
+              || echo "[WARN] $key forecast snapshot failed"
+            PYTHONPATH=. python3 -m src.analytics.prospective_1x2_benchmark score --competition "$key" \
+              || echo "[WARN] $key scoring failed"
+            PYTHONPATH=. python3 -m src.analytics.telegram_notifier prematch --competition "$key" || echo "[WARN] $key pre-match message failed"
+            PYTHONPATH=. python3 -m src.analytics.telegram_notifier results --competition "$key" --since-days 3 || echo "[WARN] $key result message failed"
+            PYTHONPATH=. python3 -m src.analytics.telegram_notifier weekly --competition "$key" || echo "[WARN] $key weekly message failed"
+          done
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          PATHS=""
+          for p in data/competitions/bundesliga/processed/1x2_forecast_log.jsonl data/competitions/la_liga/processed/1x2_forecast_log.jsonl \
+                   data/competitions/serie_a/processed/1x2_forecast_log.jsonl reports/telegram_notified_league.json; do
+            if [ -e "$p" ]; then PATHS="$PATHS $p"; fi
+          done
+          if [ -z "$PATHS" ] || [ -z "$(git status --porcelain -- $PATHS)" ]; then
+            echo "No new league forecasts or notifications to commit."
+            exit 0
+          fi
+          git add -- $PATHS
+          git commit -m "chore: national-league pre-match forecasts and Telegram notifications"
+          git pull --rebase --autostash origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
 
       - name: Export the static API
         if: ${{ steps.gate.outputs.needs_run == 'true' }}

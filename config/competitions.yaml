@@ -49,7 +49,7 @@ competitions:
     default_season: "2026_27"
     has_npxg: false
     provider: "bundesliga"
-    has_model: false
+    has_model: true
     transfermarkt_code: "L1"
     zones:
       - { from: 1, to: 4, key: champions_league, label: "UEFA Şampiyonlar Ligi" }
@@ -68,7 +68,7 @@ competitions:
     default_season: "2026_27"
     has_npxg: false
     provider: "laliga"
-    has_model: false
+    has_model: true
     transfermarkt_code: "ES1"
     zones:
       - { from: 1, to: 4, key: champions_league, label: "UEFA Şampiyonlar Ligi" }
@@ -86,7 +86,7 @@ competitions:
     default_season: "2026_27"
     has_npxg: false
     provider: "legaseriea"
-    has_model: false
+    has_model: true
     transfermarkt_code: "IT1"
     zones:
       - { from: 1, to: 4, key: champions_league, label: "UEFA Şampiyonlar Ligi" }

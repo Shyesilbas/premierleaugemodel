@@ -11,6 +11,8 @@ Two kinds of files live here (default `REPORTS_DIR = <repo>/reports`, configurab
 | `team_tactical_data_audit.md` | `python3 -m src.analytics.team_data_audit` | Tactical stat availability and zero-vs-missing audit across seasons. |
 | `team_scenario_validation.md` | `python3 -m src.analytics.audit_team_scenarios` | Event-stream shot/corner reconstruction validation against match totals. |
 | `prospective_1x2_scorecard.json` | `python3 -m src.analytics.prospective_1x2_benchmark score` | Live prospective 1X2 & goal-market log-loss/Brier scorecard vs market and prior baselines. |
+| `prospective_1x2_scorecard_<key>.json` | `python3 -m src.analytics.prospective_1x2_benchmark score --competition <key>` | The same scorecard for a national league (Bundesliga, La Liga, Serie A); not tracked, rebuilt by `pages.yml` before the weekly Telegram summary. |
+| `telegram_notified_league.json` | `python3 -m src.analytics.telegram_notifier --competition <key>` | National-league Telegram state: match ids sent (pre-match, results) and the week of the last weekly summary; committed by `pages.yml`. |
 | `models/<key>_*.json` | `train_league_model`, `train_league_counts`, `evaluate_league_goal_models`, `tune_league_elo`, `ablate_league_features`, `league_feature_audit` | Machine-readable JSON evaluations for optional TheStatsAPI national leagues. |
 | `experiments/2026-10-25_box_features_ablation.json` | `python3 research/box_features_ablation.py` | Penalty-area and box-touch feature ablation for PL 1X2. |
 | `1x2_lineup_feature_pilot.md` | `python3 research/lineup_feature_pilot.py` | Starting XI continuity feature pilot evaluation. |

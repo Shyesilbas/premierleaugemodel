@@ -16,7 +16,8 @@ already holds the previous export. Only the ``--season`` seasons are exported ag
 and predictions of finished matches already written are kept. A closed season whose per-entity files were
 never written gets its finished match pages (details and form, no predictions), its missing season-wide
 documents (teams, standings, referees, stats) and its player profiles
-once (``backfill:<competition>:<season>`` in the state, ``BACKFILL_VERSION``). Files that only change when a match
+once; a national league with a model also gets the pre-match prediction of every finished match of its closed seasons, written
+again only when its production models change (``predictions:<competition>:<season>``) (``backfill:<competition>:<season>`` in the state, ``BACKFILL_VERSION``). Files that only change when a match
 finishes are refreshed per competition only when its inputs changed (``competition_signature``:
 fixtures, results, referee appointments, production models) or the last refresh is older than
 ``REFRESH_HOURS``; ``api/_export_state.json`` records both. Otherwise team, referee and player files
@@ -250,13 +251,58 @@ def competition_signature(competition: str, season: str) -> str:
     if competition != DEFAULT_COMPETITION and _is_national_league(competition):
         # team squads show the Transfermarkt values and portraits
         digest.update(league_player_inputs_signature(competition).encode("utf-8"))
+    digest.update(models_digest(competition).encode("utf-8"))
+    return f"{len(rows)}|{finished}|{digest.hexdigest()[:16]}"
+
+
+def models_digest(competition: str) -> str:
+    """Fingerprint of a competition's production model files (names and contents)."""
+    import hashlib
+
+    digest = hashlib.sha256()
     models = ROOT / "models" / "production" / competition
     if models.is_dir():
         for path in sorted(models.rglob("*")):
             if path.is_file():
                 digest.update(path.name.encode("utf-8"))
                 digest.update(hashlib.sha256(path.read_bytes()).digest())
-    return f"{len(rows)}|{finished}|{digest.hexdigest()[:16]}"
+    return digest.hexdigest()[:16]
+
+
+def _has_league_model(competition: str) -> bool:
+    from src.competitions.registry import get_competition
+
+    comp = get_competition(competition)
+    return competition != DEFAULT_COMPETITION and comp.is_domestic and comp.has_model
+
+
+def export_closed_season_predictions(ex: "Exporter", competition: str, season: str) -> None:
+    """Pre-match prediction of every finished match of a closed season of a national league with a model.
+
+    The features of each match use only earlier matches (``shift(1)`` histories, Elo and table before kickoff), the same row
+    the live page serves. Written once per production-model fingerprint (``predictions:<competition>:<season>`` in the
+    export state), so a retrained model rewrites them and an unchanged one costs nothing.
+    """
+    from src.competitions.registry import get_competition
+    from src.db.database import get_db
+
+    key = f"predictions:{competition}:{season}"
+    signature = models_digest(competition)
+    if ex.keep_existing and ex.prev_state.get(key, {}).get("signature") == signature:
+        return
+    conn = get_db()
+    try:
+        rows = conn.execute(
+            "SELECT match_id, home_id, away_id FROM matches WHERE competition_id = ? AND season = ? "
+            "AND home_score IS NOT NULL AND away_score IS NOT NULL ORDER BY match_id",
+            (get_competition(competition).id, season),
+        ).fetchall()
+    finally:
+        conn.close()
+    for mid, home_id, away_id in rows:
+        ex.get("/api/predict?" + _q(home_id=home_id, away_id=away_id, match_id=mid, season=season, **_comp(competition)), optional=True)
+    ex.new_state[key] = {"signature": signature, "exported_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    print(f"  {competition} {season}: {len(rows)} pre-match predictions written", flush=True)
 
 
 def export_season(ex: Exporter, competition: str, season: str, current: str, entity: bool) -> None:
@@ -607,6 +653,8 @@ def main() -> int:
         ex.get("/api/teams?" + _q(season="all", **_comp(competition)), optional=True)  # club directory of every season
         player_seasons = []
         for season in seasons:
+            if season != DEFAULT_SEASON and _has_league_model(competition):
+                export_closed_season_predictions(ex, competition, season)
             if args.season and season not in args.season:
                 # Incremental runs export only --season; a closed season that never got its match pages
                 # and player profiles is backfilled once (no predictions, team or referee files), then remembered.

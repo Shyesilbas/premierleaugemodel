@@ -24,7 +24,7 @@ models/production/<key>/                  trained .joblib artifacts of that comp
 models/backup/<key>/                      previous artifact versions
 ```
 
-Only `premier_league` has processed tables and production models. Champions League and Europa League are data-only: parsed rows and payloads are in the shared database and the raw provider responses are archived as files under their own folders (written by `src/ingest/raw_store.py`).
+`premier_league`, `bundesliga`, `la_liga` and `serie_a` have production models (`models/production/<key>/`; the three national leagues: `outcome_models_v1`, `goals_models_v1` and the count models that have data, written by `train_league_model`, `train_league_goals` and `train_league_counts`, reports in `reports/models/<key>_*.json`, summary in [reports/models/national_league_models.md](reports/models/national_league_models.md)). Champions League and Europa League are data-only: parsed rows and payloads are in the shared database and the raw provider responses are archived as files under their own folders (written by `src/ingest/raw_store.py`).
 
 ## Configuration artifacts
 
@@ -49,6 +49,8 @@ Only `premier_league` has processed tables and production models. Champions Leag
 | `data/competitions/premier_league/processed/player_match_logs.json` | Parsed player match logs across cached seasons | `src/processing/build_player_index.py` |
 | `data/competitions/premier_league/processed/team_staff.json` | Team staff records for a selected competition season | `src/ingest/fetch_team_staff.py` |
 | `data/competitions/premier_league/processed/1x2_forecast_log.jsonl` | Append-only pre-kickoff 1X2 and goal-market forecasts; records the outcome and goal-model SHA-256 fingerprints, market source, and ex-ante baseline probabilities | `python3 -m src.analytics.prospective_1x2_benchmark snapshot --horizon-days 14` |
+| `data/competitions/<bundesliga\|la_liga\|serie_a>/processed/1x2_forecast_log.jsonl` | Append-only pre-kickoff forecasts of each national league (the same record as the PL log, from `compute_league_prediction`); written and committed by `pages.yml` | `prospective_1x2_benchmark snapshot --competition <key>` |
+| `reports/telegram_notified_league.json` | National-league match ids already sent to Telegram (pre-match and results) and the ISO week of each league's last weekly summary | `telegram_notifier --competition <key>` |
 | `data/football.db` | SQLite database used by the application; Premier League, Champions League, Europa League, Bundesliga, La Liga and Serie A matches (`competition_id` 39, 2, 3, 78, 140, 135), `external_match_payloads` (Bundesliga: providers `DFL` and `ESPN`, plus the derived `BUNDESLIGA` `player_stats` / `team_stats`; La Liga: `LALIGA` `match`, `ESPN` `summary`, derived `LALIGA` `player_stats` / `team_stats`; Serie A: `LEGASERIEA` `match`, `ESPN` `summary`, derived `LEGASERIEA` `player_stats` / `team_stats`) and `external_competition_payloads` (TheStatsAPI statistics, lineups, player stats, timeline, shot map, odds, squads, standings, managers) | Incremental season sync, `src/ingest/sync_competition_data.py` (UEFA fixtures, results, standings), `src/ingest/sync_thestatsapi_competition.py` (TheStatsAPI details; no odds before 2024/25), `src/ingest/sync_bundesliga_match_data.py` (Bundesliga DFL and ESPN payloads, DraftKings odds), `src/ingest/sync_laliga_match_data.py` (La Liga), `src/ingest/sync_seriea_match_data.py` (Serie A Lega and ESPN payloads, Transfermarkt referees) |
 
 ## Production model artifacts
@@ -58,7 +60,6 @@ Only `premier_league` has processed tables and production models. Champions Leag
 | `models/production/premier_league/outcome_models_v1.joblib` | 1X2 result (logistic classifier, temperature calibrator, and gated ensemble metadata) | `src/models/train_match_outcome.py` |
 | `models/production/premier_league/goals_models_v1.joblib` | `blend_dc_feat` score matrix, Over 1.5/2.5/3.5 and BTTS probabilities, expected team goals, calibrators, model-vs-baseline gates, and unlocked-season baseline rates (including BTTS) | `python3 -m src.models.evaluate_goal_models` followed by `python3 -m src.models.train_goals` |
 | `models/production/premier_league/corner_model_v1.joblib` | Total corners | `src/models/train_corners.py` |
-| `models/production/premier_league/throws_model_v1.joblib` | Total throw-ins | `src/models/train_throws.py` |
 | `models/production/premier_league/saves_model_v1.joblib` | Total saves | `src/models/train_saves.py` |
 | `models/production/premier_league/cards_model_v1.joblib` | Total cards | `src/models/train_cards.py` |
 | `models/production/premier_league/offside_model_v1.joblib` | Total offsides | `src/models/train_offsides.py` |

@@ -26,7 +26,8 @@ class TestInferenceLogic(unittest.TestCase):
         self.assertAlmostEqual(prob_sum, 100.0, delta=1.0)
 
         # Check sub-markets
-        markets = ["corners", "cards", "throws", "saves", "offsides"]
+        markets = ["corners", "cards", "saves", "offsides"]
+        self.assertNotIn("throws", data)
         for market in markets:
             if market in data:
                 m_data = data[market]

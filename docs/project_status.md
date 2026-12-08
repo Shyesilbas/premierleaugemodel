@@ -22,7 +22,7 @@
 | Şampiyonlar Ligi (`competition_id` 2) | 772 | 700 | UEFA herkese açık API (fikstür, sonuç, kadro, olay, puan durumu) + TheStatsAPI (istatistik, xG, oyuncu, şut haritası, kadro/piyasa değeri) |
 | Avrupa Ligi (`competition_id` 3) | 804 | 732 | Aynı |
 
-### Bundesliga (yalnızca veri, model yok)
+### Bundesliga (veri + model)
 
 | Turnuva | Satır | Oynanmış | Kaynak |
 | :--- | :--- | :--- | :--- |
@@ -30,7 +30,7 @@
 
 Sezonlar 2019/20–2026/27 (7 Aralık 2026'da 8 sezon tek seferde indirildi: 4 paralel istekle birkaç dakika, ham dosyalar 138 MB). Her oynanmış maçta DFL `stats`/`lineup` ve ESPN `summary` var; bunlardan türetilen `BUNDESLIGA` `player_stats`/`team_stats` kayıtlarıyla oyuncu listesi, oyuncu profili (sezon kayıtları ve PL formülüyle puan), karşılaştırma (1.852 oyuncu), kulüp kadrosu, teknik direktör ve istatistik sekmesi PL ile aynı biçimde çalışır. Hakem ve stadyum DFL maç günü akışından: 2.250 oynanmış maçın hepsinde hakem var (8 sezonda 37 hakem). Transfermarkt'tan 144 kulüp-sezon ve 4.731 oyuncu piyasa değeri (yaş, uyruk dahil; 7 Aralık 2026, değer geçmişi çekilmedi). Taç verisi ve oyuncu başına Opta istatistiği (pas, xG, tackle, mesafe) yok. Union Berlin - Bochum (2024/25, 14 Aralık 2024) DFL akışında sahada biten 1-1 ile durur; masa başında 0-2 tescil edildiği için resmi tablo ile 2024/25 puan durumunda bu iki takımda fark vardır.
 
-### La Liga (yalnızca veri, model yok)
+### La Liga (veri + model)
 
 | Turnuva | Satır | Oynanmış | Kaynak |
 | :--- | :--- | :--- | :--- |
@@ -38,7 +38,7 @@ Sezonlar 2019/20–2026/27 (7 Aralık 2026'da 8 sezon tek seferde indirildi: 4 p
 
 Sezonlar 2019/20–2026/27 (7 Aralık 2026'da tek seferde indirildi; LaLiga maç sayfası ilk istekte ~7 sn sürdüğü için 2023/24 sonrası 4, sonra 10 paralel istekle; ham dosyalar 133 MB). Oynanmış 2.810 maçın hepsi ESPN ile eşleşti (2025/26 30. haftası saatsiz yayımlandığı için gün içinde skor ve adla eşlenir) ve hepsinde hakem var (8 sezonda 37 hakem; LaLiga'nın hakem yazmadığı 2025/26'daki 15 maçta ESPN'den). Taç ve Opta takım istatistiği 1.290 maçta (2023/24'ten). Türetilmiş `LALIGA` `player_stats`/`team_stats` ile oyuncu listesi, profil, karşılaştırma (2.295 oyuncu), kulüp kadrosu ve istatistik sekmesi PL ile aynı biçimde çalışır. Transfermarkt'tan 160 kulüp-sezon ve 5.408 oyuncu piyasa değeri (7 Aralık 2026, değer geçmişi çekilmedi; 20 kulübün hepsi her sezon eşleşti, "R. Racing Club" = Racing Santander). xG yok (ücretsiz kaynak bulunamadı).
 
-### Serie A (yalnızca veri, model yok)
+### Serie A (veri + model)
 
 | Turnuva | Satır | Oynanmış | Kaynak |
 | :--- | :--- | :--- | :--- |
@@ -61,7 +61,6 @@ Sezonlar 2022/23–2026/27. 2022/23-2023/24 sekiz gruplu klasik grup aşaması, 
 | Gol skor matrisi (`v1.6`) | Bağımsız Poisson × Dixon-Coles, `full` 60 özellik (`exp_match_xg_10` ve `exp_venue_match_xg` dahil), α=10, w_dc=0.0; eğitim/değerlendirme/API'de 1X2'ye (`v1.4`) hizalı; O1.5, O2.5, O3.5 ve KG kalibratörleri aktif; KG etiketi kapalı | 2.790 fit (`2.660` kalibrasyon); 6 dış sezon (`N=2,280`) Skor NLL `2.9779`, O2.5 LL `0.6819`, Δ prior `−0.0068` (`6/6` negatif sezon, ECE `0.0244`) | [goals_model.md](reports/models/goals_model.md) |
 | 1X2 (`v1.4`) | 74 özellikli lojistik (C=0.001; `npxG` + `npBC` + `sdiff_pa_entries` + İlk 11 `xi_continuity_diff`, `xi_weighted_ov_diff`, `missing_reg_mins_diff`) + ayrıştırılmış L2 cezalı OOF sıcaklık/bias kalibrasyonu (`reg_temp=0.10, reg_bias=0.50`) | `2.410` fit (`1.833` OOF); 3 dış sezon (`N=1,140`) Pooled LL `0.9644` (`Δ = −0.0088`, `p = 0.0088`), CV LL `0.9755`; 532 holdout LL `1.000` vs `1.078`, Brier `0.598`, RPS `0.2041`, Acc `%51.69` | [outcome_1x2_model.md](reports/models/outcome_1x2_model.md) |
 | Korner | `training_mean` | Geliştirme dış sezon kapısı geçilemedi → ortalama (holdout RMSE `3.3177`) | [corners_model.md](reports/models/corners_model.md) |
-| Taç | `ridge_50` | Holdout RMSE `6.9656` vs `7.8172` (`R² 0.0956`) | [throws_model.md](reports/models/throws_model.md) |
 | Ofsayt | `poisson_1` | Holdout RMSE `1.8607` vs `1.9527` (`R² 0.0766`) | [offsides_model.md](reports/models/offsides_model.md) |
 | Kart | `ridge_250` | Holdout RMSE `2.0725` vs `2.0758` (CV ve dış-sezon kapısı geçti) | [cards_model.md](reports/models/cards_model.md) |
 | Toplam Şut | `ridge_100` | 18 özellikli şut modeli; CV RMSE `5.7868` vs `6.0072`, 558 holdout RMSE `5.5034` vs `5.6038` (`R² 0.0354`), 6/6 dış sezon (`p < 0.0001`) | — |
@@ -83,7 +82,7 @@ Artifact tarihleri: Tüm Premier League modelleri **4 Aralık 2026**'da `2.790` 
 - **Tek lig + Avrupa kupaları sadeleştirmesi:** Yalnızca `premier_league` (39) ve UEFA kupaları (`champions_league` 2, `europa_league` 3) aktif bırakıldı; çoklu ulusal lig iskeleti (`provider: thestatsapi`) genel amaçlı biçimde korundu.
 - **Tam PL pipeline ve rapor senkronu:** `run_full_pipeline.py` ve `prospective_1x2_benchmark score` güncel veritabanıyla (`1.608` oynanmış PL maçı, `2026_27: 88`) yeniden çalıştırıldı; taç modeli `poisson_10`'dan `ridge_100`'e geçti, korner/kart/kurtarış dürüst `training_mean` baz çizgisinde kaldı ve el ile bakımı yapılan tüm model dokümanları yeni `.joblib` çıktılarıyla hizalandı.
 - **Dokümantasyon ve doğrulama hattı:** `AGENTS.md`, modül hub `README.md` dosyaları, `.agents/skills/*` ve `scripts/verify.sh` birleşik kontrol zinciri (`check_no_emoji`, `check_docs`, `check_api_endpoints`, backend testleri, frontend `lint:design`, `oxlint`, `vite build`) kuruldu; frontend yerel `<dialog>` ve semantik karanlık/aydınlık mod token'larına geçirildi.
-- **Testler:** 339/342 geçiyor (ek yerel `thestatsapi` lig modeli olmadığından 3 `test_league_serving` testi atlanıyor).
+- **Testler:** 353/353 geçiyor (`test_league_serving` Bundesliga, La Liga ve Serie A modelleri için parametreli çalışır).
 
 ### Önceki Kilometre Taşları (24–26 Ekim 2026)
 
@@ -96,14 +95,15 @@ Artifact tarihleri: Tüm Premier League modelleri **4 Aralık 2026**'da `2.790` 
 
 - **Gol modeli** takım güç farkını yakalıyor ama toplam gol hacmini sınırlı ayırt edebiliyor; piyasa 2.5 Üst'te önde olduğundan bahis edge'i iddiası için temel oluşturmaz.
 - **1X2 modeli** genel beraberlik oranını biliyor ama beraberliği maç maç sınırlı ayırabiliyor (holdout `Draw AUC = 0.5574`).
-- **Sayım modellerinin** ortalamaya karşı kazancı yalnızca taç (`ridge_100`) ve ofsaytta (`poisson_1`) dış-sezon kapısını geçiyor; korner, kart ve kurtarış `training_mean` baseline'ında.
-- **API'de model olan sayım alanları:** `throws`, `offsides`, `cards` ve `shots` (`shots_model_v1.joblib`, `ridge_100`) aktif becerili modellerdir; `corners` ve `saves` `training_mean` baz çizgisinde kalır. Bkz. [API Entegrasyonu §2.6](model_api_integration.md).
+- **Sayım modellerinin** ortalamaya karşı kazancı ofsaytta (`poisson_1`) dış-sezon kapısını geçiyor (taç modeli 8 Aralık 2026'da PL ve ulusal liglerden kaldırıldı); korner, kart ve kurtarış `training_mean` baseline'ında.
+- **API'de model olan sayım alanları:** `offsides`, `cards` ve `shots` (`shots_model_v1.joblib`, `ridge_100`) aktif becerili modellerdir; `corners` ve `saves` `training_mean` baz çizgisinde kalır. Bkz. [API Entegrasyonu §2.6](model_api_integration.md).
 - **İleriye dönük kayıt:** `reports/prospective_1x2_scorecard.json` her artifact parmak izi için ayrı prospektif gruplar tutar; örneklem büyüdükçe istatistiksel güç artacaktır.
 
 ## 5. Çoklu Lig Mimari Altyapısı (Multi-League Readiness)
 
 - **Turnuva Kayıt Defteri (`config/competitions.yaml`):** Premier League (`39`), Şampiyonlar Ligi (`2`), Avrupa Ligi (`3`); biçim, sağlayıcı ve sezon varsayılanları burada.
-- **Ortak Motor & Sağlayıcılar:** `src/models/` ve `src/features/` modülleri çoklu turnuvaya uyumludur; yeni bir TheStatsAPI ligi eklendiğinde `fetch_thestatsapi_league`, `load_thestatsapi_league`, `fetch_openfootball_schedule`, `train_league_*` ve `league_prediction` modülleri yeniden kullanılabilir. `src/competitions/normalizer.py` şu an üretim modellerinde kablolanmamıştır.
+- **Ulusal lig modelleri (8 Aralık 2026):** Bundesliga, La Liga ve Serie A, resmi lig akışlarının `team_stats` kayıtlarıyla (`load_league_matches`) genel ulusal lig hattında eğitildi; üçünde de 1X2 modeli taban oranı anlamlı geçti ve Elo'dan kötü değil (model sunuluyor). Gol ve sayım pazarları pazar bazlı kapılarla; ayrıntı ve metrikler [reports/models/national_league_models.md](reports/models/national_league_models.md).
+- **Ortak Motor & Sağlayıcılar:** `src/models/` ve `src/features/` modülleri çoklu turnuvaya uyumludur; yeni bir ulusal lig eklendiğinde `fetch_thestatsapi_league`, `load_thestatsapi_league`, `fetch_openfootball_schedule`, `train_league_*` ve `league_prediction` modülleri yeniden kullanılabilir. `src/competitions/normalizer.py` şu an üretim modellerinde kablolanmamıştır.
 
 ## 6. Sıradaki İşler
 

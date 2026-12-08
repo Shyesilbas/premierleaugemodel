@@ -1,4 +1,4 @@
-"""Train and audit the match-outcome and goals model of a national league fed by TheStatsAPI.
+"""Train and audit the match-outcome and goals model of a national league (TheStatsAPI or the official league feed).
 
 Usage: python3 -m src.models.train_league_model --competition <league_key> [--no-save]
 
@@ -321,7 +321,7 @@ def final_fit(frame: pd.DataFrame, columns: List[str]) -> Dict[str, Any]:
 def main() -> None:
     configure_logging()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--competition", required=True, help="competition key from config/competitions.yaml (a TheStatsAPI league)")
+    parser.add_argument("--competition", required=True, help="competition key from config/competitions.yaml (a domestic league)")
     parser.add_argument("--no-save", action="store_true", help="only write the report, not the production artifact")
     args = parser.parse_args()
     comp = get_competition(args.competition)
@@ -332,7 +332,8 @@ def main() -> None:
     finally:
         conn.close()
     frame = build_league_features(matches)
-    columns = [c for c in feature_columns(frame) if frame[c].notna().any()]
+    played = frame["home_score"].notna()
+    columns = [c for c in feature_columns(frame) if frame.loc[played, c].nunique() > 1]  # a statistic the league never records is constant
     result = walk_forward(frame, columns, market)
     summary = summarize(result)
     decision = decide(summary)

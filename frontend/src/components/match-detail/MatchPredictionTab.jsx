@@ -125,14 +125,6 @@ export default function MatchPredictionTab({
   const impact = analysis?.lineup_impact;
 
   const countRows = [
-    prediction.throws && {
-      key: 'throws',
-      title: 'Taç atışı',
-      detail: `${homeTeam.short || homeTeam.name}: ${num(prediction.throws.expected_home)} · ${awayTeam.short || awayTeam.name}: ${num(prediction.throws.expected_away)}`,
-      value: `${num(prediction.throws.expected_total)} taç`,
-      meta: prediction.throws.prob_over_34_5_pct != null ? `34.5 üst ${pct(prediction.throws.prob_over_34_5_pct)}` : null,
-      skill: prediction.throws.model_skill,
-    },
     prediction.offsides && {
       key: 'offsides',
       title: 'Ofsayt',

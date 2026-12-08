@@ -266,14 +266,7 @@ Henüz oynanmamış maçlar için eğitilmiş üretim modelleri (LightGBM, Ridge
 * **5.5 Üst Kart Yüzdesi (`prob_over_5_5_pct`).**
 * **Atanan Hakem Modülatörü:** Hakemin kariyer kart ortalamasının lige oranı çarpan olarak modele etki eder.
 
-#### 5. Taç Modeli (Throws Prediction)
-* **Toplam Beklenen Taç (`expected_total`):** Örn: `35.2 taç`.
-* **Ev & Deplasman Dağılımı (`expected_home`, `expected_away`).**
-* **33.5 Üst Taç Yüzdesi (`prob_over_33_5_pct`).**
-* **34.5 Üst Taç Yüzdesi (`prob_over_34_5_pct`).**
-* **36.5 Üst Taç Yüzdesi (`prob_over_36_5_pct`).**
-
-#### 6. Kurtarış & Şut Modeli (Saves & Shots Prediction)
+#### 5. Kurtarış & Şut Modeli (Saves & Shots Prediction)
 * **Toplam Beklenen Kaleci Kurtarışı (`expected_total`):** Örn: `6.4 kurtarış`.
 * **Ev Kalecisi Beklenen Kurtarış:** Deplasmanın isabetli şut hacmine bağlı.
 * **Deplasman Kalecisi Beklenen Kurtarış.**
@@ -329,7 +322,7 @@ Oynanmış her maç için, maç öncesi üretilen saf tahminlerin gerçekleşen 
   - `is_value_bet`: %5+ değer avantajı olan bahisler.
   - `confidence_tier`: Model güven derecesi (`high`, `medium`, `low`).
   - `is_balanced`: Maçın dengeli olup olmadığı.
-* **TheStatsAPI ulusal lig desteği (`league_prediction.py`):** Gelecekte `has_model` ve `provider: thestatsapi` bayraklarıyla yeni bir ulusal lig tanımlandığında `GET /api/predict` `src/api/league_prediction.py` üzerinden çalışır; Model Doğrulama sekmesi yalnızca Premier League'e özeldir (`hasAudit`).
+* **Ulusal lig tahmini (`league_prediction.py`):** `has_model: true` olan ulusal liglerde (Bundesliga, La Liga, Serie A) `GET /api/predict` `src/api/league_prediction.py` üzerinden PL ile aynı yanıt şeklini döner; ligin akışının hiç kaydetmediği bir sayım pazarı `null` gelir; Model Doğrulama sekmesi yalnızca Premier League'e özeldir (`hasAudit`).
 
 ---
 
@@ -740,7 +733,7 @@ Uygulama `data/football.db` (SQLite, tüm turnuvalar için ortak) ve turnuva baz
 | `/api/match/{match_id}/odds` | GET | Maçın bahis şirketleri bazında açılış ve kapanış oranları. |
 | `/api/match/{match_id}/recent-form` | GET | Karşılaşma öncesinde iki takımın son 5 maçlık form dizilimi. |
 | `/api/match/{match_id}/head-to-head` | GET | İki takımın bu maçtan önceki son 5 (veya daha az) karşılaşması ve özet. |
-| `/api/predict` | GET | İki takım arasında yapay zeka maç sonucu (1X2), goller, korner, kart, taç, ofsayt, kurtarış ve ilk 11 modülatör tahminleri. |
+| `/api/predict` | GET | İki takım arasında yapay zeka maç sonucu (1X2), goller, korner, kart, ofsayt, kurtarış, şut ve ilk 11 modülatör tahminleri. |
 | `/api/teams` | GET | Premier League kulüpler listesi ve armaları. |
 | `/api/teams/profile` | GET | Kulüp profili, maç arşivi, kadrosu, Transfermarkt değeri ve 5 yıllık gelişimi. |
 | `/api/teams/tactics` | GET | Takımın 32 metrikten oluşan Opta taktik profili ve lig ortalamasıyla kıyaslaması. |

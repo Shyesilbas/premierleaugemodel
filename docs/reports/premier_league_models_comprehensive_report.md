@@ -1,12 +1,12 @@
 # Premier League Tahmin Motoru & Veri Mimarisi — Kapsamlı Model, Benchmark ve Yönetici Raporu
 
 **Rapor Tarihi:** 17 Kasım 2026
-> **Yapı (17 Ekim 2026'dan itibaren):** Bu belge **ana indekstir**: özet karne, veri/ETL, edge denetimi, metodolojik anayasa, API ve yol haritası. Her modelin ayrıntısı kendi raporundadır: [Gol](models/goals_model.md) · [1X2](models/outcome_1x2_model.md) · [Korner](models/corners_model.md) · [Kart](models/cards_model.md) · [Kurtarış](models/saves_model.md) · [Ofsayt](models/offsides_model.md) · [Taç](models/throws_model.md). Bir model değiştiğinde önce kendi raporu, sonra aşağıdaki özet karne güncellenir.
+> **Yapı (17 Ekim 2026'dan itibaren):** Bu belge **ana indekstir**: özet karne, veri/ETL, edge denetimi, metodolojik anayasa, API ve yol haritası. Her modelin ayrıntısı kendi raporundadır: [Gol](models/goals_model.md) · [1X2](models/outcome_1x2_model.md) · [Korner](models/corners_model.md) · [Kart](models/cards_model.md) · [Kurtarış](models/saves_model.md) · [Ofsayt](models/offsides_model.md). Bir model değiştiğinde önce kendi raporu, sonra aşağıdaki özet karne güncellenir.
 
 **Kapsanan Tüm Modeller:**
 - **Gol Modeli (`v1.6`, 17 Kasım 2026):** 60 Özellikli (`full`, α=3) Poisson skor matrisi + Dixon-Coles düzeltmesi ($w_{dc}=0$), lojistik 1X2'ye (`v1.4`) hizalı skor matrisi (`models/production/premier_league/goals_models_v1.joblib`)
 - **1X2 Maç Sonucu Modeli (`v1.4`, 17 Kasım 2026):** 74 Özellikli L2 Çok Terimli Lojistik Regresyon (`C=0.003`) & OOF Sıcaklık/Bias Kalibrasyonu (`models/production/premier_league/outcome_models_v1.joblib`)
-- **Sayım & Maç Dinamikleri Modelleri:** Korner (`corner_model_v1`, `training_mean`), Kart (`cards_model_v1`, `training_mean`), Kurtarış (`saves_model_v1`, `training_mean`), Ofsayt (`offside_model_v1`, `ridge_250`), Taç (`throws_model_v1`, `ridge_100`)
+- **Sayım & Maç Dinamikleri Modelleri:** Korner (`corner_model_v1`, `training_mean`), Kart (`cards_model_v1`, `training_mean`), Kurtarış (`saves_model_v1`, `training_mean`), Ofsayt (`offside_model_v1`, `ridge_250`)
 - **Veritabanı & ETL Altyapısı:** `data/football.db` (SQLite3, 1.900 PL fikstürü, toplam 3.476 maç satırı) & Parquet katmanı
 **Değerlendirilen Maç Havuzu:** 1.140 İleri Dış Sezon Maçı (2023/24, 2024/25, 2025/26) + 304 maçlık 1X2 holdout + 88 maçlık kilitli canlı sezon (2026/27, yalnızca prospektif izleme).
 > **17 Ekim 2026 Bağımsız Denetimi:** Önceki sürümdeki "1.200 maç" rakamları kilitli 2026/27 sezonunu da içeriyordu ve bazı metrikler (ECE %2.17, "Bivariate Poisson" adı, `POST /api/predict`) hatalıydı. Düzeltilmiş rakamlar ve tüm bulgular için bkz. **[Gol Model Raporu — Bölüm 11](models/goals_model.md#bölüm-11-bağımsız-denetim-17-ekim-2026--gol-modeli--api-bulguları)**.  
@@ -19,7 +19,7 @@
 2. [BÖLÜM 2: Veritabanı, Veri Kaynakları ve ETL Mimarisi](#bölüm-2-veritabanı-veri-kaynakları-ve-etl-mimarisi)
 3. BÖLÜM 3: Gol Modeli → **[Gol Model Raporu](models/goals_model.md)**
 4. BÖLÜM 4: 1X2 Maç Sonucu Modeli → **[1X2 Model Raporu](models/outcome_1x2_model.md)**
-5. BÖLÜM 5: Sayım Modelleri → [Korner](models/corners_model.md) · [Kart](models/cards_model.md) · [Kurtarış](models/saves_model.md) · [Ofsayt](models/offsides_model.md) · [Taç](models/throws_model.md)
+5. BÖLÜM 5: Sayım Modelleri → [Korner](models/corners_model.md) · [Kart](models/cards_model.md) · [Kurtarış](models/saves_model.md) · [Ofsayt](models/offsides_model.md)
 6. [BÖLÜM 6: Piyasa, Bahis ve Edge Gerçeği (Holdout Oran Denetimi)](#bölüm-6-piyasa-bahis-ve-edge-gerçeği-holdout-oran-denetimi)
 7. BÖLÜM 7: Reddedilen Deneyler → her modelin kendi raporunda
 8. [BÖLÜM 8: Metodolojik Anayasa & Sıfır Sızıntı (Zero-Leakage)](#bölüm-8-metodolojik-anayasa--sıfır-sızıntı-zero-leakage)
@@ -42,7 +42,6 @@ Premier League Model platformu; İngiltere Premier League maçları için maç �
 | **[1.5 & 3.5 & BTTS](models/goals_model.md)** | $13 \times 13$ skor matrisi marjinali (bağımsız Poisson × DC $\tau$), lojistik 1X2'ye (`v1.4`) hizalı | 60 Özellik | 1.140 Maç | O1.5/O2.5/O3.5/KG kalibratörleri aktif; KG LL `0.6805` (pazar kapısı geçemedi, etiket kapalı) | Tüm pazarlar ve 1X2 aynı matristen, tutarlı | **Üretimde Aktif (KG etiketi kapalı)** |
 | **[1X2 Maç Sonucu](models/outcome_1x2_model.md)** | L2 Çok Terimli Lojistik (`v1.4`, $C=0.003$) + OOF sıcaklık/bias | 74 Özellik | 304 Maç (+ 1.140 3S) | **Holdout LL `1.024`**, Brier `0.616`, RPS `0.2073`, İsabet `%50.33`; 3S Pooled LL `0.9732` | Sınıf-Prior: `1.092` ($P=\%99.98$) | **Üretimde Aktif (`v1.4`)** |
 | **[Korner Sayımı](models/corners_model.md)** | Sabit Ortalama (`training_mean`) | 10 Aday | 322 Maç | **RMSE `3.2276`**, MAE `2.6601`; geliştirme dış sezon 1/2 | Ortalama ile aynı | **[Baseline] Ortalamada** |
-| **[Taç Atışı Sayımı](models/throws_model.md)** | Ridge Regresyonu (`ridge_100`) | 14 Özellik | 322 Maç | **RMSE `6.9994`**, MAE `5.5780`, $R^2$ `0.0932`; dış sezon 2/2 | Lig Ortalaması: `7.3884` | **Üretimde Aktif** |
 | **[Ofsayt Sayımı](models/offsides_model.md)** | Ridge Regresyonu (`ridge_250`) | 10 Özellik | 322 Maç | **RMSE `1.9263`**, MAE `1.5386`, $R^2$ `0.0931`; dış sezon 2/2 | Lig Ortalaması: `2.0356` | **Üretimde Aktif** |
 | **[Kart Sayımı](models/cards_model.md)** | Sabit Ortalama (`training_mean`) | 11 Aday | 322 Maç | **RMSE `1.9744`**, MAE `1.5783`; geliştirme dış sezon 1/2 | Ortalama ile aynı | **[Baseline] Ortalamada** |
 | **[Kurtarış Sayımı](models/saves_model.md)** | Sabit Ortalama (`training_mean`) | 13 Aday | 322 Maç | **RMSE `2.3633`**, MAE `1.9085`; geliştirme dış sezon 0/2 | Ortalama ile aynı | **[Baseline] Ortalamada** |
@@ -123,9 +122,9 @@ Taşındı: **[1X2 Model Raporu](models/outcome_1x2_model.md)** · ayrıntılı 
 
 ---
 
-## BÖLÜM 5: Sayım & Maç Dinamikleri Modelleri (Korner, Kart, Kurtarış, Ofsayt, Taç)
+## BÖLÜM 5: Sayım & Maç Dinamikleri Modelleri (Korner, Kart, Kurtarış, Ofsayt; taç modeli 8 Aralık 2026'da kaldırıldı)
 
-Her sayım modelinin kendi raporu var: [Korner](models/corners_model.md) · [Kart](models/cards_model.md) · [Kurtarış](models/saves_model.md) · [Ofsayt](models/offsides_model.md) · [Taç](models/throws_model.md). Ortak seçim kuralları Bölüm 8 madde 7'dedir.
+Her sayım modelinin kendi raporu var: [Korner](models/corners_model.md) · [Kart](models/cards_model.md) · [Kurtarış](models/saves_model.md) · [Ofsayt](models/offsides_model.md). Ortak seçim kuralları Bölüm 8 madde 7'dedir.
 
 ---
 
@@ -183,7 +182,7 @@ api_integration_mapping:
     endpoint: "GET /api/predict -> goals { over_1.5, over_2.5, over_3.5, btts_pct, btts_prediction, team_totals, expected_*_goals }  # goals_models_v1 (skor matrisi)"
     components: ["MatchPredictionTab.jsx"]
   secondary_metrics:
-    endpoint: "GET /api/predict -> corners, cards, saves, offsides, throws"
+    endpoint: "GET /api/predict -> corners, cards, saves, offsides, shots"
     components: ["MatchPredictionTab.jsx"]
   backtest_audit:
     endpoint: "GET /api/audit/goals"

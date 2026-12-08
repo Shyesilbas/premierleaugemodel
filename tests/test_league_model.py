@@ -273,9 +273,14 @@ def test_goal_model_evaluation_trains_on_earlier_unlocked_seasons_only_and_the_p
                           "home_score": [1.0, 2.0, 0.0, 1.0, 3.0, np.nan, 1.0, 0.0], "away_score": [0.0, 2.0, 1.0, 1.0, 0.0, np.nan, 1.0, 2.0]})
     assert played_before(table, "2025_26")["season"].unique().tolist() == ["2023_24", "2024_25"]
     assert "2026_27" not in played_before(table, "2027_28")["season"].unique() and len(played_before(table, "2023_24")) == 0
-    decision = {m: {"serving": "pl_feature_model" if m in ("over_15", "over_25") else "baseline"} for m in GOAL_MARKETS}
-    gate = {m: "model" if decision[m]["serving"] == "pl_feature_model" else "baseline" for m in GOAL_MARKETS}
-    assert gate == {"over_15": "model", "over_25": "model", "over_35": "baseline", "btts": "baseline"}
+    from src.models.train_league_goals import market_gates
+
+    decision = {"over_15": {"serving": "pl_feature_model", "passing_candidates": ["pl_feature_model"]},
+                "over_25": {"serving": "current", "passing_candidates": ["current", "pl_feature_model"]},  # served model passed, another won
+                "over_35": {"serving": "current", "passing_candidates": ["current"]},
+                "btts": {"serving": "baseline", "passing_candidates": []}}
+    assert market_gates(decision) == {"over_15": "model", "over_25": "model", "over_35": "baseline", "btts": "baseline"}
+    assert set(market_gates(decision)) == set(GOAL_MARKETS)
 
 
 def test_elo_tuning_difference_ignores_the_match_itself_and_later_results():

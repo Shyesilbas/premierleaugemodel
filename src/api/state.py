@@ -38,7 +38,6 @@ fix_2627_path = RAW_DIR / f"fixtures_{DEFAULT_SEASON}.json"
 
 MODEL_ARTIFACT_FILENAMES = (
     "corner_model_v1.joblib",
-    "throws_model_v1.joblib",
     "saves_model_v1.joblib",
     "outcome_models_v1.joblib",
     "goals_models_v1.joblib",
@@ -56,7 +55,6 @@ _RELOAD_SETTLE_NS = 2_000_000_000  # do not read files a sync script may still b
 df_matches: pd.DataFrame = pd.DataFrame()
 df_features: pd.DataFrame = pd.DataFrame()
 corner_artifact: Optional[Dict[str, Any]] = None
-throws_artifact: Optional[Dict[str, Any]] = None
 saves_artifact: Optional[Dict[str, Any]] = None
 outcome_artifact: Optional[Dict[str, Any]] = None
 goals_artifact: Optional[Dict[str, Any]] = None
@@ -217,14 +215,13 @@ def reload_runtime_datasets() -> None:
     """Reload data files and all 7 production model artifacts into this API worker."""
     global df_matches, df_features, raw_fixtures_2627, teams_dict, match_stats_map
     global teams_list, _matches_prepared, _long_history, _played_matches, CURRENT_SEASON, _live_state_cache
-    global corner_artifact, throws_artifact, saves_artifact
+    global corner_artifact, saves_artifact
     global outcome_artifact, goals_artifact, offside_artifact, cards_artifact, shots_artifact
     global all_players, player_registry_map, _player_logs_dict, _player_cards_dict
     global _loaded_data_version
 
     version = current_data_version()
     corner_artifact = _load_artifact("corner_model_v1.joblib")
-    throws_artifact = _load_artifact("throws_model_v1.joblib")
     saves_artifact = _load_artifact("saves_model_v1.joblib")
     outcome_artifact = _load_artifact("outcome_models_v1.joblib")
     goals_artifact = _load_artifact("goals_models_v1.joblib")

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Outer-season evaluation of the goal-market models of a TheStatsAPI league.
+"""Outer-season evaluation of the goal-market models of a national league.
 
 Usage: python3 -m src.models.evaluate_league_goal_models --competition <league_key>
 
 Candidates, each fitted on earlier seasons only and scored on every outer season (2024/25, 2025/26; the locked season is reported,
 never used in the decision):
-* ``current``: the production model, two Poisson rate models on the 118 league features (``train_league_model.fit_goals``);
+* ``current``: the production model, two Poisson rate models on the league features (``train_league_model.fit_goals``);
 * ``pl_feature_model``: the Premier League's goal model (``train_goals.select_blend_config`` picks the feature set and penalty on
   forward folds of the training seasons, ``FeatureGoalModel`` fits it) on the Premier League feature definitions;
 * ``dixon_coles``: team attack and defence strengths with a 365-day half-life, no features.
@@ -91,7 +91,7 @@ def season_rows(name: str, matrices: np.ndarray, test: pd.DataFrame, train: pd.D
 def main() -> None:
     configure_logging()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--competition", required=True, help="competition key from config/competitions.yaml (a TheStatsAPI league)")
+    parser.add_argument("--competition", required=True, help="competition key from config/competitions.yaml (a domestic league)")
     args = parser.parse_args()
     comp = get_competition(args.competition)
     conn = get_db()
@@ -100,7 +100,7 @@ def main() -> None:
     finally:
         conn.close()
     base = build_league_features(matches)
-    columns = [c for c in feature_columns(base) if base[c].notna().any()]
+    columns = [c for c in feature_columns(base) if base.loc[base["home_score"].notna(), c].nunique() > 1]  # the same set train_league_model uses
     parity = build_parity_features(matches, lines)
     walk = walk_forward(base, columns, {})["rows"]["model"].set_index("match_id")  # calibrated 1X2 of the production model, fold by fold
     seasons = sorted(base.loc[base["home_score"].notna(), "season"].unique())

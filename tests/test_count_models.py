@@ -14,7 +14,6 @@ from src.models.train_cards import CURATED_FEATURES as CARD_FEATURES, train_card
 from src.models.train_corners import CURATED_FEATURES as CORNER_FEATURES, train_corners_model
 from src.models.train_offsides import CURATED_FEATURES as OFFSIDE_FEATURES, train_offsides_model
 from src.models.train_saves import CURATED_FEATURES as SAVE_FEATURES, train_saves_model
-from src.models.train_throws import CURATED_FEATURES as THROW_FEATURES, train_throws_model
 
 LOGGER = logging.getLogger("test_count_models")
 
@@ -87,7 +86,6 @@ def test_saved_artifact_carries_the_keys_the_api_reads():
 
 TRAINERS = [
     ("corners", train_corners_model, CORNER_FEATURES, "total_corners", "corner_model_v1.joblib"),
-    ("throws", train_throws_model, THROW_FEATURES, "total_throws", "throws_model_v1.joblib"),
     ("saves", train_saves_model, SAVE_FEATURES, "total_saves", "saves_model_v1.joblib"),
     ("cards", train_cards_model, CARD_FEATURES, "total_cards", "cards_model_v1.joblib"),
     ("offsides", train_offsides_model, OFFSIDE_FEATURES, "total_offsides", "offside_model_v1.joblib"),

@@ -1,9 +1,9 @@
-"""Pre-match prediction for a national league fed by TheStatsAPI, in the response shape of the Premier League predictor.
+"""Pre-match prediction for a national league (TheStatsAPI or the official league feed), in the response shape of the Premier League predictor.
 
 The features of every match, played or not, come from ``build_league_features`` (the same function that built the
 training table), so a prediction for an upcoming match uses exactly what the model was trained on. What is served depends
 on the walk-forward gate stored in the artifact: the fitted model, or - when the model was not shown to beat the Elo
-baseline - the Elo baseline, labelled as a baseline. Count markets (corners, cards, throws, offsides, saves) come from the count models of
+baseline - the Elo baseline, labelled as a baseline. Count markets (corners, cards, offsides, saves) come from the count models of
 ``train_league_counts`` through the Premier League's own ``predict_count_market``; a market whose model did not pass the
 skill gate (or has no artifact) is the training mean (or the league running average) and is labelled ``baseline``.
 """
@@ -30,13 +30,12 @@ from src.models.train_match_outcome import ordered_probabilities
 
 LABELS = [0, 1, 2]
 MAX_GOALS = 12
-COUNT_PRIORS = {"corners": 9.8, "cards": 4.2, "throws": 33.0, "saves": 7.0, "shots": 24.0, "offsides": 3.5}
-COUNT_COLUMNS = {"corners": "total_corners", "cards": "total_cards", "throws": "total_throws", "saves": "total_saves", "shots": "total_shots"}
-LINES = {"corners": (8.5, 9.5, 10.5), "cards": (3.5, 4.5, 5.5), "throws": (33.5, 34.5, 36.5), "offsides": (2.5, 3.5, 4.5)}
+COUNT_PRIORS = {"corners": 9.8, "cards": 4.2, "saves": 7.0, "shots": 24.0, "offsides": 3.5}
+COUNT_COLUMNS = {"corners": "total_corners", "cards": "total_cards", "saves": "total_saves", "shots": "total_shots"}
+LINES = {"corners": (8.5, 9.5, 10.5), "cards": (3.5, 4.5, 5.5), "offsides": (2.5, 3.5, 4.5)}
 # market -> (artifact file, share stem for the home/away split, clip range, thresholds whose over probabilities are served)
 COUNT_MODELS = {"corners": ("corner_model_v1.joblib", "corners_for", 0.0, 40.0, (8, 9, 10)),
                 "cards": ("cards_model_v1.joblib", "cards_for", 0.0, 20.0, (3, 4, 5)),
-                "throws": ("throws_model_v1.joblib", "throws", 10.0, 80.0, (33, 34, 36)),
                 "saves": ("saves_model_v1.joblib", "saves", 0.0, 25.0, ()),
                 "offsides": ("offside_model_v1.joblib", "offsides_for", 0.0, 20.0, (2, 3, 4))}
 BASELINE_NOTE = "Model, Elo temelli referans olasılıklarından ayırt edilemedi; Elo temelli referans gösteriliyor."
@@ -56,7 +55,7 @@ def _table(competition_id: int, stamp: Tuple[int, int]) -> pd.DataFrame:
         conn.close()
 
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=4)  # one per national league with a model
 def _parity_table(competition_id: int, stamp: Tuple[int, int]) -> pd.DataFrame:
     """Feature table with the Premier League's definitions; the count models were trained on its columns (takes about half a minute)."""
     conn = get_db()
@@ -87,12 +86,22 @@ def artifact_for(competition_key: str) -> Optional[Dict[str, Any]]:
 
 
 def _running_mean(history: pd.DataFrame, name: str) -> float:
-    column = COUNT_COLUMNS.get(name)
-    values = history[column].dropna() if column in history else pd.Series(dtype=float)
-    if name == "offsides":
-        values = (history["home_offsides"] + history["away_offsides"]).dropna()
+    values = _totals(history, name)
     prior = COUNT_PRIORS[name]
     return float((values.sum() + prior * 10.0) / (len(values) + 10.0))
+
+
+def _totals(history: pd.DataFrame, name: str) -> pd.Series:
+    """Recorded match totals of a count statistic (both sides summed when the table has no total column)."""
+    if name in ("offsides", "shots"):
+        return (history[f"home_{name}"] + history[f"away_{name}"]).dropna()
+    column = COUNT_COLUMNS.get(name)
+    return history[column].dropna() if column in history else pd.Series(dtype=float)
+
+
+def _recorded(history: pd.DataFrame, name: str) -> bool:
+    """Whether the league has any recorded value of a count statistic before this match."""
+    return not _totals(history, name).empty
 
 
 def _count_block(name: str, expected: float, skill: str = "baseline", home_share: float = 0.5,
@@ -105,11 +114,13 @@ def _count_block(name: str, expected: float, skill: str = "baseline", home_share
     return block
 
 
-def _count_market(competition_key: str, name: str, rows: pd.DataFrame, history: pd.DataFrame) -> Dict[str, Any]:
+def _count_market(competition_key: str, name: str, rows: pd.DataFrame, history: pd.DataFrame) -> Optional[Dict[str, Any]]:
     """One count market: the model's expectation when an artifact exists, otherwise the league running average.
 
     ``rows`` is the match's row of the Premier League-definition table (``_parity_table``), the columns the count models were trained on.
     """
+    if not _recorded(history, name):  # the league's feed never records this statistic
+        return None
     running = _running_mean(history, name)
     spec = COUNT_MODELS.get(name)
     artifact = count_artifact_for(competition_key, name) if spec else None
@@ -183,7 +194,7 @@ def compute_league_prediction(home_id: int, away_id: int, match_id: Optional[int
         conn.close()
     names = (row["home_name"], row["away_name"])
     favorite = names[0] if p_home >= max(p_draw, p_away) else (names[1] if p_away >= max(p_home, p_draw) else "Beraberlik")
-    counts = {name: _count_market(comp.key, name, parity_row, history) for name in ("corners", "cards", "throws", "saves", "shots", "offsides")}
+    counts = {name: _count_market(comp.key, name, parity_row, history) for name in ("corners", "cards", "saves", "shots", "offsides")}
     return {
         "home_team": {"id": int(row["home_id"]), "name": names[0], "abbr": (info["home_abbr"] if info else None) or names[0][:3].upper(), "logo": info["home_logo"] if info else None},
         "away_team": {"id": int(row["away_id"]), "name": names[1], "abbr": (info["away_abbr"] if info else None) or names[1][:3].upper(), "logo": info["away_logo"] if info else None},
@@ -204,6 +215,6 @@ def compute_league_prediction(home_id: int, away_id: int, match_id: Optional[int
         "corners": counts["corners"], "cards": counts["cards"],
         "referee": {"name": (info["referee_name"] if info else None) or "Atanmadı", "avg_cards": round(float(parity_row["referee_avg_cards"].iloc[0]), 1),
                     "avg_fouls": round(float(parity_row["referee_avg_fouls"].iloc[0]), 1)},
-        "throws": counts["throws"], "saves": counts["saves"], "shots": counts["shots"], "offsides": counts["offsides"],
+        "saves": counts["saves"], "shots": counts["shots"], "offsides": counts["offsides"],
         "lineup_analysis": None,
     }

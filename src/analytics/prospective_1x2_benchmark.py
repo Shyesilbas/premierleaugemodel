@@ -6,7 +6,7 @@ while the API's local fixture/data snapshot is current. Each forecast is kept in
 an append-only JSONL log. ``score`` uses the latest saved forecast made before
 kickoff for each completed match, grouped by production-artifact fingerprint.
 
-``--competition`` picks the league (default ``premier_league``). A national league fed by TheStatsAPI keeps its own
+``--competition`` picks the league (default ``premier_league``). A national league (Bundesliga, La Liga, Serie A) keeps its own
 log in ``data/competitions/<key>/processed/``, takes its forecasts from the same function that serves the match page
 (``compute_league_prediction``), reads results from ``data/football.db`` and writes ``prospective_1x2_scorecard_<key>.json``.
 """
@@ -83,7 +83,7 @@ def _read_forecast_log(path: Path = FORECAST_LOG) -> List[Dict[str, Any]]:
     return rows
 
 
-def _snapshot_league(horizon_days: int, target: Targets) -> int:
+def _snapshot_league(horizon_days: int, target: Targets, horizon_hours: float | None = None) -> int:
     """League snapshot: the saved probabilities are exactly what the match page serves (``compute_league_prediction``)."""
     from src.api.league_prediction import artifact_for, compute_league_prediction, _stamp, _table
     from src.competitions.registry import get_competition
@@ -95,7 +95,7 @@ def _snapshot_league(horizon_days: int, target: Targets) -> int:
     goals_path = target.goals_model
     rates = (joblib.load(goals_path) if goals_path.exists() else artifact).get("base_rates", {})  # the file whose model serves the goal markets
     now = datetime.now(timezone.utc)
-    horizon = now + timedelta(days=horizon_days)
+    horizon = now + (timedelta(hours=horizon_hours) if horizon_hours is not None else timedelta(days=horizon_days))
     artifact_hash = _artifact_fingerprint(target.model)
     goal_hash = _artifact_fingerprint(goals_path) if goals_path.exists() else artifact_hash
     saved_today = {(str(r.get("match_id")), r.get("artifact_sha256"), r.get("goal_artifact_sha256"), str(r.get("prediction_made_at_utc", ""))[:10])
@@ -138,7 +138,8 @@ def _snapshot_league(horizon_days: int, target: Targets) -> int:
         with target.forecast_log.open("a", encoding="utf-8") as stream:
             for row in new_rows:
                 stream.write(json.dumps(row, ensure_ascii=False) + "\n")
-    print(f"Saved {len(new_rows)} pre-kickoff forecasts within {horizon_days} days; log: {target.forecast_log}; artifact: {artifact_hash[:12]}")
+    window = f"{horizon_hours:g} hours" if horizon_hours is not None else f"{horizon_days} days"
+    print(f"Saved {len(new_rows)} pre-kickoff forecasts within {window}; log: {target.forecast_log}; artifact: {artifact_hash[:12]}")
     return len(new_rows)
 
 
@@ -155,7 +156,7 @@ def snapshot(
     elif horizon_days < 1:
         raise ValueError("horizon-days must be positive")
     if competition != DEFAULT_COMPETITION:
-        return _snapshot_league(horizon_days, targets(competition))
+        return _snapshot_league(horizon_days, targets(competition), horizon_hours)
     if not FEATURES_PATH.exists() or not MODEL_PATH.exists():
         raise FileNotFoundError("Features or production 1X2 artifact is missing")
 
