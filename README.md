@@ -172,6 +172,7 @@ Sık kullanılan komutlar:
 | La Liga | `python3 -m src.ingest.sync_laliga_match_data --workers 4` |
 | Serie A | `python3 -m src.ingest.sync_seriea_match_data --workers 4` |
 | Lig piyasa değerleri | `python3 -m src.ingest.fetch_transfermarkt_league --competition <anahtar> --skip-history` |
+| Lig piyasa değeri geçmişleri | `python3 -m src.ingest.fetch_transfermarkt_league --competition <anahtar> --history-workers 10` |
 | Türetilmiş PL tablolarını yeniden kur | `python3 -m src.pipeline.rebuild` |
 
 Bütün araçların listesi `python3 -m src.ingest` komutuyla görülür; her aracın `--help` çıktısı vardır. Tam referans: [docs/scripts_reference.md](docs/scripts_reference.md).
@@ -179,7 +180,7 @@ Bütün araçların listesi `python3 -m src.ingest` komutuyla görülür; her ar
 Uyarılar:
 
 - Ham dosyalar bir kez indirildikten sonra tekrar indirilmez; senkronlar yalnızca eksikleri çeker.
-- `transfermarkt-api.fly.dev` hız sınırlıdır: sıralı isteklerde yaklaşık saniyede 1, paralelde hemen 429 döner. Piyasa değeri geçmişlerini sıralı ve bekleme süreli çekin.
+- Piyasa değeri geçmişleri doğrudan Transfermarkt'ın kendi `ceapi` ucundan çekilir (`fetch_transfermarkt_league --history-workers 10`: 10 paralel istekte 429 görülmedi). Aracı `transfermarkt-api.fly.dev` yaklaşık 2 saniyede bir isteğe izin verir; geçmişler için kullanılmaz.
 - Veritabanına dosya olarak bakmayın; `sqlite3 data/football.db "SELECT ... LIMIT 5;"` kullanın.
 
 ---

@@ -626,7 +626,7 @@ def export_players(ex: Exporter, competition: str, seasons: list[str], current: 
             ex.get(f"/api/players/{pid}/market-value-history?" + _q(name=player.get("name")), optional=True, once=once)
         elif player.get("tm_id") and player.get("market_value_eur") and str(player["tm_id"]) in stored_histories:
             # the modal asks by Transfermarkt id (the feed id is numeric too) with the feed's spelling of the name;
-            # only histories already stored, so the export never calls transfermarkt-api.fly.dev (rate limited,
+            # only histories already stored, so the export never calls Transfermarkt (one request per player,
             # up to 4 s a player); a player whose history arrives later gets the file then (it is still missing)
             ex.get(f"/api/players/{player['tm_id']}/market-value-history?" + _q(name=player.get("name")), optional=True, once=once)
 

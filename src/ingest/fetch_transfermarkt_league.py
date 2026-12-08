@@ -23,7 +23,8 @@ Writes: raw pages and history JSON under ``data/competitions/<key>/raw/transferm
         (both with ``competition_id``) and ``player_market_value_history_cache``.
         Files that already exist are not fetched again, so a run can be repeated or resumed; --offline only loads them.
 Needs:  no key. Requests are spaced (about 2.5 s) because the site blocks fast clients; a full league of five seasons
-        is about 100 pages plus one history request per player (roughly an hour).
+        is about 100 pages plus one history request per player (roughly an hour one at a time;
+        ``--history-workers 10`` downloads the histories in parallel, a few minutes for 5,000 players).
 """
 
 from __future__ import annotations
@@ -34,8 +35,11 @@ import json
 import logging
 import re
 import sqlite3
+import threading
 import time
 import unicodedata
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -53,6 +57,7 @@ PROVIDER = "transfermarkt"
 BASE = "https://www.transfermarkt.com"
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 REQUEST_INTERVAL = 2.5
+HISTORY_WORKER_INTERVAL = 0.2  # per parallel history worker
 # Words that only mark the club form ("FC", "CF", "de"), dropped before two names are compared.
 NAME_NOISE = {"fc", "cf", "ud", "cd", "rcd", "ca", "sd", "rc", "sad", "club", "de", "del", "la", "balompie",
               "1", "sc", "sport", "sv", "fsv",  # German club forms: "1. FC Köln", "Sport-Club Freiburg", "1. FSV Mainz 05"
@@ -174,6 +179,7 @@ class Client:
         self.interval = interval
         self.last = 0.0
         self.requests = 0
+        self.status: Counter = Counter()  # HTTP status per answer, so a run reports its 403/429 count
 
     def get(self, url: str, as_json: bool = False) -> Any:
         for attempt in range(5):
@@ -188,6 +194,7 @@ class Client:
                 logger.warning("%s: %s (attempt %d)", url, exc, attempt + 1)
                 time.sleep(10 * (attempt + 1))
                 continue
+            self.status[response.status_code] += 1
             if response.status_code == 200:
                 return response.json() if as_json else response.text
             if response.status_code == 404:
@@ -263,22 +270,48 @@ def stored_history(raw: Path, player_id: str) -> Optional[Path]:
     return next(raw.parents[2].glob(f"*/raw/{PROVIDER}/players/{name}"), None)
 
 
-def fetch_histories(client: Optional[Client], raw: Path, player_ids: List[str]) -> Dict[str, Dict[str, Any]]:
-    histories = {}
-    for index, player_id in enumerate(player_ids, 1):
-        path = stored_history(raw, player_id) or raw / "players" / f"{player_id}_market_value.json"
-        if path.exists():
-            graph = json.loads(path.read_text(encoding="utf-8"))
-        elif client is None:
-            continue
+def fetch_histories(client: Optional[Client], raw: Path, player_ids: List[str], workers: int = 1) -> Dict[str, Dict[str, Any]]:
+    """Each player's value graph, read from disk or downloaded once. ``workers`` > 1 downloads the missing graphs in
+    parallel (the site's ``ceapi`` answered 100 requests from 10 workers in 1.5 s without a 429; the mirror
+    ``transfermarkt-api.fly.dev`` allows about one request every 2 s), each worker spacing its own requests."""
+    paths = {player_id: stored_history(raw, player_id) or raw / "players" / f"{player_id}_market_value.json"
+             for player_id in player_ids}
+    missing = [player_id for player_id, path in paths.items() if not path.exists()]
+    if client is not None and missing:
+        logger.info("value histories: %d stored, %d to download with %d worker(s)", len(paths) - len(missing),
+                    len(missing), workers)
+
+        def download(player_id: str, worker: Client) -> None:
+            graph = worker.get(f"{BASE}/ceapi/marketValueDevelopment/graph/{player_id}", as_json=True)
+            if graph is not None:
+                write_json(paths[player_id], graph)
+
+        if workers <= 1:
+            for index, player_id in enumerate(missing, 1):
+                download(player_id, client)
+                if index % 100 == 0:
+                    logger.info("value histories: %d / %d", index, len(missing))
         else:
-            graph = client.get(f"{BASE}/ceapi/marketValueDevelopment/graph/{player_id}", as_json=True)
-            if graph is None:
-                continue
-            write_json(path, graph)
-            if index % 100 == 0:
-                logger.info("value histories: %d / %d", index, len(player_ids))
-        histories[player_id] = graph
+            local = threading.local()
+            clients: List[Client] = []
+
+            def task(player_id: str) -> None:
+                if not hasattr(local, "client"):
+                    local.client = Client(interval=HISTORY_WORKER_INTERVAL)
+                    clients.append(local.client)
+                download(player_id, local.client)
+
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                for index, _ in enumerate(pool.map(task, missing), 1):
+                    if index % 500 == 0:
+                        logger.info("value histories: %d / %d", index, len(missing))
+            client.requests += sum(c.requests for c in clients)
+            for c in clients:
+                client.status.update(c.status)
+    histories = {}
+    for player_id, path in paths.items():
+        if path.exists():
+            histories[player_id] = json.loads(path.read_text(encoding="utf-8"))
     return histories
 
 
@@ -333,7 +366,7 @@ def load(conn: sqlite3.Connection, competition_id: int, teams_by_season: Dict[st
 
 
 def run(competition_key: str, seasons: Optional[List[str]] = None, skip_history: bool = False, offline: bool = False,
-        download_only: bool = False) -> Dict[str, int]:
+        download_only: bool = False, history_workers: int = 1) -> Dict[str, int]:
     comp = get_competition(competition_key)
     if not comp.transfermarkt_code:
         raise SystemExit(f"{comp.key} has no transfermarkt_code in config/competitions.yaml")
@@ -349,7 +382,7 @@ def run(competition_key: str, seasons: Optional[List[str]] = None, skip_history:
             logger.info("%s: %d clubs, %d players", season, len(parsed[season]["mapping"]),
                         sum(len(s) for s in parsed[season]["squads"].values()))
         names = {p["tm_player_id"]: p["name"] for season in parsed.values() for squad in season["squads"].values() for p in squad}
-        histories = {} if skip_history else fetch_histories(client, raw, sorted(names, key=int))
+        histories = {} if skip_history else fetch_histories(client, raw, sorted(names, key=int), history_workers)
         mapping = {season: {str(tm): team for tm, team in p["mapping"].items()} for season, p in parsed.items()}
         write_json(raw / "club_mapping.json", {"competition": comp.key, "tm_club_id_to_team_id": mapping})
         write_json(raw / "squads.json", {season: {str(tm): squad for tm, squad in p["squads"].items()} for season, p in parsed.items()})
@@ -360,6 +393,8 @@ def run(competition_key: str, seasons: Optional[List[str]] = None, skip_history:
     finally:
         conn.close()
     counts["requests"] = client.requests if client else 0
+    if client:
+        counts["http_status"] = dict(client.status)
     logger.info("%s Transfermarkt: %s", comp.key, counts)
     return counts
 
@@ -370,11 +405,13 @@ def main() -> None:
     parser.add_argument("--competition", required=True, help="competition key from config/competitions.yaml (needs transfermarkt_code)")
     parser.add_argument("--seasons", nargs="+", help="season labels such as 2023_24; default: every season in the database")
     parser.add_argument("--skip-history", action="store_true", help="skip the per-player dated value histories")
+    parser.add_argument("--history-workers", type=int, default=1,
+                        help="parallel downloads of the missing value histories (10 measured without a 429); default 1")
     parser.add_argument("--offline", action="store_true", help="load the files already on disk, no network")
     parser.add_argument("--download-only", action="store_true",
                         help="write the raw files (and squads.json, club_mapping.json) but nothing to the database")
     args = parser.parse_args()
-    run(args.competition, args.seasons, args.skip_history, args.offline, args.download_only)
+    run(args.competition, args.seasons, args.skip_history, args.offline, args.download_only, args.history_workers)
 
 
 if __name__ == "__main__":

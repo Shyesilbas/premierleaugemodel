@@ -620,10 +620,13 @@ def get_player_market_value_history(player_id: str, name: Optional[str] = None):
         if not cached_data and tm_id:
             try:
                 import urllib.request
-                url = f"https://transfermarkt-api.fly.dev/players/{tm_id}/market_value"
-                req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+
+                from src.ingest.fetch_transfermarkt_league import BASE, USER_AGENT, history_record
+                # the site's own value graph (the transfermarkt-api.fly.dev mirror allows about one request every 2 s)
+                url = f"{BASE}/ceapi/marketValueDevelopment/graph/{tm_id}"
+                req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
                 with urllib.request.urlopen(req, timeout=4) as resp:
-                    cached_data = json.loads(resp.read().decode())
+                    cached_data = history_record(tm_id, json.loads(resp.read().decode()))
                     conn.execute(
                         "INSERT OR REPLACE INTO player_market_value_history_cache (tm_id, player_name, data_json, updated_at) VALUES (?, ?, ?, datetime('now'))",
                         (tm_id, resolved_name, json.dumps(cached_data))
