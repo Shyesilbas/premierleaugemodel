@@ -1,7 +1,7 @@
 """Pre-match features for a national league (TheStatsAPI or the league's own official feed).
 
 Two statistic sources feed the same columns (``load_league_matches``): TheStatsAPI's ``stats`` payload, or the per-match
-``team_stats`` payload the official league feeds (Bundesliga/DFL, LaLiga, Lega Serie A) store in one shared ``{home, away}``
+``team_stats`` payload the official league feeds (Bundesliga/DFL, LaLiga, Lega Serie A, LFP) store in one shared ``{home, away}``
 layout. The official feeds carry no big chances, touches in the box or non-penalty xG; penalty attempts are counted from the
 ESPN match events instead, and a 1X2 statistic that a league does not record for at least 95% of its unlocked played matches
 (xG before the feed started, for example) is left out as a whole rather than mixing real seasons with prior-filled ones.
@@ -59,7 +59,7 @@ STAT_PATHS = {
     "np_xg": "$.data.np_expected_goals.all",
 }
 # Official league feeds (derived ``team_stats`` payload, ``{"home": {...}, "away": {...}}``): STAT_PATHS name -> key, None = not recorded.
-LEAGUE_FEED_PROVIDERS = ("BUNDESLIGA", "LALIGA", "LEGASERIEA")
+LEAGUE_FEED_PROVIDERS = ("BUNDESLIGA", "LALIGA", "LEGASERIEA", "LFP")
 TEAM_STATS_KEYS = {
     "xg": "expected_goals", "shots": "shots", "sot": "shots_on_target", "big_chances": None, "possession": "possession",
     "passes": "passes", "accurate_passes": "passes_completed", "touches_box": None, "corners": "corners", "offsides": "offsides",

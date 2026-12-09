@@ -31,7 +31,7 @@ Bu dizin, modül README'lerinin ötesine geçen, birden fazla modülü kesen mim
 | **[reports/models/cards_model.md](reports/models/cards_model.md)** | PL kart sayım modeli, hakem istatistikleri ve dış sezon kapısı kararı (`training_mean` baseline). |
 | **[reports/models/saves_model.md](reports/models/saves_model.md)** | PL kaleci kurtarış sayım modeli ve CV kapısı kararı (`training_mean` baseline). |
 | **[reports/models/offsides_model.md](reports/models/offsides_model.md)** | PL ofsayt sayım modeli (`ridge_250`, dış sezon kapısını geçti). |
-| **[reports/models/national_league_models.md](reports/models/national_league_models.md)** | Bundesliga, La Liga, Serie A: resmi lig akışlarıyla 1X2, gol ve sayım modelleri, walk-forward kapı kararları. |
+| **[reports/models/national_league_models.md](reports/models/national_league_models.md)** | Bundesliga, La Liga, Serie A, Ligue 1: resmi lig akışlarıyla 1X2, gol ve sayım modelleri, walk-forward kapı kararları. |
 
 ---
 

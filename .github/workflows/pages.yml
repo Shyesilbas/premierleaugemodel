@@ -276,7 +276,7 @@ jobs:
           git checkout -- data/competitions/premier_league/processed/1x2_forecast_log.jsonl \
             data/competitions/premier_league/processed/manager_changes.json
           # The national-league forecast logs are committed by the forecast step below; git holds the current copy.
-          for key in bundesliga la_liga serie_a; do
+          for key in bundesliga la_liga serie_a ligue_1; do
             log="data/competitions/$key/processed/1x2_forecast_log.jsonl"
             if git ls-files --error-unmatch "$log" >/dev/null 2>&1; then git checkout -- "$log"; fi
           done
@@ -436,7 +436,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
-          for key in bundesliga la_liga serie_a; do
+          for key in bundesliga la_liga serie_a ligue_1; do
             echo "== $key"
             PYTHONPATH=. python3 -m src.analytics.prospective_1x2_benchmark snapshot --competition "$key" --horizon-hours 24 \
               || echo "[WARN] $key forecast snapshot failed"
@@ -451,7 +451,8 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           PATHS=""
           for p in data/competitions/bundesliga/processed/1x2_forecast_log.jsonl data/competitions/la_liga/processed/1x2_forecast_log.jsonl \
-                   data/competitions/serie_a/processed/1x2_forecast_log.jsonl reports/telegram_notified_league.json; do
+                   data/competitions/serie_a/processed/1x2_forecast_log.jsonl \
+                   data/competitions/ligue_1/processed/1x2_forecast_log.jsonl reports/telegram_notified_league.json; do
             if [ -e "$p" ]; then PATHS="$PATHS $p"; fi
           done
           if [ -z "$PATHS" ] || [ -z "$(git status --porcelain -- $PATHS)" ]; then

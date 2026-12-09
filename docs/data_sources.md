@@ -89,7 +89,7 @@ Dizin düzeni ve ortam değişkenleri: [scripts_reference.md §0](scripts_refere
 - **Script:** `python3 -m src.ingest.sync_ligue1_match_data --seasons <sezon...> [--workers 4] [--rederive]`; "Veri güncelle" düğmesi ve sunucu cron'u `sync_competition --competition ligue_1` ile tek sezonu çalıştırır. Piyasa değeri, fotoğraf ve değer geçmişi: `python3 -m src.ingest.fetch_transfermarkt_league --competition ligue_1 --history-workers 10`.
 - **Ham dosya:** `data/competitions/ligue_1/raw/lfp/fixtures_<sezon>.json`, `raw/lfp/seasons/<sezon>.json`, `raw/lfp/matches/<maç>_match.json`, `raw/lfp/moved_kickoffs.json`, `raw/espn/...`, `raw/transfermarkt/`.
 - **Veritabanı:** `matches` (`competition_id = 61`; korner, taç, şut, isabetli şut, kurtarış, faul, kart, hakem, stadyum), `external_match_payloads` (sağlayıcı `LFP` tür `match`; `ESPN` tür `summary`; türetilmiş `LFP` türler `player_stats`, `team_stats`), `external_match_odds` (`ESPN`), `team_market_values` / `player_market_values` (`competition_id = 61`).
-- **Eksikler:** 2021/22 öncesi teknik direktör (Serie A ve La Liga'da da 2019-2021 yok), 2024/25 öncesi xG; tahmin modeli yok (`has_model: false`).
+- **Eksikler:** 2021/22 öncesi teknik direktör (Serie A ve La Liga'da da 2019-2021 yok), 2024/25 öncesi xG (modelde xG kullanılmaz: oynanmış maçların yalnızca %26'sında var). Tahmin modeli 9 Aralık 2026'dan beri var (`has_model: true`).
 
 ## 3. Dış servisler ve kurallar
 

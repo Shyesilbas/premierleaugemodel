@@ -109,8 +109,8 @@ export const COMPETITIONS = {
     richData: false,
     hasTeamProfile: true,
     hasScoreStates: false,
-    hasModel: false,
-    hasAudit: false,
+    hasModel: true,
+    hasAudit: true,
     syncKinds: ['matches'],
   },
 };

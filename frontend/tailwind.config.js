@@ -104,7 +104,8 @@ export default {
       },
       gridTemplateColumns: {
         versus: '1fr auto 1fr',
-        'compare-row': 'minmax(0, 1fr) 8.5rem minmax(0, 1fr)',
+        'compare-row': 'minmax(0, 1fr) 7.5rem minmax(0, 1fr)',
+        'compare-row-wide': 'minmax(0, 1fr) 11rem minmax(0, 1fr)',
         'manager-table': 'minmax(9rem, 1.5fr) repeat(6, minmax(3.25rem, 1fr))',
       },
     },

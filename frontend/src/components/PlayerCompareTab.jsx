@@ -8,11 +8,11 @@ import { handleTeamBadgeError } from '../utils/imageFallbacks';
 import { computePlayerPercentiles } from '../utils/playerPercentiles';
 import { updateUrlRoute } from '../utils/router';
 import PlayerAvatar from './PlayerAvatar';
-import { Badge } from './common/Badge';
 import { Button } from './common/Button';
 import { Card } from './common/Card';
 import EmptyState from './common/EmptyState';
 import InlineError from './common/InlineError';
+import { PageHeader } from './common/PageHeader';
 import { Select } from './common/Select';
 import Skeleton from './common/Skeleton';
 import { Tabs } from './common/Tabs';
@@ -134,6 +134,52 @@ const GK_CATEGORIES = [
   { id: 'impact', label: 'Puan ve katılım' },
 ];
 
+// Section order of the comparison table; `pass_accuracy` sits with the goalkeeping metrics for a keeper and with
+// passing for an outfield player.
+const SECTION_ORDER = [
+  { id: 'impact', label: 'Puan ve katılım' },
+  { id: 'attack', label: 'Hücum' },
+  { id: 'passing', label: 'Pas ve top' },
+  { id: 'defense', label: 'Savunma ve disiplin' },
+  { id: 'goalkeeper', label: 'Kalecilik ve pas' },
+];
+
+const metricCategory = (metric, gkMode) => (!gkMode && metric.key === 'pass_accuracy' ? 'passing' : metric.category);
+
+// Two columns of equal height for the comparison table. A section that crosses the middle continues at the top of
+// the right column under its title marked "devam", so each column can name the players in its own header.
+function splitSections(sections) {
+  const total = sections.reduce((n, s) => n + s.metrics.length + 1, 0);
+  const half = Math.ceil(total / 2);
+  const left = [];
+  const right = [];
+  let used = 0;
+  for (const section of sections) {
+    const room = half - used;
+    if (room >= section.metrics.length + 1 || (left.length === 0 && room > 1)) {
+      let take = Math.min(section.metrics.length, room - 1);
+      if (section.metrics.length - take < 3) take = section.metrics.length; // no one- or two-row tail
+      left.push({ ...section, metrics: section.metrics.slice(0, take) });
+      used += take + 1;
+      if (take < section.metrics.length) {
+        right.push({ ...section, label: `${section.label} (devam)`, metrics: section.metrics.slice(take) });
+      }
+    } else if (room > 3 && section.metrics.length - (room - 1) >= 3) {
+      // Split a long section rather than leave the left column short.
+      const take = room - 1;
+      left.push({ ...section, metrics: section.metrics.slice(0, take) });
+      used = half;
+      if (take < section.metrics.length) {
+        right.push({ ...section, label: `${section.label} (devam)`, metrics: section.metrics.slice(take) });
+      }
+    } else {
+      used = half;
+      right.push(section);
+    }
+  }
+  return [left, right];
+}
+
 function pickLeader(metric, a, b) {
   if (metric.informational || a == null || b == null || a === b) return null;
   const firstWins = metric.higherIsBetter ? a > b : a < b;
@@ -150,6 +196,7 @@ function PlayerCompareCard({
   excludeId,
   onPick,
   onOpenProfile,
+  leads,
   isLeadingOverall,
 }) {
   const [open, setOpen] = useState(false);
@@ -240,10 +287,7 @@ function PlayerCompareCard({
           )}
 
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="truncate text-sm font-semibold text-text-primary">{player?.name || slot}</span>
-              {isLeadingOverall && <Badge variant="primary" size="sm">Önde</Badge>}
-            </div>
+            <p className="truncate text-sm font-semibold text-text-primary">{player?.name || slot}</p>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-text-secondary">
               {team && (
                 <span className="inline-flex items-center gap-1">
@@ -257,32 +301,41 @@ function PlayerCompareCard({
                   <span>{posLabel}</span>
                 </>
               )}
-              <span aria-hidden="true">·</span>
-              <span className="tabular-nums text-text-tertiary">{summaryText}</span>
+            </div>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs tabular-nums">
+              <span className="text-text-tertiary">{summaryText}</span>
+              {player && avgs && (
+                <>
+                  <span aria-hidden="true" className="text-text-tertiary">·</span>
+                  <span className={isLeadingOverall ? 'font-medium text-accent-teal-800' : 'text-text-tertiary'}>
+                    {leads} metrikte önde
+                  </span>
+                </>
+              )}
             </div>
           </div>
         </div>
 
         <div className="flex shrink-0 items-center justify-end gap-1.5">
           {player && onOpenProfile && (
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => onOpenProfile(player.id)}
               title={`${player.name} profilini aç`}
               aria-label={`${player.name} profilini aç`}
-              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded border border-border bg-background-primary text-text-secondary transition-colors hover:bg-background-tertiary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
-            >
-              <ArrowUpRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-            </button>
+              leftIcon={<ArrowUpRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />}
+            />
           )}
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => (open ? setOpen(false) : openPicker())}
-            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded border border-border bg-background-primary px-2.5 text-xs font-medium text-text-primary transition-colors hover:bg-background-tertiary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+            aria-expanded={open}
+            leftIcon={<Search className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />}
           >
-            <Search className="h-3.5 w-3.5 text-text-secondary" strokeWidth={1.5} aria-hidden="true" />
-            <span>Seç</span>
-          </button>
+            Oyuncu değiştir
+          </Button>
         </div>
       </div>
 
@@ -387,7 +440,7 @@ function CompareRow({ metric, s1, s2, lead }) {
   };
 
   return (
-    <div className="grid grid-cols-compare-row items-center gap-2 px-3 py-2 transition-colors hover:bg-background-secondary">
+    <div className="grid grid-cols-compare-row sm:grid-cols-compare-row-wide items-center gap-2 px-3 py-2 transition-colors hover:bg-background-secondary">
       <div className="flex min-w-0 items-center justify-end gap-2">
         {showBars && v1 != null && (
           <div className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-background-tertiary sm:flex sm:justify-end">
@@ -426,6 +479,35 @@ function CompareRow({ metric, s1, s2, lead }) {
         )}
       </div>
     </div>
+  );
+}
+
+function CompareHeader({ name1, name2 }) {
+  return (
+    <div className="grid grid-cols-compare-row sm:grid-cols-compare-row-wide items-center gap-2 border-b border-border-light px-3 py-2 text-xs font-medium">
+      <span className="truncate text-right text-text-primary">{name1}</span>
+      <span aria-hidden="true" />
+      <span className="truncate text-left text-text-primary">{name2}</span>
+    </div>
+  );
+}
+
+function CompareSection({ section, stats1, stats2 }) {
+  return (
+    <section aria-label={section.label}>
+      <h3 className="px-3 pb-1 pt-3 text-xs font-medium text-text-tertiary">{section.label}</h3>
+      <div className="divide-y divide-border-light">
+        {section.metrics.map((metric) => (
+          <CompareRow
+            key={metric.key}
+            metric={metric}
+            s1={stats1}
+            s2={stats2}
+            lead={pickLeader(metric, stats1?.[metric.key], stats2?.[metric.key])}
+          />
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -537,7 +619,7 @@ export default function PlayerCompareTab({
   const applicableMetrics = useMemo(() => {
     return ALL_METRICS.filter((metric) => {
       if (gkMode && !metric.gk) return false;
-      if (!gkMode && metric.category === 'goalkeeper' && metric.key !== 'pass_accuracy' && metric.key !== 'clean_sheets') return false;
+      if (!gkMode && metric.category === 'goalkeeper' && metric.key !== 'pass_accuracy') return false;
       if (metric.positions && !metric.positions.includes(positionGroup(player1)) && !metric.positions.includes(positionGroup(player2))) return false;
       const v1 = stats1?.[metric.key];
       const v2 = stats2?.[metric.key];
@@ -560,8 +642,19 @@ export default function PlayerCompareTab({
 
   const visibleMetrics = useMemo(() => {
     if (activeCategory === 'all') return applicableMetrics;
-    return applicableMetrics.filter((metric) => metric.category === activeCategory);
-  }, [applicableMetrics, activeCategory]);
+    return applicableMetrics.filter((metric) => metricCategory(metric, gkMode) === activeCategory);
+  }, [applicableMetrics, activeCategory, gkMode]);
+
+  const [leftSections, rightSections] = useMemo(() => {
+    const order = gkMode
+      ? [...SECTION_ORDER.filter((s) => s.id === 'goalkeeper'), ...SECTION_ORDER.filter((s) => s.id !== 'goalkeeper')]
+      : SECTION_ORDER;
+    const sections = order.map((section) => ({
+      ...section,
+      metrics: visibleMetrics.filter((metric) => metricCategory(metric, gkMode) === section.id),
+    })).filter((section) => section.metrics.length > 0);
+    return sections.length > 1 ? splitSections(sections) : [sections, []];
+  }, [visibleMetrics, gkMode]);
 
   // Opta rates rest on few matches early on: say how many per player whenever one is on screen.
   const optaNote = visibleMetrics.some((m) => m.key.startsWith('opta_'))
@@ -571,9 +664,6 @@ export default function PlayerCompareTab({
       .join(', ')
     : null;
 
-  const splitIndex = Math.ceil(visibleMetrics.length / 2);
-  const leftMetrics = visibleMetrics.slice(0, splitIndex);
-  const rightMetrics = visibleMetrics.slice(splitIndex);
 
   const pct1 = useMemo(() => computePlayerPercentiles(player1, data, activeSeason), [player1, data, activeSeason]);
   const pct2 = useMemo(() => computePlayerPercentiles(player2, data, activeSeason), [player2, data, activeSeason]);
@@ -611,7 +701,33 @@ export default function PlayerCompareTab({
 
   return (
     <div className="space-y-4 animate-fade-in">
-      <h1 className="visually-hidden">Oyuncu karşılaştırma</h1>
+      <PageHeader
+        title="Oyuncu karşılaştırma"
+        actions={(
+          <>
+            <div className="w-36">
+              <Select
+                aria-label="Sezon seçin"
+                value={activeSeason}
+                onChange={(e) => setSelectedSeason?.(e.target.value)}
+                options={seasonsList.map((s) => ({
+                  value: s,
+                  label: s === 'all' ? 'Tüm sezonlar' : formatSeasonLabel(s),
+                }))}
+              />
+            </div>
+            <Button
+              variant="secondary"
+              size="md"
+              leftIcon={<ArrowLeftRight className="h-4 w-4" strokeWidth={1.5} />}
+              onClick={handleSwap}
+              title="Oyuncuların yerini değiştir"
+            >
+              Yer değiştir
+            </Button>
+          </>
+        )}
+      />
 
       {/* Compact Dual Player Selector Row */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
@@ -625,6 +741,7 @@ export default function PlayerCompareTab({
           excludeId={resolvedIds.p2}
           onPick={(id) => setPickedIds({ competition: competitionKey, p1: String(id), p2: resolvedIds.p2 })}
           onOpenProfile={onSelectPlayerProfile}
+          leads={leads1}
           isLeadingOverall={leads1 > leads2}
         />
 
@@ -638,54 +755,26 @@ export default function PlayerCompareTab({
           excludeId={resolvedIds.p1}
           onPick={(id) => setPickedIds({ competition: competitionKey, p1: resolvedIds.p1, p2: String(id) })}
           onOpenProfile={onSelectPlayerProfile}
+          leads={leads2}
           isLeadingOverall={leads2 > leads1}
         />
       </div>
 
-      {/* Category Filter + Controls + Lead Score Counter */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-          <Tabs
-            variant="segmented"
-            items={categories}
-            activeKey={activeCategory}
-            onChange={setCategory}
-            ariaLabel="İstatistik kategorileri"
-            className="min-w-0"
-          />
-          {gkMode && <Badge variant="neutral" size="sm">Kaleci modu</Badge>}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="inline-flex shrink-0 items-center gap-2 text-sm tabular-nums" aria-label="Önde olunan metrik sayısı">
-            <span className="max-w-32 truncate font-medium text-text-secondary sm:max-w-24">{player1?.name}</span>
-            <span className="text-base font-semibold text-text-primary">
-              {leads1} - {leads2}
-            </span>
-            <span className="max-w-32 truncate font-medium text-text-secondary sm:max-w-24">{player2?.name}</span>
-          </div>
-
-          <div className="w-32">
-            <Select
-              aria-label="Sezon seçin"
-              value={activeSeason}
-              onChange={(e) => setSelectedSeason?.(e.target.value)}
-              options={seasonsList.map((s) => ({
-                value: s,
-                label: s === 'all' ? 'Tüm sezonlar' : formatSeasonLabel(s),
-              }))}
-            />
-          </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            leftIcon={<ArrowLeftRight className="h-3.5 w-3.5" strokeWidth={1.5} />}
-            onClick={handleSwap}
-            title="Oyuncuların yerini değiştir"
-          >
-            Yer değiştir
-          </Button>
-        </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <Tabs
+          variant="segmented"
+          items={categories}
+          activeKey={activeCategory}
+          onChange={setCategory}
+          ariaLabel="İstatistik kategorileri"
+          className="min-w-0"
+        />
+        {gkMode && (
+          <span className="inline-flex items-center gap-1.5 text-sm text-text-tertiary">
+            <span className="h-1.5 w-1.5 rounded-full bg-accent-teal" aria-hidden="true" />
+            Kaleci karşılaştırması
+          </span>
+        )}
       </div>
 
       {/* 2-Column Compact Comparison Table (fits on one screen on desktop) */}
@@ -696,30 +785,14 @@ export default function PlayerCompareTab({
           </div>
         ) : (
           <div className="grid grid-cols-1 divide-y divide-border-light xl:grid-cols-2 xl:divide-x xl:divide-y-0">
-            <div className="divide-y divide-border-light">
-              {leftMetrics.map((metric) => (
-                <CompareRow
-                  key={metric.key}
-                  metric={metric}
-                  s1={stats1}
-                  s2={stats2}
-                  lead={pickLeader(metric, stats1?.[metric.key], stats2?.[metric.key])}
-                />
-              ))}
-            </div>
-            {rightMetrics.length > 0 && (
-              <div className="divide-y divide-border-light">
-                {rightMetrics.map((metric) => (
-                  <CompareRow
-                    key={metric.key}
-                    metric={metric}
-                    s1={stats1}
-                    s2={stats2}
-                    lead={pickLeader(metric, stats1?.[metric.key], stats2?.[metric.key])}
-                  />
+            {[leftSections, rightSections].filter((column) => column.length > 0).map((column, idx) => (
+              <div key={idx} className="pb-2">
+                <CompareHeader name1={player1?.name} name2={player2?.name} />
+                {column.map((section) => (
+                  <CompareSection key={`${section.id}-${section.label}`} section={section} stats1={stats1} stats2={stats2} />
                 ))}
               </div>
-            )}
+            ))}
           </div>
         )}
         {optaNote && (

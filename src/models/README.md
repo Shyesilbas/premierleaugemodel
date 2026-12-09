@@ -1,6 +1,6 @@
 # Models Module
 
-Trains, calibrates, evaluates, and persists production 1X2 outcome, 13x13 goal score-matrix, and gated regression count models for Premier League, and the same model families for the national leagues (Bundesliga, La Liga, Serie A) through the `train_league_*` trainers.
+Trains, calibrates, evaluates, and persists production 1X2 outcome, 13x13 goal score-matrix, and gated regression count models for Premier League, and the same model families for the national leagues (Bundesliga, La Liga, Serie A, Ligue 1) through the `train_league_*` trainers.
 
 > [!NOTE]
 > **Related Documentation & Runbooks:**

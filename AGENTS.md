@@ -1,6 +1,6 @@
 # premierLeaugeModelApp — Unified Agent Guide
 
-Multi-league football platform (`premier_league` models, `bundesliga` / `la_liga` / `serie_a` national-league models, `champions_league` & `europa_league` data-only): Python 3.12 analytical ETL/modeling/FastAPI service (`src/`) and React 19 / Vite / Tailwind frontend (`frontend/`). Single source of truth for all AI agents (`CLAUDE.md`, `GEMINI.md`, `CODEX.md`, `.cursorrules`, `.windsurfrules`, `.clinerules` point here).
+Multi-league football platform (`premier_league` models, `bundesliga` / `la_liga` / `serie_a` / `ligue_1` national-league models, `champions_league` & `europa_league` data-only): Python 3.12 analytical ETL/modeling/FastAPI service (`src/`) and React 19 / Vite / Tailwind frontend (`frontend/`). Single source of truth for all AI agents (`CLAUDE.md`, `GEMINI.md`, `CODEX.md`, `.cursorrules`, `.windsurfrules`, `.clinerules` point here).
 
 ## Commands
 - **Start dev stack:** `python3 start.py` or `./start.sh` (FastAPI `127.0.0.1:8000`, Vite `localhost:5173`).
@@ -27,8 +27,8 @@ Load the matching skill before modifying code.
   - `goals_models_v1.joblib`: Independent Poisson + Dixon-Coles `13x13` score matrix (60 features, `alpha=10.0`, `dc_weight=0.0`), rescaled to 1X2 probabilities; calibrated O1.5/O2.5/O3.5 & BTTS probabilities (`btts_prediction=null` while `btts_gate` is closed).
   - `outcome_models_v1.joblib`: 74-feature multinomial Logistic Regression (`C=0.001`) + OOF softmax temperature/bias calibrator (`1,833` OOF samples).
   - Count models (`corner`, `offside`, `cards`, `shots`, `saves`; no throw-in model): gated via CV + nested outer-season gate (`offsides`, `cards`, & `shots` active; `corner` & `saves` serve `training_mean` with `model_skill="baseline"`).
-- **Bundesliga / La Liga / Serie A (`models/production/<key>/`):** national-league pipeline on the official league feeds (`team_stats`): 77-feature calibrated logistic 1X2 (gate: beats base rate, not worse than Elo; all three serve `model`), PL goal model (60 features) with per-market gates, gated count models (corners, offsides, cards, saves). Finished matches are served from `walk_forward_v1.joblib` (per-season models fitted only on earlier seasons; no prediction for the first stored season). Report: `docs/reports/models/national_league_models.md`.
-- **UCL / UEL:** Data-only (`competition_id` 2, 3); `/api/predict` returns 404 and `/api/model-audit` is empty (`hasAudit: false`). The Premier League and the three national leagues have `hasAudit: true`; a national league's audit (`league_model_audit.py`) scores finished matches with frozen pre-kickoff or walk-forward predictions only.
+- **Bundesliga / La Liga / Serie A / Ligue 1 (`models/production/<key>/`):** national-league pipeline on the official league feeds (`team_stats`): 77-feature calibrated logistic 1X2 (gate: beats base rate, not worse than Elo; all four serve `model`), PL goal model (60 features) with per-market gates (Ligue 1 serves every goal market as `baseline`), gated count models (corners, offsides, cards, saves). Finished matches are served from `walk_forward_v1.joblib` (per-season models fitted only on earlier seasons; no prediction for the first stored season). Report: `docs/reports/models/national_league_models.md`.
+- **UCL / UEL:** Data-only (`competition_id` 2, 3); `/api/predict` returns 404 and `/api/model-audit` is empty (`hasAudit: false`). The Premier League and the four national leagues have `hasAudit: true`; a national league's audit (`league_model_audit.py`) scores finished matches with frozen pre-kickoff or walk-forward predictions only.
 
 ## Invariants
 - **Zero emoji** in code, comments, docstrings, UI text, reports, and git commits. Use `lucide-react` icons.

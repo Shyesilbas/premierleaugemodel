@@ -3,7 +3,7 @@
 Çok ligli bir futbol analiz platformu. Python 3.12 ile yazılmış bir veri, özellik ve model hattı ile bir FastAPI servisi var; arayüz React 19, Vite ve Tailwind ile yazıldı.
 
 - **Premier League:** maç öncesi tahmin modelleri, model denetim sayfası ve ileriye dönük tahmin kaydı (paper trading).
-- **Bundesliga, La Liga, Serie A:** maç öncesi 1X2, gol ve sayım modelleri (PL ile aynı protokol ve kapılar; ayrıntı: [docs/reports/models/national_league_models.md](docs/reports/models/national_league_models.md)). Fikstür, puan durumu, maç detayı, takım ve oyuncu profilleri, teknik direktör geçmişi, taktik profil, transferler ve Transfermarkt piyasa değerleri PL ile aynı ortak kodla sunulur.
+- **Bundesliga, La Liga, Serie A, Ligue 1:** maç öncesi 1X2, gol ve sayım modelleri (PL ile aynı protokol ve kapılar; ayrıntı: [docs/reports/models/national_league_models.md](docs/reports/models/national_league_models.md)). Fikstür, puan durumu, maç detayı, takım ve oyuncu profilleri, teknik direktör geçmişi, taktik profil, transferler ve Transfermarkt piyasa değerleri PL ile aynı ortak kodla sunulur.
 - **Ligue 1:** yalnızca veri (model henüz yok): fikstür, puan durumu, maç detayı (LFP Opta sayımları, 2024/25'ten xG), takım ve oyuncu profilleri ve Transfermarkt piyasa değerleri diğer liglerle aynı ortak kodla sunulur.
 - **Şampiyonlar Ligi ve Avrupa Ligi:** yalnızca veri, model yok.
 
@@ -38,7 +38,7 @@ Bütün turnuvalar tek bir yapılandırma dosyasında tanımlıdır: [config/com
 | Bundesliga | `bundesliga` | 78 | 2019/20–2026/27 | Yok | DFL açık akışı, ESPN, Transfermarkt |
 | La Liga | `la_liga` | 140 | 2019/20–2026/27 | Yok | laliga.com, ESPN, Transfermarkt |
 | Serie A | `serie_a` | 135 | 2019/20–2026/27 | Yok | Lega Serie A API, ESPN, Transfermarkt |
-| Ligue 1 | `ligue_1` | 61 | 2019/20–2026/27 | Yok | LFP API (ligue1.com), ESPN, Transfermarkt |
+| Ligue 1 | `ligue_1` | 61 | 2019/20–2026/27 | Var | LFP API (ligue1.com), ESPN, Transfermarkt |
 | Şampiyonlar Ligi | `champions_league` | 2 | 2022/23–2026/27 | Yok | UEFA açık API, TheStatsAPI |
 | Avrupa Ligi | `europa_league` | 3 | 2022/23–2026/27 | Yok | UEFA açık API, TheStatsAPI |
 
@@ -256,7 +256,7 @@ Demo, FastAPI uygulamasının statik JSON kopyasıyla çalışır; arka planda s
   2. Güncel sezonu senkronlar.
   3. Yalnızca güncel sezonu yeniden export eder.
   4. Sonucu sürüme geri yükleyip yayınlar.
-- **Kapanmış sezonlar:** Her biri bir kez yazılır ve `_export_state.json` dosyasına kaydedilir. Modeli olan ulusal liglerde (Bundesliga, La Liga, Serie A) kapanmış sezonların her bitmiş maçının maç öncesi tahmini de yazılır; model dosyaları değişince yeniden yazılır.
+- **Kapanmış sezonlar:** Her biri bir kez yazılır ve `_export_state.json` dosyasına kaydedilir. Modeli olan ulusal liglerde (Bundesliga, La Liga, Serie A, Ligue 1) kapanmış sezonların her bitmiş maçının maç öncesi tahmini de yazılır; model dosyaları değişince yeniden yazılır.
 - **Ulusal lig tahmin kaydı ve Telegram:** Her çalışmada 24 saat içinde başlayacak lig maçlarının tahmini kaydedilir, puanlanır ve Telegram'a PL'deki gibi maç öncesi, sonuç ve haftalık özet olarak gönderilir.
 - **Yeni bir lig veya büyük bir veri eklerken:** Ağır işi yerelde yapın:
   1. Senkronları ve önbellekleri doldurun.

@@ -104,7 +104,7 @@ competitions:
     default_season: "2026_27"
     has_npxg: false
     provider: "lfp"
-    has_model: false
+    has_model: true
     transfermarkt_code: "FR1"
     # 18 clubs from 2023/24 (20 before); a negative place counts from the bottom, so the relegation places follow the
     # league size: 2026/27 format (three direct Champions League places, the fourth to its qualifiers)

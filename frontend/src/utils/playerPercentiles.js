@@ -29,7 +29,7 @@ function per90(avgs, key) {
 
 const METRICS_BY_POS = {
   G: [
-    { key: 'avg_rating', label: 'Ortalama reyting', get: (a) => a?.avg_rating, format: fmtOne, higherIsBetter: true },
+    { key: 'avg_rating', label: 'Ortalama puan', get: (a) => a?.avg_rating, format: fmtOne, higherIsBetter: true },
     { key: 'save_pct', label: 'Kurtarış %', get: (a) => a?.save_pct, format: fmtPct, higherIsBetter: true },
     { key: 'saves_per_90', label: 'Kurtarış / 90 dk', get: (a) => a?.saves_per_90, format: fmtTwo, higherIsBetter: true },
     { key: 'clean_sheet_pct', label: 'Gol yememe %', get: (a) => a?.clean_sheet_pct, format: fmtPct, higherIsBetter: true },
@@ -37,7 +37,7 @@ const METRICS_BY_POS = {
     { key: 'pass_accuracy', label: 'Pas isabeti', get: (a) => a?.pass_accuracy, format: fmtPct, higherIsBetter: true },
   ],
   D: [
-    { key: 'avg_rating', label: 'Ortalama reyting', get: (a) => a?.avg_rating, format: fmtOne, higherIsBetter: true },
+    { key: 'avg_rating', label: 'Ortalama puan', get: (a) => a?.avg_rating, format: fmtOne, higherIsBetter: true },
     { key: 'tackles_p90', label: 'Top çalma / 90 dk', get: (a) => per90(a, 'tackles'), format: fmtTwo, higherIsBetter: true },
     { key: 'interceptions_p90', label: 'Pas arası / 90 dk', get: (a) => per90(a, 'interceptions'), format: fmtTwo, higherIsBetter: true },
     { key: 'pass_accuracy', label: 'Pas isabeti', get: (a) => a?.pass_accuracy, format: fmtPct, higherIsBetter: true },
@@ -45,7 +45,7 @@ const METRICS_BY_POS = {
     { key: 'win_pct', label: 'Galibiyet %', get: (a) => a?.win_pct, format: fmtPct, higherIsBetter: true },
   ],
   M: [
-    { key: 'avg_rating', label: 'Ortalama reyting', get: (a) => a?.avg_rating, format: fmtOne, higherIsBetter: true },
+    { key: 'avg_rating', label: 'Ortalama puan', get: (a) => a?.avg_rating, format: fmtOne, higherIsBetter: true },
     { key: 'ga_per_90', label: 'G+A / 90 dk', get: (a) => a?.ga_per_90, format: fmtTwo, higherIsBetter: true },
     { key: 'key_passes_p90', label: 'Kilit pas / 90 dk', get: (a) => per90(a, 'key_passes'), format: fmtTwo, higherIsBetter: true },
     { key: 'pass_accuracy', label: 'Pas isabeti', get: (a) => a?.pass_accuracy, format: fmtPct, higherIsBetter: true },
@@ -53,7 +53,7 @@ const METRICS_BY_POS = {
     { key: 'interceptions_p90', label: 'Pas arası / 90 dk', get: (a) => per90(a, 'interceptions'), format: fmtTwo, higherIsBetter: true },
   ],
   F: [
-    { key: 'avg_rating', label: 'Ortalama reyting', get: (a) => a?.avg_rating, format: fmtOne, higherIsBetter: true },
+    { key: 'avg_rating', label: 'Ortalama puan', get: (a) => a?.avg_rating, format: fmtOne, higherIsBetter: true },
     { key: 'goals_per_90', label: 'Gol / 90 dk', get: (a) => a?.goals_per_90, format: fmtTwo, higherIsBetter: true },
     { key: 'assists_per_90', label: 'Asist / 90 dk', get: (a) => a?.assists_per_90, format: fmtTwo, higherIsBetter: true },
     { key: 'xg_p90', label: 'xG / 90 dk', get: (a) => per90(a, 'expected_goals'), format: fmtTwo, higherIsBetter: true },
@@ -61,7 +61,7 @@ const METRICS_BY_POS = {
     { key: 'key_passes_p90', label: 'Kilit pas / 90 dk', get: (a) => per90(a, 'key_passes'), format: fmtTwo, higherIsBetter: true },
   ],
   OTHER: [
-    { key: 'avg_rating', label: 'Ortalama reyting', get: (a) => a?.avg_rating, format: fmtOne, higherIsBetter: true },
+    { key: 'avg_rating', label: 'Ortalama puan', get: (a) => a?.avg_rating, format: fmtOne, higherIsBetter: true },
     { key: 'goals_per_90', label: 'Gol / 90 dk', get: (a) => a?.goals_per_90, format: fmtTwo, higherIsBetter: true },
     { key: 'assists_per_90', label: 'Asist / 90 dk', get: (a) => a?.assists_per_90, format: fmtTwo, higherIsBetter: true },
     { key: 'minutes', label: 'Toplam süre', get: (a) => a?.minutes, format: fmtInt, higherIsBetter: true },

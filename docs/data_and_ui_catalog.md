@@ -322,7 +322,7 @@ Oynanmış her maç için, maç öncesi üretilen saf tahminlerin gerçekleşen 
   - `is_value_bet`: %5+ değer avantajı olan bahisler.
   - `confidence_tier`: Model güven derecesi (`high`, `medium`, `low`).
   - `is_balanced`: Maçın dengeli olup olmadığı.
-* **Ulusal lig tahmini (`league_prediction.py`):** `has_model: true` olan ulusal liglerde (Bundesliga, La Liga, Serie A) `GET /api/predict` `src/api/league_prediction.py` üzerinden PL ile aynı yanıt şeklini döner; ligin akışının hiç kaydetmediği bir sayım pazarı `null` gelir; Model Doğrulama sekmesi yalnızca Premier League'e özeldir (`hasAudit`).
+* **Ulusal lig tahmini (`league_prediction.py`):** `has_model: true` olan ulusal liglerde (Bundesliga, La Liga, Serie A, Ligue 1) `GET /api/predict` `src/api/league_prediction.py` üzerinden PL ile aynı yanıt şeklini döner; ligin akışının hiç kaydetmediği bir sayım pazarı `null` gelir; Model Doğrulama sekmesi yalnızca Premier League'e özeldir (`hasAudit`).
 
 ---
 
